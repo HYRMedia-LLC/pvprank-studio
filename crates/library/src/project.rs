@@ -107,23 +107,41 @@ impl Project {
     }
 }
 
+const PROJECT_TREE: &str = "WITH RECURSIVE
+    ancestors(id,parent) AS (
+        SELECT id,parent FROM revision WHERE id = ?1
+        UNION SELECT r.id,r.parent FROM revision r JOIN ancestors a ON r.id = a.parent
+    ),
+    tree(id) AS (
+        SELECT id FROM ancestors WHERE parent IS NULL
+        UNION SELECT r.id FROM revision r JOIN tree t ON r.parent = t.id
+    )";
+
+pub(super) fn check_capacity(db: &rusqlite::Connection, parent: i64) -> Result<(), String> {
+    let size: i64 = db
+        .query_row(
+            &format!("{PROJECT_TREE} SELECT count(*) FROM tree"),
+            [parent],
+            |row| row.get(0),
+        )
+        .map_err(error)?;
+    if size >= MAX_REVISIONS as i64 {
+        return Err(format!(
+            "This project has reached the limit of {MAX_REVISIONS} revisions. Save the edits as a new project."
+        ));
+    }
+    Ok(())
+}
+
 impl Library {
     pub fn export_project(&self, id: &str) -> Result<String, String> {
         let mut stmt = self
             .0
-            .prepare(
-                "WITH RECURSIVE
-            ancestors(id,parent) AS (
-                SELECT id,parent FROM revision WHERE id = ?1
-                UNION SELECT r.id,r.parent FROM revision r JOIN ancestors a ON r.id = a.parent
-            ),
-            tree(id) AS (
-                SELECT id FROM ancestors WHERE parent IS NULL
-                UNION SELECT r.id FROM revision r JOIN tree t ON r.parent = t.id
-            )
+            .prepare(&format!(
+                "{PROJECT_TREE}
             SELECT id,parent,draft,created,digest,engine,method FROM revision
-            WHERE id IN tree ORDER BY id LIMIT ?2",
-            )
+            WHERE id IN tree ORDER BY id LIMIT ?2"
+            ))
             .map_err(error)?;
         let revisions = Self::revisions(
             stmt.query(params![parse_id(id)?, MAX_REVISIONS as i64 + 1])

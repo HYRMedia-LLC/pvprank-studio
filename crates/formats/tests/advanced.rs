@@ -111,6 +111,33 @@ fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
 }
 
 #[test]
+fn a_bad_selection_does_not_hide_roster_points_or_violations() {
+    let mut draft: Draft =
+        serde_json::from_str(include_str!("../../../examples/roster.json")).unwrap();
+    let roster = six();
+    let missing = ["hypno", "machamp", "missing"].map(String::from);
+    let duplicate = ["hypno", "hypno", "machamp"].map(String::from);
+    for selected in [&missing[..], &duplicate, &roster[..2]] {
+        let check = check_roster(&draft, &roster, selected).unwrap();
+        assert!(!check.legal);
+        assert_eq!(check.points, 6.0);
+        assert_eq!(check.violations.len(), 1);
+    }
+    draft
+        .advanced
+        .as_mut()
+        .unwrap()
+        .roster
+        .as_mut()
+        .unwrap()
+        .budget = Some(5.0.try_into().unwrap());
+    let check = check_roster(&draft, &roster, &missing).unwrap();
+    assert_eq!(check.points, 6.0);
+    assert!(check.violations.iter().any(|v| v.contains("budget")));
+    assert!(check.violations.iter().any(|v| v.contains("missing")));
+}
+
+#[test]
 fn six_eligible_forms_can_break_faction_and_shared_type_rules() {
     let draft = rules(
         json!({"roster":{"factions":[["dark","psychic"],["fighting"]],"noSharedTypes":true}}),

@@ -123,7 +123,7 @@ impl Draft {
     fn expand_exceptions(&self) -> bool {
         self.shadows && self.advanced.as_ref().is_some_and(|a| a.expand_exceptions)
     }
-    fn is_exception(&self, id: &str) -> bool {
+    pub fn is_exception(&self, id: &str) -> bool {
         self.exceptions.iter().any(|candidate| candidate == id)
             || (self.expand_exceptions() && self.exceptions.contains(&eligibility::base_form(id)))
     }

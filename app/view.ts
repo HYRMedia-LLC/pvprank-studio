@@ -42,6 +42,8 @@ function workspace(h: H, model: Model) {
     alert ? h.text.key("error").style({
       fill: "#e45a4714", color: "danger", pad: 10, radius: 6, role: "alert", selectable: true, lines: 4, help: alert
     }).children(alert) : null,
+    model.saveError && model.saved ? h.kit.button.key("save-new").prop("label", "Save as new project")
+      .prop("disabled", model.saving).on("press", Msg.Save({ asNew: true })) : null,
     stale ? note(h, "Out of date  ·  Showing " + run.draft.name + "  ·  " + scenario(run.draft), { color: "warning", weight: "medium" }) : null,
     run ? h.kit.tabs.key("tabs").prop("label", "Workspace").prop("fit", true)
       .prop("value", model.tab).prop("options", tabs.map(value => ({ value, label: value })))
@@ -80,7 +82,7 @@ export const view = (h: H, model: Model) =>
       h.menu.key("cup-menu").title("Cup").children(
         h.menuItem.label("Formats and history").keys("mod+o").on("select", Msg.History()),
         h.menuItem.label("Rule tools").on("select", Msg.Tools()),
-        h.menuItem.label("Save revision").keys("mod+s").disabled(model.saving).on("select", Msg.Save()),
+        h.menuItem.label("Save revision").keys("mod+s").disabled(model.saving).on("select", Msg.Save({ asNew: false })),
         h.menuSeparator,
         h.menuItem.label("Run rankings").keys("mod+r").disabled(!!model.job).on("select", Msg.Run()),
         h.menuItem.label("Find Pokémon").keys("mod+f").disabled(!model.run).on("select", Msg.Find())

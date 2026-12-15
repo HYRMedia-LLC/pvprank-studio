@@ -231,41 +231,42 @@ pub fn check_roster(
     if roster.len() != 6 {
         violations.push("Enter exactly six forms for the roster.".into());
     }
-    if !selected.is_empty() && selected.len() != 3 {
-        violations.push("Select exactly three forms or leave the selection empty.".into());
-    }
-    if !violations.is_empty() {
-        return Ok(result);
-    }
-    for (label, ids) in [("roster", roster), ("selection", selected)] {
-        if let Err(e) = unique(label, ids) {
-            violations.push(e);
-        }
-    }
-    for id in selected {
-        if !roster.contains(id) {
-            violations.push(format!(
-                "The selected form {id} is missing from the roster."
-            ));
-        }
+    if let Err(e) = unique("roster", roster) {
+        violations.push(e);
     }
     for id in roster {
         if !pool.contains(id) {
             violations.push(format!("{id} is not eligible for the cup."));
         }
     }
-    if violations.is_empty()
-        && let Some(advanced) = &draft.advanced
-    {
-        if let Some(rules) = &advanced.roster {
-            let team = roster
-                .iter()
-                .map(|id| build(gm, draft, id))
-                .collect::<Result<Vec<_>, _>>()?;
-            result.points = rules.check(gm, "Roster", &team, violations);
+    let valid_roster = violations.is_empty();
+    let advanced = draft.advanced.as_ref();
+    if valid_roster && let Some(rules) = advanced.and_then(|a| a.roster.as_ref()) {
+        let team = roster
+            .iter()
+            .map(|id| build(gm, draft, id))
+            .collect::<Result<Vec<_>, _>>()?;
+        result.points = rules.check(gm, "Roster", &team, violations);
+    }
+
+    if !selected.is_empty() {
+        let before = violations.len();
+        if selected.len() != 3 {
+            violations.push("Select exactly three forms or leave the selection empty.".into());
         }
-        if !selected.is_empty()
-            && let Some(rules) = &advanced.selected
+        if let Err(e) = unique("selection", selected) {
+            violations.push(e);
+        }
+        for id in selected {
+            if !roster.contains(id) {
+                violations.push(format!(
+                    "The selected form {id} is missing from the roster."
+                ));
+            }
+        }
+        if valid_roster
+            && violations.len() == before
+            && let Some(rules) = advanced.and_then(|a| a.selected.as_ref())
         {
             let team = selected
                 .iter()

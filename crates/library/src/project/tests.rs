@@ -195,7 +195,16 @@ fn oversized_histories_and_damaged_local_data_cannot_be_exported_as_complete() {
     }
     let largest = db.export_project(&root).unwrap();
     assert!(library().import_project(&largest).is_ok());
-    db.save(&Draft::default(), Some(&root)).unwrap();
+    let error = db.save(&Draft::default(), Some(&root)).unwrap_err();
+    assert!(error.contains("256"), "{error}");
+    assert_eq!(db.export_project(&root).unwrap(), largest);
+    // A database from a previous build may already exceed the archive limit.
+    db.0.execute(
+        "INSERT INTO revision (parent, draft, digest, engine, method)
+        SELECT id, draft, digest, engine, method FROM revision WHERE id = ?1",
+        [&root],
+    )
+    .unwrap();
     assert!(db.export_project(&root).is_err());
     let text = db.export_project(&other).unwrap();
     db.0.execute("UPDATE snapshot SET data = 'invalid'", [])

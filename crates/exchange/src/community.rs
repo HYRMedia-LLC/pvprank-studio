@@ -45,10 +45,17 @@ pub fn community() -> Result<Vec<Community>, String> {
                 .and_then(Value::as_object)
                 .ok_or_else(|| format!("Missing cup {id}."))?
                 .clone();
+            let source_cup = gm
+                .cup_by_name(id)
+                .ok_or_else(|| format!("Missing cup {id}."))?;
             settings.remove("link");
+            settings.remove("includeLowStatProduct");
             settings.insert("name".into(), "custom".into());
             settings.insert("league".into(), format.cp.into());
-            let draft = import_pvpoke(&Value::Object(settings).to_string())?;
+            let mut draft = import_pvpoke(&Value::Object(settings).to_string())?;
+            if !source_cup.include_low_stat_product {
+                draft.advanced.get_or_insert_default().stat_product_floor = true;
+            }
             Ok(Community {
                 id: id.into(),
                 author: "Uncredited".into(),

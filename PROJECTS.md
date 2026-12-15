@@ -30,7 +30,8 @@ The JSON file includes all branches of one project, the game data, its source, a
 The file omits account data and local paths. It does not include computed rankings.
 Run the rankings again after import.
 
-A project can contain up to 256 revisions. The file size limit is 4 MiB.
+A project can contain up to 256 revisions, including branches. At this limit, select **Save as new project** to keep the next edit in a separate project.
+In the CLI, omit `--parent` for the new project. The file size limit is 4 MiB.
 Studio checks the version, checksums, engine, method, snapshot, and revision tree before it saves a copy.
 This version accepts only its own engine, method, and game data. The checksum detects changed data.
 It cannot identify the author. An invalid import leaves the library unchanged.

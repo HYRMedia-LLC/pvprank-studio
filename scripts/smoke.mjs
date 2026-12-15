@@ -120,7 +120,8 @@ try {
   const choosePvprank = [click(1.5, "history"), click(1.9, "library-tabs/segment2"), click(2.3, "import-pvprank")]
   const openFormat = [...choosePvprank, { t: 2.7, type: "file-dialog", path: format }]
   const preview = render("format-preview", openFormat, 3.5, { size: "1080x740" })
-  preview.has("Nightfall Cup", "Open local copy", "Willpower Cup")
+  preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "League stat product minimum applies",
+    "Ghost picks   1 to 3  ·  Ghost", "Team budget   8 points  ·  Default cost 1", "Cost 2.5   Machamp")
   const copyView = render("local-copy", [
     ...openFormat, click(3.4, "open-pvprank"), click(4, "run"), awaitField(4.5, 160)
   ], 5.5)

@@ -185,7 +185,7 @@ export function rules(h: H, model: Model) {
         .prop("disabled", saving || !model.future.length).on("press", Msg.Redo()),
       h.spacer,
       button.key("save").prop("label", saving ? "Saving…" : "Save revision")
-        .prop("disabled", saving || !!unchanged).on("press", Msg.Save())
+        .prop("disabled", saving || !!unchanged).on("press", Msg.Save({ asNew: false }))
     ),
     note(h, status, { truncate: true, role: "status" })
   )

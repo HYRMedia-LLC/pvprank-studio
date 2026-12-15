@@ -129,7 +129,7 @@ export const Msg = UiSchema.TaggedEnum({
   Run: {}, Ranked: { version: S.Number, report: Report, time: S.String },
   Optimize: {}, Optimized: { version: S.Number, suggestions: Suggestions },
   Failed: { version: S.Number, message: S.String },
-  Save: {}, Saved: { revision: Saved }, SaveFailed: { message: S.String },
+  Save: { asNew: S.Boolean }, Saved: { revision: Saved }, SaveFailed: { message: S.String },
   History: {}, Listed: { revisions: Revisions }, ListFailed: { message: S.String },
   Open: { draft: Draft, id: S.NullOr(S.String) }, Close: {},
   Pin: {}, Unpin: {},

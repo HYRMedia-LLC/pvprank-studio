@@ -25,10 +25,12 @@ fn the_directory_preserves_the_snapshot_filters_and_cp() {
         assert_eq!(cup.draft.name, format.title);
         let mut source = gm.cup_by_name(&cup.id).unwrap().clone();
         source.name = ranker::CUSTOM_CUP.into();
-        source.include_low_stat_product = true;
         let config = ranker::custom_config(source, format.cp, Some(vec![]), vec![]);
         let expected = ranker::pokemon_list(gm, &config).unwrap();
         assert!(!expected.is_empty());
+        if cup.id == "mountain" {
+            assert_eq!(expected.len(), 326);
+        }
         assert_eq!(eligible(&cup.draft).unwrap(), expected);
     }
 }

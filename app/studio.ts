@@ -141,8 +141,8 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
         ...model, job: null,
         error: (model.job === "optimize" ? "Optimization failed. " : "Analysis failed. ") + message
       },
-    Save: $ => $.model.saving || $.model.library || $.model.tool ? $.model : $.evolve({ saving: true, saveError: "" })
-      .run(Save.make({ draft: inputs($.model.editor), parent: $.model.saved?.id ?? null })),
+    Save: ($, { asNew }) => $.model.saving || $.model.library || $.model.tool ? $.model : $.evolve({ saving: true, saveError: "" })
+      .run(Save.make({ draft: inputs($.model.editor), parent: asNew ? null : $.model.saved?.id ?? null })),
     Saved: ({ model }, { revision }) => ({ ...model, saved: revision, saving: false }),
     SaveFailed: ({ model }, { message }) => ({ ...model, saving: false, saveError: message }),
     History: $ => $.model.saving || $.model.tool || $.model.editingMoves || $.model.library ? $.model :

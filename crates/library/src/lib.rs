@@ -80,8 +80,11 @@ impl Library {
         setup(snapshot()?, draft)?;
         let json = serde_json::to_string(draft).map_err(error)?;
         let parent = parent.map(parse_id).transpose()?;
-        let saved = self
-            .0
+        let tx = self.0.unchecked_transaction().map_err(error)?;
+        if let Some(id) = parent {
+            project::check_capacity(&tx, id)?;
+        }
+        let saved = tx
             .execute(
                 "INSERT INTO revision(parent,draft,digest,engine,method)
                  SELECT ?1,?2,?3,?4,?5 WHERE ?1 IS NULL OR EXISTS (
@@ -93,7 +96,9 @@ impl Library {
         if saved == 0 {
             return Err("Select an existing parent revision on the current snapshot.".into());
         }
-        Ok(self.0.last_insert_rowid().to_string())
+        let id = tx.last_insert_rowid();
+        tx.commit().map_err(error)?;
+        Ok(id.to_string())
     }
 
     pub fn history(&self) -> Result<Vec<Revision>, String> {
