@@ -1,5 +1,8 @@
 mod forecast;
 mod metrics;
+mod targets;
+
+pub use targets::{Balance, Band, Target};
 
 pub use forecast::{Forecast, State};
 
@@ -34,6 +37,7 @@ pub struct Entry {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
+    pub balance: Balance,
     pub rows: Vec<Entry>,
     pub forecast: Forecast,
     pub hard_pairs: usize,
@@ -134,6 +138,11 @@ pub fn evaluate(draft: &Draft, subset: Option<Vec<String>>) -> Result<Report, St
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(Report {
+        balance: Balance::assess(
+            summary.hard_pairs as f64 / summary.pairs as f64,
+            summary.threats[0].pressure,
+            summary.cycle_exposure,
+        ),
         rows,
         forecast: forecast::forecast(&aligned),
         matrix: aligned,

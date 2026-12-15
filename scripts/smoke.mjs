@@ -191,11 +191,60 @@ try {
   const forecast = render("meta", [click(1.6, "tabs/segment4"), click(2, "last")], 2.6)
   forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
   const estimate = cli(["optimize", original])
+  assert.deepEqual(estimate.balance, base.report.balance)
+  assert.equal(estimate.stop, "searchLimit")
+  assert(estimate.backtracks > 0)
+  assert.equal(estimate.backtrackLimit, 32)
+  assert(estimate.trials[0].edits > 3)
+  assert(estimate.trials[0].balance.hardPairs.value < 0.53)
+  const trial = cli(["analyze", "-"], JSON.stringify(estimate.trials[0].draft)).report
+  assert.deepEqual(estimate.trials[0].balance, trial.balance)
+  const balanced = cli(["optimize", "-"], JSON.stringify(cli(["community", "gymbreakers"])))
+  assert.equal(balanced.stop, "targetsMet")
+  assert.equal(balanced.balance.met, 3)
+  assert.deepEqual(balanced.trials, [])
   const experiments = render("experiments", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"), click(3, "try-0")
-  ], 4)
-  experiments.has("Out of date", "Undo")
+    click(1.6, "tabs/segment2"), click(2.1, "optimize"), { ...click(3, "try-0"), wait_s: 120 },
+    awaitField(4, trial.rows.length)
+  ], 5)
+  experiments.has("Complete", "Undo", "Balance", "Previous", "Peak pressure",
+    `${trial.balance.met} of 3 targets met`, "Good",
+    "Excellent ≤ 40%    ·    Good ≤ 45%    ·    Needs review > 50%",
+    "Excellent ≤ 40%    ·    Good ≤ 50%    ·    Needs review > 60%",
+    "Excellent ≤ 2%    ·    Good ≤ 3%    ·    Needs review > 4%",
+    (100 * trial.cycleExposure).toFixed(2) + "%")
+  const stopped = render("stopped", [
+    click(1.6, "tabs/segment2"), click(2.1, "optimize"),
+    { t: 2.6, type: "move", key: "search-progress", wait_s: 30 }, click(4, "stop-search"),
+    { t: 4.6, type: "move", key: "optimize", wait_s: 30 }
+  ], 5.2)
+  stopped.has("Complete", "Test changes")
+  assert(stopped.element("try-0"))
+  assert(!stopped.element("stop-search"))
+  const edited = { ...base.draft, shadows: false }
+  const after = cli(["analyze", "-"], JSON.stringify(edited)).report
+  const tested = render("test-edited", [
+    click(1.6, "shadows"), click(2, "tabs/segment1"), click(2.5, "test-balance"),
+    awaitField(3, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 120 }
+  ], 5, { size: "1080x740", theme: "dark" })
+  tested.has("Complete", "Rule experiments", (100 * after.cycleExposure).toFixed(2) + "%",
+    "Good  ·  Goal ≤ 50%")
+  assert.match(tested.element("revisited").text, /^Revisited [1-9][0-9]* earlier choice/)
+  assert.match(tested.element("search-outcome").text, /Stopped after 32 tests without a better result/)
   assert(estimate.trials.some(t => t.id === "exception"))
+  const previewRules = cli(["prepare-pvprank", original])
+  assert.deepEqual(Object.keys(previewRules.format).sort(), ["name", "rules"])
+  assert.deepEqual(cli(["prepare-pvprank", "-"], JSON.stringify(nightfall)).draft, nightfall)
+  const publish = render("publish", [click(1.6, "tabs/segment5")], 2.6, { size: "1080x740" })
+  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply roster rules & rank", "One form per Pokédex number")
+  assert(!publish.element("pvprank-publish"))
+  const prepared = render("prepare", [
+    click(1.6, "tabs/segment5"), click(2.2, "adopt"), click(3.6, "save-for-publish")
+  ], 4.6, { theme: "dark" })
+  prepared.has("Complete", "Sign in with Discord")
+  assert(!prepared.element("adopt"))
+  assert(!prepared.element("pvprank-stage"))
+  assert.deepEqual(cli(["history"])[0].draft, previewRules.draft)
   const open = { ...base.draft, name: "Untitled cup", types: [], bans: [] }
   const unrestricted = cli(["analyze", "-"], JSON.stringify(open)).report
   assert.equal(unrestricted.rows.length, 1509)

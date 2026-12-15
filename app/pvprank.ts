@@ -36,7 +36,7 @@ const isRoster = S.is(S.Struct({
   points: S.optionalKey(S.Array(S.Struct({ filter: S.Struct({ or: pool }), cost: S.Number })))
 }))
 
-function teamSummary(draft: Draft) {
+export function teamSummary(draft: Draft) {
   const team = draft.advanced?.roster
   if (!isRoster(team)) return []
   const names = (entries: typeof pool.Type) => entries.flatMap(item => Object.values(item)).map(title).join(", ")

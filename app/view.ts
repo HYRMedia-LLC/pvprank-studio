@@ -5,11 +5,12 @@ import { library } from "./library.ts"
 import { ruleTools } from "./tools.ts"
 import { inspector, movesEditor } from "./inspector.ts"
 import { compare, rankings } from "./rankings.ts"
+import { publish } from "./publish.ts"
 import { balance, meta, optimize } from "./analysis.ts"
 import { center, count, heading, line, note, scenario } from "./display.ts"
 
 const StudioWindow = defineRuneContainer<{}, [number, boolean]>("StudioWindow")
-const tabs = ["Rankings", "Balance", "Optimize", "Compare", "Meta"] as const
+const tabs = ["Rankings", "Balance", "Optimize", "Compare", "Meta", "Publish"] as const
 
 function panel(h: H, model: Model, run: Run) {
   switch (model.tab) {
@@ -17,6 +18,7 @@ function panel(h: H, model: Model, run: Run) {
     case "Balance": return balance(h, model, run)
     case "Optimize": return optimize(h, model, run)
     case "Compare": return compare(h, model, run)
+    case "Publish": return publish(h, model, run)
     case "Meta": return meta(h, model, run)
   }
 }

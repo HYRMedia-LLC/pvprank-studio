@@ -1,10 +1,12 @@
-import { Command } from "effect/ui"
+import { Command, Subscription } from "effect/ui"
+import * as Stream from "effect/Stream"
 import * as Effect from "effect/Effect"
 import * as S from "effect/Schema"
 import { component, RuneCommand, RuneHostFn } from "@just-be/effect-rune"
 import {
-  Draft, type Editor, type UndoStep, Model, Msg, Report, Revisions, Suggestions, edit, fitsBothPanes, initial, inputs, same, searchField, willpower
+  Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, fitsBothPanes, initial, inputs, same, searchField, willpower
 } from "./model.ts"
+import { Connect, Prepare, Request, Visit, ready } from "./publish.ts"
 import { BrowsePublished, FetchFormat } from "./pvprank.ts"
 import { Browse, Export, Import, SaveSearch } from "./library.ts"
 import { CheckRules, applied } from "./tools.ts"
@@ -12,7 +14,11 @@ import { focusRule } from "./rules.ts"
 import { view } from "./view.ts"
 
 const analyze = RuneHostFn.make("analyze", { args: Draft, success: Report })
-const optimize = RuneHostFn.make("optimize", { args: Draft, success: Suggestions })
+const optimize = RuneHostFn.stream("optimize", {
+  args: S.Struct({ draft: Draft, version: S.Number }),
+  item: S.Union([Progress, S.Tuple([Report, Suggestions])]), error: S.String
+})
+const stopSearch = RuneHostFn.make("stopSearch", { args: S.Number, success: S.Null })
 const saveInput = { draft: Draft, parent: S.NullOr(S.String) }
 const save = RuneHostFn.make("save", { args: S.Struct(saveInput), success: S.String })
 const history = RuneHostFn.make("history", { args: S.Null, success: Revisions })
@@ -20,13 +26,20 @@ const history = RuneHostFn.make("history", { args: S.Null, success: Revisions })
 const args = { draft: Draft, version: S.Number }
 const Rank = Command.make("studio/Rank", { args }, ({ draft, version }) =>
   analyze(draft).pipe(
-    Effect.map(report => Msg.Ranked({ version, report, time: new Date().toTimeString().slice(0, 8) })),
+    Effect.map(report => Msg.Ranked({ version, report, suggestions: null, time: new Date().toTimeString().slice(0, 8) })),
     Effect.catch(e => Effect.succeed(Msg.Failed({ version, message: e.message })))
   )
 )
-const Optimize = Command.make("studio/Optimize", { args }, ({ draft, version }) =>
-  optimize(draft).pipe(
-    Effect.map(suggestions => Msg.Optimized({ version, suggestions })),
+const search = (draft: Draft, version: number) =>
+  optimize({ draft, version }).pipe(
+    Stream.map(item => "tested" in item
+      ? Msg.SearchProgress({ version, progress: item })
+      : Msg.Ranked({ version, report: item[0], suggestions: item[1], time: new Date().toTimeString().slice(0, 8) })),
+    Stream.catch(e => Stream.succeed(Msg.Failed({ version, message: typeof e === "string" ? e : e.message })))
+  )
+const StopSearch = Command.make("studio/StopSearch", { args: { version: S.Number } }, ({ version }) =>
+  stopSearch(version).pipe(
+    Effect.as(Msg.StopSent()),
     Effect.catch(e => Effect.succeed(Msg.Failed({ version, message: e.message })))
   )
 )
@@ -43,20 +56,70 @@ const History = Command.make("studio/History", { args: {} }, () =>
   )
 )
 
+function currentRevision({ saved, editor }: Model) {
+  return saved && same(saved.draft, inputs(editor)) ? saved.id : null
+}
+
 function step(model: Model, crossProject: boolean): UndoStep {
   return crossProject ? { editor: model.editor, project: model.saved } : { editor: model.editor }
 }
 
 function change(model: Model, editor: Editor, crossProject = false): Model {
   return {
-    ...model, editor, editingMoves: null, exchange: "", past: [...model.past.slice(-99), step(model, crossProject)], future: [],
-    version: model.version + 1, job: null, suggestions: null, error: "", saveError: ""
+    ...model, publication: { ...model.publication, proposal: null, confirming: false, error: "" },
+    editor, editingMoves: null, exchange: "", past: [...model.past.slice(-99), step(model, crossProject)], future: [],
+    version: model.version + 1, job: null, suggestions: null, progress: null, stopping: false, error: "", saveError: ""
   }
 }
 
 export const Studio = component({ name: "Studio", model: Model, message: Msg }).make({
   init: $ => $.set(initial).run(Rank.make({ draft: willpower, version: initial.version })),
   update: {
+    Prepare: $ => {
+      const { publication, editor, version } = $.model
+      if (publication.busy) return $.model
+      return $.evolve({ publication: { ...publication, busy: true, error: "", confirming: false, proposal: null } })
+        .run(Prepare.make({ draft: inputs(editor), version, revision: currentRevision($.model) }))
+    },
+    Prepared: ({ model }, { proposal, version }) => ({
+      ...model, publication: { ...model.publication, busy: false, proposal: version === model.version ? proposal : null }
+    }),
+    Adopt: $ => {
+      const { proposal, busy } = $.model.publication
+      if (!proposal?.[0] || busy || $.model.job) return $.model
+      const next = change($.model, edit(proposal[1]))
+      return $.set({ ...next, job: "analyze", publication: { ...next.publication, proposal: [false, proposal[1], null] } })
+        .run(Rank.make({ draft: proposal[1], version: next.version }))
+    },
+    Connect: $ => {
+      const p = $.model.publication
+      if (p.busy || p.remote.stage !== "disconnected") return $.model
+      return $.evolve({ publication: { ...p, error: "", busy: true } }).run(Connect.make({}))
+    },
+    Pairing: ({ model }, { code }) => ({ ...model, publication: { ...model.publication, code, busy: false } }),
+    RemoteAction: ($, { action }) => {
+      const { publication: p, saved } = $.model
+      const { remote, slug } = p
+      if (p.busy || (action === "stage" && (!ready($.model) || !["connected", "draft"].includes(remote.stage))) ||
+        (action === "publish" && (!p.confirming || !ready($.model) || remote.stage !== "review"))) return $.model
+      const staged = action === "stage" ? saved!.id : p.staged
+      const setId = remote.stage === "review" ? remote.setId : ""
+      return $.evolve({ publication: { ...p, staged, error: "", busy: true, confirming: false } })
+        .run(Request.make({ revision: staged, command: { action, slug, setId } }))
+    },
+    RemoteResult: ({ model }, { remote }) => {
+      const p = model.publication
+      const proposal = remote.stage === "published" && p.proposal && p.staged === model.saved?.id ?
+        [p.proposal[0], p.proposal[1], remote.slug] as const : p.proposal
+      return { ...model, publication: remote.stage === "disconnected" ? { ...disconnected, proposal: p.proposal } :
+        { ...p, proposal, remote, busy: false, code: "", confirming: false } }
+    },
+    PublishError: ({ model }, { message }) => ({
+      ...model, publication: { ...model.publication, busy: false, error: message, confirming: false }
+    }),
+    Slug: ({ model }, { text }) => ({ ...model, publication: { ...model.publication, slug: text, confirming: false } }),
+    Confirm: ({ model }, { open }) => ({ ...model, publication: { ...model.publication, confirming: open } }),
+    Visit: ($, { path }) => $.run(Visit.make({ path })),
     ChooseMoves: ({ model }, { moves }) => ({ ...model, editingMoves: moves }),
     Import: ($, { kind }) => $.evolve({ exchanging: true, exchange: "Select a file." }).run(Import.make({ kind })),
     BrowsePublished: $ => $.evolve({ exchanging: true, exchange: "Loading public formats…" }).run(BrowsePublished.make({})),
@@ -66,9 +129,8 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     FormatLoaded: ({ model }, { preview }) => ({ ...model, formatPreview: preview, exchanging: false, exchange: "" }),
     BackToFormats: ({ model }) => ({ ...model, formatPreview: null, exchange: "" }),
     Export: ($, { kind }) => {
-      const { saved, editor } = $.model
-      const draft = inputs(editor)
-      const revision = saved && same(draft, saved.draft) ? saved.id : null
+      const draft = inputs($.model.editor)
+      const revision = currentRevision($.model)
       return $.evolve({ exchanging: true, exchange: "Preparing export…", preview: "" })
         .run(Export.make({ draft, kind, revision }))
     },
@@ -117,28 +179,39 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       return $.evolve({ version, job: "analyze", error: "" })
         .run(Rank.make({ draft: inputs($.model.editor), version }))
     },
-    Ranked: ({ model }, { version, report, time }) => {
+    Ranked: ({ model }, { version, report, time, suggestions }) => {
       if (model.version !== version) return model
       const draft = inputs(model.editor)
       const { run } = model
       const baseline = model.locked || !run || same(run.draft, draft) ? model.baseline : run
       const selected = report.rows.find(row => row.id === model.selected) ?? report.rows[0]
       return {
-        ...model, round: 1, page: 0, matchPage: 0, job: null, run: { draft, report, time }, baseline, selected: selected?.id ?? "",
+        ...model, suggestions, progress: null, stopping: false, round: 1, page: 0, matchPage: 0, job: null, run: { draft, report, time }, baseline, selected: selected?.id ?? "",
         opponent: "", matchQuery: "", matchFilter: "All" as const
       }
     },
     Optimize: $ => {
       if ($.model.job) return $.model
       const version = $.model.version + 1
-      return $.evolve({ version, job: "optimize", error: "", suggestions: null })
-        .run(Optimize.make({ draft: inputs($.model.editor), version }))
+      return $.evolve({ version, tab: "Optimize", job: "optimize", error: "", suggestions: null,
+        progress: null, stopping: false, trialLimit: 10 })
     },
-    Optimized: ({ model }, { version, suggestions }) =>
-      model.version === version ? { ...model, suggestions, job: null } : model,
+    SearchProgress: ($, { version, progress }) => $.model.version === version && $.model.job === "optimize"
+      ? $.evolve({ progress }) : $.model,
+    StopSearch: $ => $.model.job === "optimize" && !$.model.stopping
+      ? $.evolve({ stopping: true }).run(StopSearch.make({ version: $.model.version })) : $.model,
+    StopSent: ({ model }) => model,
+    MoreTrials: $ => $.evolve({ trialLimit: $.model.trialLimit + 10 }),
+    TryEdit: ($, { index }) => {
+      const trial = $.model.suggestions?.trials[index]
+      if ($.model.job || !trial) return $.model
+      const next = change($.model, edit(trial.draft))
+      return $.set({ ...next, tab: "Balance", job: "analyze", query: "" })
+        .run(Rank.make({ draft: trial.draft, version: next.version }))
+    },
     Failed: ({ model }, { version, message }) =>
       model.version !== version ? model : {
-        ...model, job: null,
+        ...model, job: null, progress: null, stopping: false,
         error: (model.job === "optimize" ? "Optimization failed. " : "Analysis failed. ") + message
       },
     Save: ($, { asNew }) => $.model.saving || $.model.library || $.model.tool ? $.model : $.evolve({ saving: true, saveError: "" })
@@ -166,7 +239,12 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     Close: ({ model }) => model.checking || model.exchanging ? model : { ...model, library: null, tool: null },
     Pin: ({ model }) => ({ ...model, baseline: model.run, locked: true }),
     Unpin: ({ model }) => ({ ...model, locked: false }),
-    PickTab: ({ model }, { tab }) => ({ ...model, tab, page: 0 }),
+    PickTab: ($, { tab }) => {
+      const { editor, version, publication: p } = $.model
+      if (tab !== "Publish" || p.busy || p.proposal) return $.evolve({ tab, page: 0 })
+      return $.evolve({ tab, page: 0, publication: { ...p, busy: true, error: "" } })
+        .run(Prepare.make({ draft: inputs(editor), version, revision: currentRevision($.model) }))
+    },
     RuleSection: ($, { section }) => $.evolve({ ruleSection: section }).run(focusRule($.model.ruleSection, section)),
     FilterTypes: ({ model }, { filter }) => ({ ...model, typeFilter: filter }),
     Round: ({ model }, { round }) => ({ ...model, round }),
@@ -194,5 +272,8 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
         : next
     }
   },
+  subscriptions: ({ model }) => [
+    model.job === "optimize" && Subscription.make(`optimize-${model.version}`, search(inputs(model.editor), model.version))
+  ],
   view
 })

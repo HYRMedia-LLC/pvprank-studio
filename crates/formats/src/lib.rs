@@ -1,7 +1,7 @@
 mod eligibility;
 mod pvpoke;
 mod pvprank;
-pub use pvprank::import_pvprank;
+pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
 mod roster;
 
 use pvpoke_rust::{

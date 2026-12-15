@@ -15,7 +15,7 @@ pub struct Published {
     pub level_cap: i32,
 }
 
-fn slug(input: &str) -> Result<&str, String> {
+pub(super) fn slug(input: &str) -> Result<&str, String> {
     let input = input.trim();
     let value = input.strip_prefix(FORMAT).unwrap_or(input);
     let value = value.strip_suffix('/').unwrap_or(value);

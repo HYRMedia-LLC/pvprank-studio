@@ -2,7 +2,7 @@ mod project;
 
 use directories::ProjectDirs;
 pub use project::MAX_PROJECT_BYTES;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::{env, fs, path::PathBuf};
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD};
@@ -19,6 +19,16 @@ pub struct Revision {
     pub data_sha256: String,
     pub engine: String,
     pub method: String,
+}
+
+#[derive(Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Publication {
+    pub format_id: String,
+    pub slug: String,
+    pub version: u32,
+    pub set_id: String,
+    pub snapshot: String,
 }
 
 pub struct Library(Connection);
@@ -46,7 +56,7 @@ impl Library {
         let schema: i64 = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(error)?;
-        if !(0..=2).contains(&schema) {
+        if !(0..=3).contains(&schema) {
             return Err(format!(
                 "Library version {schema} is unsupported. Open it with a newer Studio build."
             ));
@@ -69,6 +79,19 @@ impl Library {
             tx.execute(
                 "INSERT OR IGNORE INTO snapshot(digest,data) VALUES (?1,?2)",
                 params![DATA_SHA256, project::GAME_MASTER],
+            )
+            .map_err(error)?;
+            tx.commit().map_err(error)?;
+        }
+        if schema < 3 {
+            let tx = db.unchecked_transaction().map_err(error)?;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS publication (
+                    revision INTEGER NOT NULL REFERENCES revision(id),
+                    format_id TEXT NOT NULL, receipt TEXT NOT NULL,
+                    UNIQUE(revision, format_id)
+                );
+                PRAGMA user_version = 3;",
             )
             .map_err(error)?;
             tx.commit().map_err(error)?;
@@ -99,6 +122,36 @@ impl Library {
         let id = tx.last_insert_rowid();
         tx.commit().map_err(error)?;
         Ok(id.to_string())
+    }
+
+    pub fn record_publication(&self, id: &str, receipt: &Publication) -> Result<(), String> {
+        self.0
+            .execute(
+                "INSERT INTO publication(revision, format_id, receipt) VALUES (?1, ?2, ?3)
+            ON CONFLICT(revision, format_id) DO UPDATE SET receipt=excluded.receipt",
+                params![
+                    parse_id(id)?,
+                    receipt.format_id,
+                    serde_json::to_string(receipt).map_err(error)?
+                ],
+            )
+            .map_err(error)?;
+        Ok(())
+    }
+
+    pub fn last_publication(&self, id: &str) -> Result<Option<Publication>, String> {
+        let record: Option<String> = self
+            .0
+            .query_row(
+                "SELECT receipt FROM publication WHERE revision=?1 ORDER BY rowid DESC LIMIT 1",
+                params![parse_id(id)?],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(error)?;
+        record
+            .map(|s| serde_json::from_str(&s).map_err(error))
+            .transpose()
     }
 
     pub fn history(&self) -> Result<Vec<Revision>, String> {
@@ -158,6 +211,25 @@ mod tests {
         assert_eq!(rows[0].parent.as_ref(), Some(&parent));
         assert_eq!(rows[0].draft.shields, 2);
     }
+    #[test]
+    fn publication_links_stay_local_and_do_not_follow_a_copy() {
+        let db = Library::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        let id = db.save(&Draft::default(), None).unwrap();
+        let receipt = Publication {
+            format_id: "fmt_local".into(),
+            slug: "fixture-name".into(),
+            version: 1,
+            set_id: "set_example".into(),
+            snapshot: "fixture-data".into(),
+        };
+        db.record_publication(&id, &receipt).unwrap();
+        assert_eq!(db.last_publication(&id).unwrap(), Some(receipt));
+        let archive = db.export_project(&id).unwrap();
+        assert!(!archive.contains("fixture-name"));
+        let imported = db.import_project(&archive).unwrap();
+        assert!(db.last_publication(&imported.id).unwrap().is_none());
+    }
+
     #[test]
     fn unknown_schemas_are_read_protected() {
         let db = Connection::open_in_memory().unwrap();

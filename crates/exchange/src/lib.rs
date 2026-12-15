@@ -1,3 +1,4 @@
+pub mod publication;
 mod published;
 pub use published::{Published, import_published, published};
 mod community;

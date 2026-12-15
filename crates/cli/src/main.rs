@@ -32,7 +32,7 @@ enum Operation {
     },
     /// Compare the same diagnostics across two drafts.
     Compare { original: PathBuf, revised: PathBuf },
-    /// Rerank candidate edits in a uniform field.
+    /// Search for rule edits that meet all three experimental balance targets.
     Optimize { file: PathBuf },
     /// Convert supported PvPoke Custom Rankings settings into a Studio draft.
     ImportPvpoke {
@@ -42,6 +42,8 @@ enum Operation {
     },
     /// List the public PvPRank format catalog.
     Published,
+    /// Check the rules and preview a PvPRank draft offline.
+    PreparePvprank { file: PathBuf },
     /// Read a PvPRank JSON file or a public link or slug.
     ImportPvprank {
         #[arg(required_unless_present = "published", conflicts_with = "published")]
@@ -159,8 +161,16 @@ fn run(command: Operation) -> Result<(), String> {
         }
         Operation::Optimize { file } => {
             let draft = draft(&file)?;
-            let trials = studio_optimizer::optimize(&draft)?;
-            write(&json!({"source":source,"draft":draft,"trials":trials}))
+            let (report, search) = studio_optimizer::optimize_with_report(&draft)?;
+            write(
+                &json!({"source":source,"draft":draft,"balance":report.balance,
+                "trials":search.trials,"stop":search.stop,"improved":search.improved,
+                "backtracks":search.backtracks,"backtrackLimit":search.backtrack_limit,
+                "originalSpecies":search.original_species}),
+            )
+        }
+        Operation::PreparePvprank { file } => {
+            write(&studio_formats::prepare_pvprank(&draft(&file)?)?)
         }
         Operation::Published => write(&studio_exchange::published()?),
         Operation::ImportPvprank {
