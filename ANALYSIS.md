@@ -39,6 +39,21 @@ A winner at 699 and loser at 300 form one soft result. A loss cutoff of 300 woul
 Use unadjusted matrix cells for this calculation. Keep the shield bonus in the ranking calculation.
 Show remaining HP, energy, shields, and the alternate scenarios that reverse the result. Use a battle trace if the matrix lacks these details.
 
+## Quick balance targets
+
+Use these experimental limits for the selected shield setting and a field with equal weights.
+A result of **Good** or **Excellent** meets the target. Apply the limits before rounding.
+
+| Measure | Excellent | Good | Above target | Needs review |
+| --- | --- | --- | --- | --- |
+| Hard pairs | ≤ 40% | > 40% to 45% | > 45% to 50% | > 50% |
+| Peak pressure | ≤ 40% | > 40% to 50% | > 50% to 60% | > 60% |
+| Cycle exposure | ≤ 2% | > 2% to 3% | > 3% to 4% | > 4% |
+
+The cycle count depends on the field size. Use cycle exposure for the target.
+With fewer than three forms, cycle exposure is unavailable. Do not count this target as met.
+These limits help a designer compare rules. They cannot establish team balance or predict tournament results.
+
 ## Field model
 
 Use one entry per legal form. Exclude mirrors from pair statistics. Keep the species ID, form, and selected moveset available in each view.

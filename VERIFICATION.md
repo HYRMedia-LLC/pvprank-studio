@@ -22,6 +22,17 @@ It compares the first seven displayed entries with CLI output. It also checks th
 saves two revisions, reopens the latest revision, and replays the complete matrix in the CLI.
 The test checks a rule experiment, the simulated field, and a cup with 1,509 forms.
 On a failure, inspect the printed directory for the test profile, event files, images, and element trees.
+The test ranks a changed draft from **Balance**. It checks the three target ranges and the grades.
+It applies a candidate with more than three edits and checks the result against the CLI.
+It stops a second search during a run and checks that completed trials remain available.
+It checks that the optimizer stops without edits when Gymbreakers meets all three targets.
+The [target tests](crates/analysis/src/targets.rs) check the range limits before rounding.
+The [optimizer tests](crates/optimizer/src/lib.rs) check the search order, species counts and stop conditions.
+One test uses a field of ten forms. The fifth edit meets the last target. Check that the search stops at that edit.
+In the seven-form test, the Spiritomb ban leads to a dead end. Check that Studio returns to the Swoobat ban
+and then bans Latios and Armarouge. The result must meet all three targets.
+The native test checks the number of choices revisited and the stop reason for Willpower Cup.
+It also checks the publication preview and saves the required roster rules locally.
 The test does not send a format to PvPRank.
 
 Use `npm run package` to build a local desktop package for the current operating system.
@@ -69,7 +80,9 @@ On macOS, install Xcode, the Rust targets for both Mac architectures, and the Ap
 On Apple Silicon, install Rosetta to test the Intel app and CLI before submission and after extraction.
 Run `npm ci`. Set `APPLE_SIGN_IDENTITY` to the Developer ID Application identity.
 Set `ASC_PROFILE` to the local notarization profile. Run `scripts/package-macos.sh` to sign both binaries,
-submit the ZIP to Apple, attach the ticket, and verify a fresh extraction. Keep the submission record with the build evidence.
+submit them together to Apple, and attach the ticket to the app. The script then creates two ZIP files.
+The app ZIP must contain only `PvPRank Studio.app` at the top level. The CLI ZIP contains the command line program, examples, guides, and license notices.
+The script extracts both ZIP files, tests both programs, and records both checksums. Keep the submission record with the build evidence.
 
 ### Project checks
 

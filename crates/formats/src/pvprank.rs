@@ -1,6 +1,7 @@
 use super::roster::PointValue;
 use super::{Advanced, Draft, Filter, Limit, PointRule, TeamRules, snapshot};
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
 
 // Public format and ranking-set records also contain display and result metadata.
 // Only the rules document controls the local draft.
@@ -226,4 +227,125 @@ pub fn import_pvprank(json: &str) -> Result<Draft, String> {
     };
     draft.validate(snapshot()?)?;
     Ok(draft)
+}
+
+#[derive(Debug, Serialize)]
+pub struct Proposal {
+    pub draft: Draft,
+    pub format: Value,
+}
+
+fn public_pool(filter: &Filter) -> Result<Value, String> {
+    let unsupported = "Use a PvPRank group of base forms, types or tags in each roster rule.";
+    let Filter::Or(filters) = filter else {
+        return Err(unsupported.into());
+    };
+    let mut kind = None;
+    let mut values = vec![];
+    for filter in filters {
+        let (key, value) = match filter {
+            Filter::BaseForm(id) => ("species", id),
+            Filter::Type(name) => ("types", name),
+            Filter::Tag(tag) => ("tags", tag),
+            _ => return Err(unsupported.into()),
+        };
+        if kind.replace(key).is_some_and(|old| old != key) {
+            return Err(unsupported.into());
+        }
+        values.push(value);
+    }
+    Ok(json!({"kind":kind.ok_or(unsupported)?, "values":values}))
+}
+
+fn public_team(team: &TeamRules) -> Result<Value, String> {
+    let mut data = json!({"uniqueTypes":team.no_shared_types});
+    let mut limits = vec![];
+    for rule in &team.limits {
+        let max = rule
+            .max
+            .ok_or("Each PvPRank roster limit needs a maximum.")?;
+        if rule.filter == Filter::Tag("mega".into()) && rule.min.is_none() {
+            data["maxMegas"] = json!(max);
+            continue;
+        }
+        let mut limit = json!({"name":rule.name,"pool":public_pool(&rule.filter)?,"max":max});
+        if let Some(min) = rule.min {
+            limit["min"] = json!(min);
+        }
+        limits.push(limit);
+    }
+    data["limits"] = json!(limits);
+    data["factions"] = Value::Array(
+        team.faction_names
+            .iter()
+            .zip(&team.factions)
+            .map(|(name, types)| json!({"name":name,"types":types}))
+            .collect(),
+    );
+    if let Some(budget) = team.budget {
+        let mut costs = vec![];
+        for price in &team.points {
+            costs.push(json!({"points":price.cost,"pool":public_pool(&price.filter)?}));
+        }
+        data["points"] = json!({"budget":budget,"floor":team.floor,"costs":costs});
+    }
+    Ok(data)
+}
+
+/// Return a local proposal. The designer must adopt any default roster rules before staging.
+pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
+    use super::{Type, eligible};
+    draft.validate(snapshot()?)?;
+    let advanced = draft.advanced.clone().unwrap_or_default();
+    if advanced.selected.is_some() || advanced.eligibility.is_some() {
+        return Err(
+            "PvPRank cannot represent nested eligibility or rules for the selected three.".into(),
+        );
+    }
+    let types = if draft.types.is_empty() {
+        Type::ALL
+            .into_iter()
+            .filter(|t| *t != Type::None)
+            .map(|t| t.as_str().to_owned())
+            .filter(|name| !draft.excluded_types.contains(name))
+            .collect()
+    } else {
+        draft.types.clone()
+    };
+    if types.is_empty() {
+        return Err("PvPRank needs at least one allowed type.".into());
+    }
+    let mut format = json!({"name":draft.name,"rules":{
+        "league":draft.cp,"levelCap":draft.level_cap,"allowedTypes":types,
+        "bannedTypes":draft.excluded_types,"shadowAllowed":draft.shadows,"megaAllowed":draft.megas,
+        "allowedSpecies":draft.exceptions,"bannedSpecies":draft.bans,
+        "includeLowStatProduct":!advanced.stat_product_floor
+    }});
+    if let Some(team) = &advanced.roster {
+        format["rules"]["teamRules"] = public_team(team)?;
+    }
+    let imported = import_pvprank(&format.to_string())?;
+    let roster = imported.advanced.as_ref().and_then(|a| a.roster.clone());
+    if advanced.roster.is_some() && advanced.roster != roster {
+        return Err("PvPRank would change the roster rules. Check the Pokédex limit, Mega limit, groups and point costs.".into());
+    }
+    let mut local = eligible(draft)?;
+    let mut remote = eligible(&imported)?;
+    local.sort();
+    remote.sort();
+    if local != remote {
+        return Err(
+            "PvPRank would change eligibility. Check exact form exceptions and Shadow forms."
+                .into(),
+        );
+    }
+    if local.len() < 6 {
+        return Err("Select at least six eligible forms for PvPRank.".into());
+    }
+    let mut proposal = draft.clone();
+    proposal.advanced.get_or_insert_default().roster = roster;
+    Ok(Proposal {
+        draft: proposal,
+        format,
+    })
 }

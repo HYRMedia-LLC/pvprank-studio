@@ -4,16 +4,16 @@ Design a Pokémon GO PvP cup. Test who can enter, how battles change, and which 
 
 PvPRank Studio is an open-source desktop project from HYRMedia. It uses [Effect UI](https://ui.effect.website/),
 [Rune](https://github.com/anomalyco/rune), and the [public Rust engine](https://github.com/HYRMedia-LLC/pvpoke-rust).
-Local analysis does not require an account. Organizers will be able to publish approved formats to [PvPRank](https://pvprank.win).
+Local analysis does not require an account. The optional **Publish** workspace connects to [PvPRank](https://pvprank.win).
 
 ## Development status
-Version 0.1.0 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
+Version 0.2.0 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
 The [roadmap](ROADMAP.md) lists the work that remains for version 1.0.
 
 The development build supports custom rules, local revisions, and one-on-one battles.
 You can compare rankings, inspect matchups, and test changes to the rules.
 The **Meta** view simulates changes in the field. The **Balance** view uses equal weights.
-Team battles, tournament observations, and direct publication to PvPRank are still in development.
+Team battles and tournament observations are still in development. Publication needs the companion service update.
 
 ## Use a development package
 
@@ -21,7 +21,7 @@ Check the SHA-256 digest before installation. Keep the examples with the CLI.
 
 | Platform | Installation |
 | --- | --- |
-| macOS on Apple Silicon or Intel | Extract the universal ZIP. Drag **PvPRank Studio** to Applications. The ZIP also contains the CLI. |
+| macOS on Apple Silicon or Intel | Extract the universal app ZIP. Drag **PvPRank Studio** to Applications. The CLI, examples, and guides have a separate ZIP. |
 | Windows x64 | Open the MSI. Start **PvPRank Studio** from the Start menu. The MSI is unsigned. The CLI has a separate ZIP. |
 | Linux x64 or ARM64 | Select the AppImage for your processor. Give it execute permission and run it. Use `APPIMAGE_EXTRACT_AND_RUN=1` if FUSE is unavailable. The CLI has a separate tar archive. |
 
@@ -47,8 +47,24 @@ Select **Back to matchups** to see the list again. Select **Done** to close the 
 Use **Choose moves** to set the attacks for a form.
 Change the rules and select **Run rankings**. Open **Compare** to inspect changes.
 
-Use **Optimize** and **Test changes** to run a small set of experiments.
-Select **Try edit** to apply one change to the draft. Run the rankings again to see the full result.
+Open **Balance** to check the results. For closer battles and more counter choices, look for lower values in all three rows.
+A hard pair has a winner with a rating of 700 or more. Peak pressure identifies the strongest dominance risk.
+Cycle exposure measures the frequency and severity of rock-paper-scissors matchups.
+The [experimental targets](ANALYSIS.md#quick-balance-targets) are 45% or less for hard pairs,
+50% or less for peak pressure and 3% or less for cycle exposure.
+Check the number of eligible species and the opponents that beat each threat.
+
+Select **Test changes** in **Balance** or **Optimize**. Studio ranks the current draft.
+Studio ranks each distinct field. If a sequence of edits stops improving the result,
+Studio returns to earlier choices and tests other combinations. It keeps the best result from all paths.
+The search stops when all three targets are met or no options remain.
+After the first return to an earlier choice, 32 consecutive tests without improvement also stop the search.
+Each improvement resets this count. There is no fixed limit on the number of edits.
+You can see the best values during the search. Select **Stop search** to finish the current ranking
+and review the completed tests. Select **Show more alternatives** to see the next ten results.
+Check the [search results](OPTIMIZATION.md#quick-search) and the number of original species that remain.
+Select **Try & rank** to apply the selected edits, calculate the rankings and compare the results in **Balance**.
+The change column uses percentage points. **Compare** shows individual ranks. **Undo** restores the previous rules.
 Select **Save revision** to keep the rules. Studio stores revisions in a local SQLite database.
 Set `PVPRANK_STUDIO_HOME` to use a different data directory for both clients.
 
@@ -61,8 +77,26 @@ Set `PVPRANK_STUDIO_HOME` to use a different data directory for both clients.
 5. Select **Rule tools**, then **Roster** to check a team of six. Select **Save revision** to keep the format on this device.
 
 Studio reads the current public rules when you request a format. A change to the public page can prevent an online import.
-File import works offline. Studio does not send local edits to PvPRank. Local rankings can differ from published scores.
+File import works offline. Import does not send local edits to PvPRank. Local rankings can differ from published scores.
 See [Projects](PROJECTS.md) for the import rules.
+
+## Publish a new format
+
+The service must support Studio connections and private drafts. Local checks work without the service.
+
+1. Open **Publish**. Check the name, rules and roster limits. If necessary, select **Apply roster rules & rank**.
+2. Save the revision. Run the rankings if the result is out of date.
+3. Select **Sign in with Discord**. Enter the Studio code in your browser. Only approve a request you started.
+4. Select **Check connection**. Check the account name. You need Editor access.
+5. Select **Stage private draft & rank**. This sends the name and rules and uses a ranking run from your quota.
+6. Select **Refresh status**. Compare the official lead rankings and moves with the local Quick result. Use **Preview official rankings** to inspect the set.
+7. Enter the public URL ending. Select **Review publication**. Check the account, revision and URL before you select **Confirm publication**.
+
+Studio lists eligible forms below the Leads cutoff separately.
+Studio blocks publication if the eligible forms differ or a ranking run is active. An edit on PvPRank requires a new review.
+Use **Manage format on PvPRank** for changes to an existing publication or to unpublish it.
+Access lasts 30 minutes for one new format. **Disconnect** clears local access. The browser keeps its own session.
+The local revision keeps the publication link. A portable project excludes this link and all account data.
 
 ## Run the CLI
 
@@ -74,6 +108,7 @@ target/release/pvprank-studio optimize examples/willpower.json
 target/release/pvprank-studio export-pvpoke examples/charm.json > cup.json
 target/release/pvprank-studio import-pvpoke cup.json --save
 target/release/pvprank-studio published
+target/release/pvprank-studio prepare-pvprank examples/willpower.json
 target/release/pvprank-studio import-pvprank --published https://pvprank.win/f/battlestadium-christmas-cup-ul > local.json
 target/release/pvprank-studio import-pvprank examples/pvprank.json --save
 target/release/pvprank-studio history

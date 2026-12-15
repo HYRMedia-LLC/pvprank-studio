@@ -18,7 +18,13 @@ const Entry = S.Struct({
   rating: S.Number, wins: S.Number, hardWins: S.Number, hardLosses: S.Number
 })
 export type Entry = typeof Entry.Type
+const Target = S.Struct({
+  value: S.NullOr(S.Number), excellent: S.Number, good: S.Number, reviewAbove: S.Number,
+  band: S.Literals(["excellent", "good", "aboveTarget", "needsReview", "unavailable"])
+})
+const Balance = S.Struct({ hardPairs: Target, pressure: Target, cycleExposure: Target, met: S.Number })
 export const Report = S.Struct({
+  balance: Balance,
   rows: S.Array(Entry), hardPairs: S.Number, pairs: S.Number,
   forecast: S.Struct({
     state: S.Literals(["stable", "repeating", "unresolved"]), period: S.NullOr(S.Number),
@@ -30,10 +36,17 @@ export const Report = S.Struct({
   base36Rows: strings
 })
 export type Report = typeof Report.Type
-export const Suggestions = S.Array(S.Struct({
-  id: S.String, action: S.String, draft: Draft,
-  improvesAll: S.Boolean, hardPairs: S.Number, pairs: S.Number, pressure: S.Number, cycleExposure: S.NullOr(S.Number)
-}))
+export const Progress = S.Struct({
+  tested: S.Number, edits: S.Number, balance: Balance, backtracks: S.Number, remaining: S.Number
+})
+export const Suggestions = S.Struct({
+  stop: S.Literals(["targetsMet", "missingExposure", "noImprovement", "searchLimit", "stopped"]),
+  originalSpecies: S.Number, improved: S.Boolean, backtracks: S.Number, backtrackLimit: S.Number,
+  trials: S.Array(S.Struct({
+    id: S.String, action: S.String, draft: Draft, edits: S.Number, balance: Balance,
+    retainedSpecies: S.Number, species: S.Number
+  }))
+})
 const Saved = S.Struct({ id: S.String, draft: Draft })
 export const Revision = S.Struct({ ...Saved.fields, parent: S.NullOr(S.String), created: S.String })
 export const Revisions = S.Array(Revision)
@@ -91,8 +104,30 @@ export function gardevoirMove(editor: Editor, fast: string): Editor {
   return { ...editor, moves }
 }
 
+const account = { account: S.String }
+const destination = { ...account, formatId: S.String }
+export const Remote = S.Union([
+  S.Struct({ stage: S.Literal("connected"), ...account }),
+  S.Struct({ stage: S.Literal("draft"), ...destination, message: S.String }),
+  S.Struct({ stage: S.Literal("ranking"), ...destination, runId: S.String }),
+  S.Struct({ stage: S.Literal("review"), ...destination, setId: S.String, snapshot: S.String,
+    eligible: strings, rankings: S.Array(S.Struct({ speciesId: S.String, moveset: strings })) }),
+  S.Struct({ stage: S.Literal("published"), ...destination, slug: S.String }),
+  S.Struct({ stage: S.Literal("disconnected") })
+])
+export const Proposal = S.Tuple([S.Boolean, Draft, S.NullOr(S.String)])
+export const PublishAction = S.Literals(["status", "stage", "publish", "disconnect"])
+const Publication = S.Struct({
+  code: S.String, busy: S.Boolean, error: S.String, slug: S.String, confirming: S.Boolean,
+  remote: Remote, staged: S.NullOr(S.String), proposal: S.NullOr(Proposal)
+})
+export const disconnected: typeof Publication.Type = {
+  code: "", busy: false, error: "", slug: "", confirming: false,
+  remote: { stage: "disconnected" }, staged: null, proposal: null
+}
+
 const Pane = S.Struct({ width: S.Number, open: S.Boolean })
-const Tab = S.Literals(["Rankings", "Balance", "Optimize", "Compare", "Meta"])
+const Tab = S.Literals(["Rankings", "Balance", "Optimize", "Compare", "Meta", "Publish"])
 const MatchFilter = S.Literals(["All", "Losses", "Wins", "Flips"])
 const RuleSection = S.Literals(["types", "bans", "gardevoir"])
 const TypeFilter = S.Literals(["types", "excludedTypes"])
@@ -101,7 +136,8 @@ export const Model = S.Struct({
   editor: Editor, past: S.Array(UndoStep), future: S.Array(UndoStep), saved: S.NullOr(Saved),
   version: S.Number, job: S.NullOr(Job), error: S.String,
   run: S.NullOr(Run), baseline: S.NullOr(Run), locked: S.Boolean,
-  suggestions: S.NullOr(Suggestions),
+  publication: Publication, suggestions: S.NullOr(Suggestions),
+  progress: S.NullOr(Progress), stopping: S.Boolean, trialLimit: S.Number,
   library: S.NullOr(LibraryTab), revisions: S.NullOr(Revisions), libraryError: S.String,
   community: S.NullOr(Community), communityError: S.String, libraryQuery: S.String,
   exchanging: S.Boolean, preview: S.String,
@@ -116,6 +152,10 @@ export const Model = S.Struct({
 export type Model = typeof Model.Type
 
 export const Msg = UiSchema.TaggedEnum({
+  Prepare: {}, Prepared: { proposal: Proposal, version: S.Number }, Adopt: {},
+  Connect: {}, Pairing: { code: S.String }, RemoteAction: { action: PublishAction }, RemoteResult: { remote: Remote },
+  PublishError: { message: S.String }, Slug: { text: S.String }, Confirm: { open: S.Boolean },
+  Visit: { path: S.String },
   ChooseMoves: { moves: S.NullOr(MoveSet) },
   BrowsePublished: {}, PublishedLoaded: { entries: Published }, Link: { text: S.String },
   FetchFormat: { link: S.String }, FormatLoaded: { preview: FormatPreview }, BackToFormats: {},
@@ -126,8 +166,9 @@ export const Msg = UiSchema.TaggedEnum({
   Tools: {}, ToolTab: { tab: ToolTab }, ToolFields: { fields: ToolFields },
   CheckRules: {}, Checked: { result: Result }, Applied: { editor: Editor, count: S.Number },
   Edit: { editor: Editor }, Undo: {}, Redo: {},
-  Run: {}, Ranked: { version: S.Number, report: Report, time: S.String },
-  Optimize: {}, Optimized: { version: S.Number, suggestions: Suggestions },
+  Run: {}, Ranked: { version: S.Number, report: Report, time: S.String, suggestions: S.NullOr(Suggestions) },
+  Optimize: {}, SearchProgress: { version: S.Number, progress: Progress },
+  StopSearch: {}, StopSent: {}, MoreTrials: {}, TryEdit: { index: S.Number },
   Failed: { version: S.Number, message: S.String },
   Save: { asNew: S.Boolean }, Saved: { revision: Saved }, SaveFailed: { message: S.String },
   History: {}, Listed: { revisions: Revisions }, ListFailed: { message: S.String },
@@ -148,7 +189,8 @@ export const searchField = Renderer.ref<RuneNode>("rank-search")
 export const initial: Model = {
   editor: edit(willpower), past: [], future: [], saved: null,
   version: 0, job: "analyze", error: "", run: null, baseline: null, locked: false,
-  suggestions: null, library: null, revisions: null, libraryError: "", community: null, communityError: "",
+  progress: null, stopping: false, trialLimit: 10,
+  publication: disconnected, suggestions: null, library: null, revisions: null, libraryError: "", community: null, communityError: "",
   published: null, link: "", formatPreview: null,
   libraryQuery: "", saving: false, saveError: "", exchange: "", exchanging: false, preview: "", editingMoves: null,
   tool: null, fields: tools, checking: false, result: null,

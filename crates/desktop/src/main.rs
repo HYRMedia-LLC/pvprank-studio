@@ -1,12 +1,17 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod controls;
+mod publication;
 
 use effect_rune_runner::Runner;
-use std::sync::Mutex;
+use std::sync::{
+    Mutex,
+    atomic::{AtomicU64, Ordering},
+};
 use studio_analysis::Report;
 use studio_formats::{Draft, export_pvpoke, import_pvpoke};
 use studio_library::Library;
+use studio_optimizer::{Progress, Search};
 
 fn compute<T>(run: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     static JOB: Mutex<()> = Mutex::new(());
@@ -37,8 +42,7 @@ fn pack_row(row: Vec<i32>) -> Result<String, String> {
     Ok(encoded)
 }
 
-fn analyze(draft: &Draft) -> Result<DesktopReport, String> {
-    let mut report = studio_analysis::analyze(draft)?;
+fn pack(mut report: Report) -> Result<DesktopReport, String> {
     let base36_rows = std::mem::take(&mut report.matrix)
         .into_iter()
         .map(pack_row)
@@ -87,46 +91,97 @@ fn export(request: Export) -> Result<String, String> {
     studio_exchange::export(&request.draft, &request.kind, request.revision.as_deref())
 }
 
+#[derive(serde::Deserialize)]
+struct Optimize {
+    draft: Draft,
+    version: u64,
+}
+
+#[derive(serde::Serialize)]
+#[serde(untagged)]
+enum Optimization {
+    Progress(Progress),
+    Done(Box<(DesktopReport, Search)>),
+}
+
 fn main() {
+    static STOP_SEARCH: AtomicU64 = AtomicU64::new(0);
     Runner::from_args()
         .registry(controls::registry)
         .host_functions(|h| {
-            h.add_blocking("analyze", |d: Draft| compute(|| analyze(&d)))
-                .add_blocking("optimize", |d: Draft| {
-                    compute(|| studio_optimizer::optimize(&d))
+            h.add_blocking("analyze", |d: Draft| {
+                compute(|| pack(studio_analysis::analyze(&d)?))
+            })
+            .add_blocking("stopSearch", |version: u64| {
+                STOP_SEARCH.store(version, Ordering::Relaxed);
+                Ok::<_, String>(())
+            })
+            .add_stream_blocking("optimize", |request: Optimize, sink| {
+                compute(|| {
+                    if sink.is_closed() {
+                        return Ok(());
+                    }
+                    let (report, search) =
+                        studio_optimizer::optimize_until(&request.draft, |progress| {
+                            STOP_SEARCH.load(Ordering::Relaxed) != request.version
+                                && sink.send_blocking(Optimization::Progress(progress)).is_ok()
+                        })?;
+                    if !sink.is_closed() {
+                        let result = Box::new((pack(report)?, search));
+                        let _ = sink.send_blocking(Optimization::Done(result));
+                    }
+                    Ok(())
                 })
-                .add_blocking("save", |s: Save| {
-                    Library::open()?.save(&s.draft, s.parent.as_deref())
-                })
-                .add_blocking("history", |(): ()| Library::open()?.history())
-                .add_blocking("explain", |s: Explain| {
-                    studio_formats::explain(&s.draft, &s.id)
-                })
-                .add_blocking("checkRoster", |s: Roster| {
-                    studio_formats::check_roster(&s.draft, &s.roster, &s.selected)
-                })
-                .add_blocking("validate", |d: Draft| {
-                    studio_formats::eligible(&d).map(|ids| ids.len())
-                })
-                .add_blocking("exportProject", |id: String| {
-                    Library::open()?.export_project(&id)
-                })
-                .add_blocking("importProject", |s: String| {
-                    Library::open()?.import_project(&s)
-                })
-                .add_blocking("published", |(): ()| studio_exchange::published())
-                .add_blocking("importPublished", |link: String| {
-                    studio_exchange::import_published(&link)
-                })
-                .add_blocking("importPvprank", |json: String| {
-                    studio_formats::import_pvprank(&json)
-                })
-                .add_blocking("community", |(): ()| studio_exchange::community())
-                .add_blocking("exportDocument", |request: Export| {
-                    compute(|| export(request))
-                })
-                .add_blocking("importPvpoke", |settings: String| import_pvpoke(&settings))
-                .add_blocking("exportPvpoke", |d: Draft| export_pvpoke(&d))
+            })
+            .add_blocking("save", |s: Save| {
+                Library::open()?.save(&s.draft, s.parent.as_deref())
+            })
+            .add_blocking("history", |(): ()| Library::open()?.history())
+            .add_blocking("explain", |s: Explain| {
+                studio_formats::explain(&s.draft, &s.id)
+            })
+            .add_blocking("checkRoster", |s: Roster| {
+                studio_formats::check_roster(&s.draft, &s.roster, &s.selected)
+            })
+            .add_blocking("validate", |d: Draft| {
+                studio_formats::eligible(&d).map(|ids| ids.len())
+            })
+            .add_blocking("exportProject", |id: String| {
+                Library::open()?.export_project(&id)
+            })
+            .add_blocking("importProject", |s: String| {
+                Library::open()?.import_project(&s)
+            })
+            .add_blocking("connectPvprank", publication::connect)
+            .add_blocking("publication", publication::request)
+            .add_blocking(
+                "preparePvprank",
+                |(draft, revision): (Draft, Option<String>)| {
+                    let proposal = studio_formats::prepare_pvprank(&draft)?;
+                    Ok::<_, String>((
+                        proposal.draft != draft,
+                        proposal.draft,
+                        revision
+                            .map(|id| Library::open()?.last_publication(&id))
+                            .transpose()?
+                            .flatten()
+                            .map(|link| link.slug),
+                    ))
+                },
+            )
+            .add_blocking("published", |(): ()| studio_exchange::published())
+            .add_blocking("importPublished", |link: String| {
+                studio_exchange::import_published(&link)
+            })
+            .add_blocking("importPvprank", |json: String| {
+                studio_formats::import_pvprank(&json)
+            })
+            .add_blocking("community", |(): ()| studio_exchange::community())
+            .add_blocking("exportDocument", |request: Export| {
+                compute(|| export(request))
+            })
+            .add_blocking("importPvpoke", |settings: String| import_pvpoke(&settings))
+            .add_blocking("exportPvpoke", |d: Draft| export_pvpoke(&d))
         })
         .run();
 }

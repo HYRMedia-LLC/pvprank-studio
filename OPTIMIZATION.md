@@ -3,6 +3,43 @@
 Both workflows are 1.0 requirements. The Rust optimizer must work offline.
 It uses the same [analysis](ANALYSIS.md) and [simulation](SIMULATION.md) as a manual experiment.
 
+## Quick search
+
+The desktop **Test changes** command and the CLI `optimize` command use the same local search.
+Each command ranks the current draft first. If all three [targets](ANALYSIS.md#quick-balance-targets)
+are met, the search stops. If cycle exposure is unavailable, the search reports the missing measure.
+
+For each measure, divide the result by the upper limit for **Good**. Subtract one.
+Use zero if the difference is negative. Add the three differences. For example, 3.3% cycle exposure
+and 55% peak pressure each add 0.1. A value below its limit cannot cancel a gap on another measure.
+This sum only sets the search order. It is not a measure of format health.
+
+1. At each step, test up to eight single edits. Skip an edit that reverses a previous step.
+   Skip a repeated field and a field with fewer than three forms.
+2. Rank the full field for each candidate. Keep the same simulation settings.
+   Stop at the first result that meets all three targets.
+3. Put the smallest sum first. For equal sums, prefer the smallest maximum gap.
+   Then prefer more original species, fewer edits and finally the first candidate ID in lexical order.
+   Count each Pokédex number once.
+4. Compare each result with the best result from all paths. A smaller sum is an improvement.
+   If the sum is equal, only a smaller maximum gap is an improvement.
+   Continue from the best new result. Keep the other choices for later tests.
+5. If no test improves the best result, return to a previous choice.
+   Try a different combination of allowed types, Shadow rules and Mega rules first.
+   Within each group, use the order in step 3. A temporary increase in a gap is permitted.
+   Each path starts from its own rules and edit history.
+6. Stop if no choices remain. After the first return to a previous choice, stop after
+   32 consecutive tests without an improvement. Each improvement resets the count.
+   This limit applies to tests across paths. There is no fixed edit limit.
+
+Studio shows the number of completed tests, the number of choices revisited and the best result from all paths.
+Select **Stop search** to keep the completed tests. Studio finishes the current ranking first.
+If you change the draft during a search, Studio discards the results for the old rules.
+
+The search can miss a better combination. A result can improve one measure and make another worse.
+Check each change and the number of original species that remain. Select **Try & rank** to change the draft.
+The full 1.0 search requirements follow.
+
 ## Inputs
 
 A search starts with rules, a game data snapshot, objectives, and a simulation budget.

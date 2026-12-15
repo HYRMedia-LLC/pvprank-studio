@@ -155,3 +155,52 @@ fn unsupported_or_partial_input_fails_without_discarding_rules() {
     );
     assert!(import_pvprank("{}").is_err());
 }
+
+#[test]
+fn publication_round_trips_roster_and_only_sends_public_fields() {
+    let draft = import_pvprank(FORMAT).unwrap();
+    let proposal = studio_formats::prepare_pvprank(&draft).unwrap();
+    assert_eq!(draft, proposal.draft);
+    assert_eq!(import(proposal.format), draft);
+    let local = Draft {
+        shields: 2,
+        ..Default::default()
+    };
+    let proposal = studio_formats::prepare_pvprank(&local).unwrap();
+    assert_ne!(proposal.draft, local);
+    assert_eq!(proposal.draft.shields, 2);
+    assert_eq!(proposal.format.as_object().unwrap().len(), 2);
+    assert_eq!(proposal.format["rules"]["includeLowStatProduct"], true);
+    assert!(proposal.format.get("moves").is_none());
+    assert!(proposal.format.get("shields").is_none());
+    assert_eq!(
+        eligible(&local).unwrap(),
+        eligible(&proposal.draft).unwrap()
+    );
+    assert_eq!(
+        studio_formats::prepare_pvprank(&proposal.draft)
+            .unwrap()
+            .draft,
+        proposal.draft
+    );
+}
+
+#[test]
+fn publication_rejects_rule_loss_and_changed_exception_scope() {
+    let mut draft = Draft::default();
+    draft.exceptions.push("machamp".into());
+    draft.types = vec!["ice".into()];
+    assert!(studio_formats::prepare_pvprank(&draft).is_err());
+    draft.advanced = Some(studio_formats::Advanced {
+        selected: Some(Default::default()),
+        ..Default::default()
+    });
+    assert!(
+        studio_formats::prepare_pvprank(&draft)
+            .unwrap_err()
+            .contains("selected")
+    );
+    let roster: Draft =
+        serde_json::from_str(include_str!("../../../examples/roster.json")).unwrap();
+    assert!(studio_formats::prepare_pvprank(&roster).is_err());
+}
