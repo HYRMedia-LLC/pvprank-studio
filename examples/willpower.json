@@ -1,0 +1,12 @@
+{
+  "name": "Willpower Cup",
+  "cp": 1500,
+  "shields": 1,
+  "types": ["dark", "psychic", "fighting"],
+  "excludedTypes": [],
+  "bans": ["gardevoir", "zorua", "zoroark"],
+  "exceptions": [],
+  "shadows": true,
+  "megas": false,
+  "moves": []
+}

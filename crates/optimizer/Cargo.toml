@@ -1,0 +1,11 @@
+[package]
+name = "studio-optimizer"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+studio-formats.workspace = true
+serde.workspace = true
+studio-analysis.workspace = true

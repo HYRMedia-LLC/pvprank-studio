@@ -1,0 +1,110 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { createHash } from "node:crypto"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+
+const home = mkdtempSync(join(tmpdir(), "pvprank-studio-"))
+const env = { ...process.env, PVPRANK_STUDIO_HOME: home, RUNE_DIRS_ROOT: home }
+const run = (file, args, options = {}) => execFileSync(file, args, {
+  env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, ...options
+})
+const read = path => JSON.parse(readFileSync(path, "utf8"))
+const ext = process.platform === "win32" ? ".exe" : ""
+const bin = name => resolve(process.env.CARGO_TARGET_DIR || "target", "release", name + ext)
+const cli = (args, input) => JSON.parse(run(bin("pvprank-studio"), args, { input }))
+const click = (t, key) => ({ t, type: "click", key, wait: 4 })
+const bundle = join(home, "app.js")
+
+function render(name, events, at) {
+  const path = join(home, name)
+  writeFileSync(path + ".events", JSON.stringify(events))
+  run(bin("studio-desktop"), ["--size", "1360x880", "--theme", "light", bundle,
+    "--", "--scale", "1", "--realtime", "--script", path + ".events", "--at", String(at),
+    "--tree", path + ".json", "--snap", path + ".png"])
+  const tree = read(path + ".json")
+  const strings = new Set(tree.elements.map(e => e.text).filter(Boolean))
+  assert.deepEqual(tree.warnings, [])
+  return {
+    has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
+    row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean)
+  }
+}
+
+function checkRankings(view, report) {
+  view.has("Complete", report.rows.length.toLocaleString("en-US"), report.pairs.toLocaleString("en-US"))
+  for (const [rank, row] of report.rows.slice(0, 7).entries()) {
+    const cells = view.row(row.id)
+    assert.equal(cells[0], String(rank + 1))
+    for (const v of [row.name, String(row.rating), String(row.wins)]) {
+      assert(cells.includes(v), "Missing " + v + " for " + row.id)
+    }
+  }
+}
+
+try {
+  run("cargo", ["build", "--locked", "--release", "-p", "studio-desktop", "-p", "studio-cli"], { stdio: "inherit" })
+  run(process.execPath, ["node_modules/@just-be/effect-rune/cli/main.js", "bundle", "app/main.ts", "-o", bundle, "--no-sourcemap"])
+  const original = "examples/willpower.json"
+  const revised = "examples/charm.json"
+  const base = cli(["analyze", original, "--matrix"])
+  const charm = cli(["analyze", revised, "--matrix"])
+  const digest = createHash("sha256").update(readFileSync("data/gamemaster.json")).digest("hex")
+  assert.equal(base.source.dataSha256, digest)
+  assert(readFileSync("Cargo.toml", "utf8").includes(base.source.engine))
+  assert.equal(base.report.rows.length, 334)
+  assert.equal(charm.report.rows.length, 336)
+  assert.equal(charm.report.rows[2].id, "gardevoir_shadow")
+  assert.equal(charm.report.rows[6].id, "gardevoir")
+  assert.equal(charm.report.matrix[2][0], 778)
+  assert.equal(charm.report.matrix[0][2], 221)
+  assert.deepEqual(cli(["analyze", original, "--matrix"]), base)
+  assert.deepEqual(cli(["analyze", revised, "--matrix"]), charm)
+  const settings = cli(["export-pvpoke", revised])
+  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), read(revised))
+  const comparison = cli(["compare", original, revised])
+  assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 3)
+
+  const before = render("baseline", [], 2.5)
+  checkRankings(before, base.report)
+  before.has("162  /  837")
+  assert.throws(() => checkRankings(before, { ...base.report, pairs: base.report.pairs + 1 }), /lacks/)
+  const changed = render("charm", [
+    click(1.6, "save"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
+    click(2.6, "run"), click(4.2, "save"), click(4.6, "rank-gardevoir_shadow")
+  ], 5.3)
+  checkRankings(changed, charm.report)
+  changed.has("Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
+  const [latest, first] = cli(["history"])
+  assert.equal(latest.parent, first.id)
+  assert.deepEqual(first.draft, base.draft)
+  assert.deepEqual(latest.draft, { ...charm.draft, name: base.draft.name })
+  assert.deepEqual(cli(["analyze", "-", "--matrix"], JSON.stringify(latest.draft)).report, charm.report)
+  const reopened = render("reopened", [
+    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), click(4.3, "tabs/segment1")
+  ], 5.2)
+  reopened.has("Complete", "Highest pressure", "Counter cycles",
+    charm.report.cycleCount.toLocaleString("en-US"), (100 * charm.report.cycleExposure).toFixed(2) + "%")
+  const forecast = render("meta", [click(1.6, "tabs/segment4"), click(2, "last")], 2.6)
+  forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
+  const estimate = cli(["optimize", original])
+  const experiments = render("experiments", [
+    click(1.6, "tabs/segment2"), click(2.1, "optimize"), click(6, "try-0")
+  ], 7)
+  experiments.has("Out of date", "Undo")
+  assert(estimate.trials.some(t => t.id === "exception"))
+  const open = { ...base.draft, name: "Untitled cup", types: [], bans: [] }
+  const unrestricted = cli(["analyze", "-"], JSON.stringify(open)).report
+  assert.equal(unrestricted.rows.length, 1509)
+  const full = render("open", [
+    click(1.6, "history"), click(2, "new"), click(2.4, "run")
+  ], 18)
+  checkRankings(full, unrestricted)
+  full.has("75  /  924")
+  console.log("Desktop rankings, revisions, balance, forecast, rule trials, CLI replay, open cup and PvPoke exchange passed.")
+  rmSync(home, { recursive: true })
+} catch (error) {
+  console.error("Inspect the test profile and Rune captures in", home)
+  throw error
+}

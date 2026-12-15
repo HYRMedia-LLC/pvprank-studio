@@ -13,7 +13,7 @@ This document specifies the 1.0 design. The [roadmap](ROADMAP.md) identifies the
 | `crates/formats` | Rule validation, eligibility reasons, roster limits, and import fidelity | Public game data and the engine |
 | `crates/analysis` | Scenario plans, field models, results, diagnostics, and score explanations | Formats and the engine |
 | `crates/optimizer` | Search, rule changes, objective comparisons, and candidate evidence | Formats and analysis |
-| Local storage | SQLite transactions, project history, immutable snapshots, and cache eviction | Versioned records |
+| `crates/library` | SQLite transactions, project history, immutable snapshots, and cache eviction | Versioned records |
 | Integration adapters | PvPRank publication, usage data, optional AI, and extension permissions | Public service contracts |
 | [pvpoke-rust](https://github.com/HYRMedia-LLC/pvpoke-rust) | Combat mechanics, action selection, full team battle state, and scenario rankings | Its own public dependencies |
 
@@ -30,6 +30,13 @@ The native host links the public Rust library. A user does not need a web server
 Commands send validated requests to Rust. The UI thread never waits for a battle.
 The UI owns selection, open panes, and unsaved edits. The Rust service owns job state and durable results.
 Return a request identifier with each result. Discard late results for a different revision or a superseded request.
+
+### Quick analysis in the development build
+
+The CLI writes the optional numeric matrix in rank order. Each row and column uses the same form ID.
+The desktop host encodes each rating from 0 to 1,000 as two base-36 digits.
+It sends one string per row. This keeps the full field within the JavaScript heap limit.
+The inspector decodes only the selected matchups. It reads both directions independently.
 
 ## Records and identity
 

@@ -4,6 +4,29 @@ This plan defines the acceptance tests for [version 1.0](ROADMAP.md). It is not 
 Record the operating system, architecture, application commit, engine commit, data digest, method version, and commands for each run.
 Attach the fixture and observed output. Record a failure or missing result as an open check.
 
+## Development checks
+
+Use the project root. Use an empty test profile. The desktop test creates its own temporary profile.
+
+```sh
+npm ci
+npm run check
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets -- -D warnings
+cargo test --locked --workspace
+npm test
+```
+
+The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune application with scripted input.
+It compares the first seven displayed entries with CLI output. It also checks the raw ratings,
+saves two revisions, reopens the latest revision, and replays the complete matrix in the CLI.
+The test checks a rule experiment, the simulated field, and a cup with 1,509 forms.
+On a failure, inspect the printed directory for the test profile, event files, images, and element trees.
+The test does not send a format to PvPRank.
+
+Use `npm run package` to build a local desktop package for the current operating system.
+An ad hoc macOS signature is for local testing only. The [release checks](#k-qualify-a-build) still apply.
+
 ## A. Reproduce a format change
 
 The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/f61b7a786a82c71b96d68f84e7e2e6ab20864159)

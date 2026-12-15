@@ -1,0 +1,41 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+edition = "2024"
+license = "MIT"
+version = "0.1.0-dev"
+publish = false
+
+[workspace.dependencies]
+studio-analysis = { path = "crates/analysis" }
+studio-formats = { path = "crates/formats" }
+studio-optimizer = { path = "crates/optimizer" }
+studio-library = { path = "crates/library" }
+pvpoke-rust = { git = "https://github.com/HYRMedia-LLC/pvpoke-rust", rev = "f61b7a786a82c71b96d68f84e7e2e6ab20864159" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package.pvpoke-rust]
+opt-level = 3
+
+[profile.dev.package.studio-analysis]
+opt-level = 2
+
+[profile.test.package.pvpoke-rust]
+opt-level = 3
+
+# Cargo only reads dependency patches from the workspace root. Match the adapter's Rune revision.
+[patch.crates-io]
+wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+naga = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+winit = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+sctk-adwaita = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+parley_engine = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+accesskit_windows = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+accesskit_atspi_common = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
+accesskit_macos = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }

@@ -28,7 +28,7 @@ Publication requires the service contract. The release requires all paths.
 
 ## Work to complete
 
-- [ ] **A.** Pin the native dependencies. Integrate the Rust engine. Test a local change in both clients.
+- [x] **A.** Pin the native dependencies. Integrate the Rust engine. Test a local change in both clients. See the [native replay](scripts/smoke.mjs) and [engine cases](crates/analysis/tests/willpower.rs).
 - [ ] **B.** Add the project library, SQLite history, branches, local snapshots, and portable archives.
 - [ ] **B.** Implement nested filters, form exceptions, roster limits, factions, points, and eligibility explanations.
 - [ ] **B.** Support PvPoke exchange, community formats, CSV, rulesheets, reports, and search strings.

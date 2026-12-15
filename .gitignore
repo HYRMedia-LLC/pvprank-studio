@@ -1,0 +1,7 @@
+/target/
+/node_modules/
+/dist/
+/.effect-rune/
+.DS_Store
+*.sqlite3
+*.sqlite3-*

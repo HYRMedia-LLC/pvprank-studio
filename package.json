@@ -1,0 +1,31 @@
+{
+  "name": "pvprank-studio",
+  "version": "0.1.0-dev",
+  "description": "Design and test Pokémon GO PvP cups on your desktop.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "effect-rune run app/main.ts",
+    "dev": "effect-rune run app/main.ts --watch",
+    "check": "tsc --noEmit",
+    "test": "node scripts/smoke.mjs",
+    "package": "effect-rune package app/main.ts"
+  },
+  "effectRune": {
+    "title": "PvPRank Studio",
+    "appId": "win.pvprank.studio",
+    "publisher": "HYRMedia LLC",
+    "size": [1360, 880],
+    "minSize": [1080, 740],
+    "theme": "system",
+    "runner": "crates/desktop"
+  },
+  "dependencies": {
+    "@just-be/effect-rune": "0.3.0",
+    "effect": "4.2.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "name": "Willpower Cup with Charm",
+  "cp": 1500,
+  "shields": 1,
+  "types": ["dark", "psychic", "fighting"],
+  "excludedTypes": [],
+  "bans": ["zorua", "zoroark"],
+  "exceptions": [],
+  "shadows": true,
+  "megas": false,
+  "moves": [
+    { "id": "gardevoir", "fast": "CHARM", "charged": ["SYNCHRONOISE", "TRIPLE_AXEL"] },
+    { "id": "gardevoir_shadow", "fast": "CHARM", "charged": ["SYNCHRONOISE", "TRIPLE_AXEL"] }
+  ]
+}
