@@ -1,0 +1,90 @@
+# Release verification
+
+This plan defines the acceptance tests for [version 1.0](ROADMAP.md). It is not a test report.
+Record the operating system, architecture, application commit, engine commit, data digest, method version, and commands for each run.
+Attach the fixture and observed output. Record a failure or missing result as an open check.
+
+## A. Reproduce a format change
+
+The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/f61b7a786a82c71b96d68f84e7e2e6ab20864159)
+and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/f61b7a786a82c71b96d68f84e7e2e6ab20864159/data/SOURCE.json).
+The engine ranks every eligible form with the custom cup method.
+These results describe a controlled simulation. They do not predict tournament use.
+
+1. Start a new project with the Willpower Cup rules and a 1,500 CP limit.
+2. Include Dark, Fighting, or Psychic types. Exclude Megas, Gardevoir, Zorua, and Zoroark.
+3. Disable the minimum stat product and low performer filters.
+4. Use the engine's default IVs, zero energy, and one shield on each side.
+5. Use automatic moveset selection in Force mode with an empty ranking list. Start each scenario with fresh battle state.
+6. Run the baseline. Remove the Gardevoir ban in a copy. Keep the Mega ban.
+7. Set both Gardevoir forms to Synchronoise and Triple Axel. Run once with each Fast Attack.
+8. Check the lead rankings against this table. Verify all other movesets stay the same.
+
+| Rules | Fast Attack | Eligible forms | Gardevoir rank | Shadow Gardevoir rank |
+| --- | --- | ---: | ---: | ---: |
+| Original | No entry | 334 | Banned | Banned |
+| Standard Gardevoir only | Charm | 335 | 5 | Banned |
+| Both forms | Confusion | 336 | 97 | 110 |
+| Both forms | Charm | 336 | 7 | 3 |
+
+Repeat the last row with zero shields. Expect ranks 85 and 112.
+Run each case twice. Compare ordered form IDs, movesets, ratings, and rank positions.
+Verify the desktop client and CLI agree. Confirm the old result remains available after an edit.
+Change one expected count in a disposable copy. The check must detect the change.
+
+## B. Protect a project
+
+- Import a cup with a type exception, a Shadow ban, and a level limit. Check the reason for every changed form.
+- Test nested conditions, regional forms, ordered point costs, faction membership, and a limit on selected Pokémon.
+- Reject a roster of six eligible forms when their combination breaks a rule. Identify the members and rule.
+- Export and reimport compatible PvPoke settings. Compare the eligible IDs. Require a warning for a lost roster rule.
+- Test malformed data, duplicate IDs, unknown fields, unsafe paths, oversized archives, and missing snapshots.
+- Interrupt a save. Reopen the last complete revision. Restore a branch without modifying its parent.
+- Export a portable project. Reopen it offline in a clean profile. Check that no credentials or permission grants traveled with it.
+
+## C through F. Establish the evidence
+
+| Test | Required observation |
+| --- | --- |
+| Team mechanics | Replay traces for switching, lockout, energy, shields, simultaneous faints, replacements, and timeout. Check all three team members. |
+| Hidden information | With identical public information and seed, changing the hidden back line cannot affect the first decision. |
+| Ranking | Compare the five role rankings and overall results with compatible fixtures. Exclude mirrors from pair statistics. |
+| Coverage | Check zero, one, and two equal shields. Keep asymmetric shield and energy scenarios separate. |
+| Matrix | Compare cells with individual battle traces. Test 699 versus 300, an exact draw, and a one-point win. |
+| Recovery | Swap leads in paired trials. Compare the same teams, strategies, and sample IDs. Report uncertainty and exclusions. |
+| Series | Run blind three and show six, pick three. Verify legal lineups, adaptation between games, and the series stop condition. |
+| Meta | Test a stable field, a repeating cycle, an unresolved run, and a single-entry field. Retain each round. |
+| Diagnostics | Detect a dominant form, a dominant pair, a narrow counter, a persistent cycle, and a cycle that breaks under a shield change. |
+| Score | Recompute every component from the saved evidence. Withhold the total when a required component is unavailable. |
+| Calibration | Record organizer assessments before fitting thresholds. Publish errors by held-out cup family. Keep unvalidated scores experimental. |
+
+Test the last Willpower Cup case with Charm at each equal shield count.
+Hawlucha beats Malamar, Malamar beats Medicham, and Medicham beats Hawlucha in all three cases.
+The cycle with Shadow Gardevoir, Shadow Murkrow, and Metang breaks at zero shields.
+Check the edge ratings. Do not infer a format-wide problem from these examples.
+
+## G through J. Check changes and external effects
+
+- Lock one type and one form. Try a ban, an exception, a type change, and a Shadow or Mega rule.
+- Check the original, revised, and adapted fields. Reject a candidate that violates a lock. Explain infeasible briefs.
+- Reproduce a candidate from its inputs. Run structured generation offline. Test natural language with a local model.
+- Use a test service for normal CI. On staging, check sign-in, expired credentials, denied roles, stale versions, retries, and quotas.
+- Compare the public URL before and after a failed update. No new rules or notes can appear before confirmation.
+- Verify a successful replacement keeps its URL. Test restore and unpublish with a disposable staging format.
+- Import the same tournament twice. Preserve the counts. Do not infer battle selections from registered rosters.
+- Change a move on a local snapshot. Verify that the original project and official snapshot keep their results.
+- Disable external services and diagnostics. Check that analysis sends no requests. Verify what each opt-in sends.
+- Test both a local and a remote AI provider. Reject an invalid rule and an attempt to publish without confirmation.
+- Run the sample plugins. Reject unknown versions, undeclared capabilities, excess memory, and excessive execution time.
+
+## K. Qualify a build
+
+1. Build on macOS, Windows, and Linux. Install the native package and CLI in clean profiles.
+2. Verify signatures and checksums. Reject a modified package. Check macOS notarization and Windows signing.
+3. Test Apple Silicon, Intel Mac, Windows x64, and Linux x64. Advertise Linux ARM64 only after a native pass.
+4. Start offline. Complete the reference case. Inspect light and dark themes, keyboard focus, zoom, and accessible chart alternatives.
+5. Run concurrent experiments. Cancel one, pause the other, restart, and resume. Compare with an uninterrupted run.
+6. Test an interrupted update. Verify that the previous build can reopen its original project.
+7. Record cold and warm durations, peak memory, progress response, and cancellation delay on the same machine.
+8. Compare the same fixture and work counts with the previous verified build. Investigate regressions before release.
+9. Publish the installer list, CLI packages, signed manifest, checksums, source revision, license notices, and known limits on GitHub Releases.
