@@ -1,5 +1,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+mod controls;
+
 use effect_rune_runner::Runner;
 use std::sync::Mutex;
 use studio_analysis::Report;
@@ -87,6 +89,7 @@ fn export(request: Export) -> Result<String, String> {
 
 fn main() {
     Runner::from_args()
+        .registry(controls::registry)
         .host_functions(|h| {
             h.add_blocking("analyze", |d: Draft| compute(|| analyze(&d)))
                 .add_blocking("optimize", |d: Draft| {

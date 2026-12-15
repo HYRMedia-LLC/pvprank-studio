@@ -91,6 +91,7 @@ export function gardevoirMove(editor: Editor, fast: string): Editor {
 const Pane = S.Struct({ width: S.Number, open: S.Boolean })
 const Tab = S.Literals(["Rankings", "Balance", "Optimize", "Compare", "Meta"])
 const MatchFilter = S.Literals(["All", "Losses", "Wins", "Flips"])
+const RuleSection = S.Literals(["types", "bans", "gardevoir"])
 const TypeFilter = S.Literals(["types", "excludedTypes"])
 const Job = S.Literals(["analyze", "optimize"])
 export const Model = S.Struct({
@@ -104,9 +105,9 @@ export const Model = S.Struct({
   tool: S.NullOr(ToolTab), fields: ToolFields, checking: S.Boolean, result: S.NullOr(Result),
   saving: S.Boolean, saveError: S.String, exchange: S.String, editingMoves: S.NullOr(MoveSet),
   round: S.Number, page: S.Number, matchPage: S.Number,
-  tab: Tab, typeFilter: TypeFilter, query: S.String, selected: S.String,
+  tab: Tab, typeFilter: TypeFilter, ruleSection: S.NullOr(RuleSection), query: S.String, selected: S.String,
   matchQuery: S.String, matchFilter: MatchFilter, opponent: S.String,
-  sidebar: Pane, inspector: Pane
+  width: S.Number, mac: S.Boolean, sidebar: Pane, inspector: Pane
 })
 export type Model = typeof Model.Type
 
@@ -126,11 +127,13 @@ export const Msg = UiSchema.TaggedEnum({
   History: {}, Listed: { revisions: Revisions }, ListFailed: { message: S.String },
   Open: { draft: Draft, id: S.NullOr(S.String) }, Close: {},
   Pin: {}, Unpin: {},
+  RuleSection: { section: S.NullOr(RuleSection) },
   PickTab: { tab: Tab }, FilterTypes: { filter: TypeFilter },
   Round: { round: S.Number }, Page: { page: S.Number }, MatchPage: { page: S.Number },
   Search: { text: S.String }, Find: {}, Focused: {},
   Inspect: { id: S.String }, SearchMatches: { text: S.String }, FilterMatches: { filter: MatchFilter },
   Match: { id: S.String, opponent: S.String },
+  Window: { width: S.Number, mac: S.Boolean }, HideDetails: {},
   Resize: { pane: S.Literals(["sidebar", "inspector"]), width: S.Number, open: S.Boolean }
 })
 export type H = (Elements & { Msg: typeof Msg.Type })["Tags"]
@@ -143,7 +146,13 @@ export const initial: Model = {
   libraryQuery: "", saving: false, saveError: "", exchange: "", exchanging: false, preview: "", editingMoves: null,
   tool: null, fields: tools, checking: false, result: null,
   round: 1, page: 0, matchPage: 0,
-  tab: "Rankings", typeFilter: "types", query: "", selected: "",
+  tab: "Rankings", typeFilter: "types", ruleSection: null, query: "", selected: "",
   matchQuery: "", matchFilter: "All", opponent: "",
-  sidebar: { width: 316, open: true }, inspector: { width: 334, open: true }
+  width: 1360, mac: true, sidebar: { width: 304, open: true }, inspector: { width: 348, open: false }
 }
+
+export const fitsBothPanes = (model: Model) =>
+  model.width >= model.sidebar.width + model.inspector.width + 580
+
+export const sidebarVisible = (model: Model) =>
+  model.sidebar.open && (!model.inspector.open || fitsBothPanes(model))

@@ -4036,7 +4036,9 @@ dependencies = [
 name = "studio-desktop"
 version = "0.1.0"
 dependencies = [
+ "effect-rune",
  "effect-rune-runner",
+ "rune",
  "serde",
  "serde_json",
  "studio-analysis",

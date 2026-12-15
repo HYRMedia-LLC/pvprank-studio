@@ -1,13 +1,15 @@
-import type { ColorProp } from "@just-be/effect-rune"
-import { type H, type Model, type Run, Msg, searchField } from "./model.ts"
-import { center, colors, count, filter, heading, label, line, note, rankChange, ratio, scenario, small, title } from "./display.ts"
+import { defineRuneContainer, type ColorProp } from "@just-be/effect-rune"
+import { type H, type Model, type Run, Msg, searchField, sidebarVisible } from "./model.ts"
+import { center, count, filter, heading, label, line, note, rankChange, ratio, scenario, small, typeName } from "./display.ts"
 
+const TableRow = defineRuneContainer<{ selected: boolean, enabled: boolean }, null>("TableRow")
+const rowHeight = 54
 export const pageSize = 48
 export function pages(h: H, total: number, page: number, matches = false) {
   const turn = (page: number) => matches ? Msg.MatchPage({ page }) : Msg.Page({ page })
   const start = page * pageSize
   const end = Math.min(start + pageSize, total)
-  const button = h.kit.button.prop("size", "small").prop("variant", "outline")
+  const button = h.kit.button.prop("size", "large").prop("variant", "outline")
   return total <= pageSize ? null : h.row.style(center).children(
     note(h, `${count(start + 1)}–${count(end)} of ${count(total)}`), h.spacer,
     button.key(matches ? "matches-prev" : "prev").prop("label", "Previous")
@@ -39,47 +41,57 @@ export function rankings(h: H, model: Model, run: Run, compare = false) {
   const col = (text: string, w: number) => note(h, text, { w, textAlign: "end", weight: "medium" })
   const value = (n: string, w: number, color: ColorProp = "text") =>
     h.text.style({ w, textAlign: "end", font: "mono", size: 13, color }).children(n)
-  const header = h.row.style({ ...center, px: 8, gap: 7 })
+  const layout = { ...center, px: 12, gap: 14 }
   const showChange = !!model.baseline
+  const width = model.width - (sidebarVisible(model) ? model.sidebar.width : 0) - (model.inspector.open ? model.inspector.width : 0)
+  const separateTypes = width >= 860
   return h.col.style({ grow: 1, minH: 0, gap: 10, w: "full" }).children(
-    h.kit.textField.key("search").ref(searchField).style({ label: "Search rankings" })
-      .prop("value", model.query).prop("clearButton", true).prop("large", true)
-      .prop("placeholder", "Search forms, types, or moves").on("change", text => Msg.Search({ text })),
-    header.children(
+    h.row.style({ ...center, gap: 18 }).children(
+      h.col.style({ grow: 1, minW: 0 }).children(
+        h.kit.textField.key("search").ref(searchField).style({ label: "Search rankings" })
+          .prop("value", model.query).prop("clearButton", !!model.query).prop("large", true)
+          .prop("placeholder", "Search forms, types, or moves").on("change", text => Msg.Search({ text }))
+      ),
+      !model.inspector.open && !compare ? note(h, "Select a Pokémon to see moves and matchups.") : null
+    ),
+    h.row.style(layout).children(
       compare ? null : col("Rank", 36),
-      h.text.style({ ...small, pl: compare ? 8 : 12, grow: 1 }).children("Pokémon  ·  " + count(filtered.length)),
-      compare ? col("Before", 60) : col("Wins", 48),
-      compare ? col("Now", 52) : col("Win rate", 68),
-      compare ? null : col("Rating", 54),
+      h.text.style({ ...small, weight: "medium", grow: 1 }).children(model.query ? "Pokémon  ·  " + count(filtered.length) : "Pokémon"),
+      separateTypes ? note(h, "Type", { w: "32%", weight: "medium" }) : null,
+      compare ? col("Before", 60) : col("Wins", 56),
+      compare ? col("Now", 52) : col("Win rate", 76),
+      compare ? null : col("Rating", 64),
       showChange ? col("Change", 54) : null
     ),
     line(h),
     filtered.length === 0 ? note(h, "No forms match this search. Clear the search field to show all forms.") :
-      h.virtualList.key(`rankings-${page}-${compare}`).rowHeight(48).style({ grow: 1, w: "full", minH: 0 })
+      h.virtualList.key(`rankings-${page}-${compare}`).rowHeight(rowHeight).style({ grow: 1, w: "full", minH: 0 })
         .children(...rows.map(({ row, index, old }) => {
-          const selected = row.id === model.selected
+          const selected = model.inspector.open && row.id === model.selected
           const change = rankChange(old, index)
-          const name = row.name
-          const subtitle = row.types.map(title).join("  /  ")
-          return h.row.key("row-" + row.id).style({
-            ...center, h: 48, px: 8, gap: 7, radius: 6, ...(selected ? { fill: "#4188eb19" } : {})
-          }).children(
-            compare ? null : value(String(index + 1), 36, selected ? "textAccent" : "muted"),
-            h.col.style({ w: 4, radius: 2, clip: true }).children(
-              ...row.types.map(type => h.box.style({ w: 4, h: 24 / row.types.length, fill: colors[type] ?? "muted" }))
-            ),
-            h.col.style({ grow: 1, shrink: true, minW: 0 }).children(
-              index >= 0 ? h.kit.listRow.key("rank-" + row.id).prop("label", name)
-                .prop("subtitle", subtitle).prop("selected", selected).prop("height", 44)
-                .on("select", Msg.Inspect({ id: row.id }))
-                : h.text.style({ color: "muted", pl: 8, truncate: true }).children(name)
-            ),
-            compare ? value(old < 0 ? "·" : String(old + 1), 60, "muted") : value(String(row.wins), 48),
-            compare ? value(index < 0 ? "·" : String(index + 1), 52) : value(ratio(row.wins, now.length - 1), 68),
-            compare ? null : value(String(row.rating), 54),
-            showChange ? value(change, 54, change === "·" ? "muted" :
-              change === "Left" || change.startsWith("↓") ? "danger" : "success") : null
-          )
+          const enabled = index >= 0
+          const rank = enabled ? "Rank " + (index + 1) : "Left the cup"
+          const stats = compare ? "Previously " + (old < 0 ? "unranked" : old + 1) :
+            row.wins + " wins, " + ratio(row.wins, now.length - 1) + " win rate, rating " + row.rating
+          const types = h.row.style({ align: "center", gap: 12, ...(separateTypes ? { w: "32%" as const } : {}) })
+            .children(...row.types.map(type => typeName(h, type)))
+          return TableRow<typeof Msg.Type>({ selected, enabled }, enabled ? () => Msg.Inspect({ id: row.id }) : undefined)
+            .key("row-" + row.id).style({
+              ...layout, h: rowHeight, radius: 7, cursor: enabled ? "pointer" : "default",
+              label: [rank, row.name, ...row.types, stats].join(", ")
+            }).children(
+              compare ? null : value(String(index + 1), 36, selected ? "textAccent" : "muted"),
+              h.col.style({ grow: 1, shrink: true, minW: 0, gap: 4 }).children(
+                h.text.style({ size: 14, weight: "medium", color: enabled ? "text" : "muted", truncate: true }).children(row.name),
+                separateTypes ? null : types
+              ),
+              separateTypes ? types : null,
+              compare ? value(old < 0 ? "·" : String(old + 1), 60, "muted") : value(String(row.wins), 56),
+              compare ? value(index < 0 ? "·" : String(index + 1), 52) : value(ratio(row.wins, now.length - 1), 76),
+              compare ? null : value(String(row.rating), 64),
+              showChange ? value(change, 54, change === "·" ? "muted" :
+                change === "Left" || change.startsWith("↓") ? "danger" : "success") : null
+            )
         })),
     pages(h, filtered.length, page)
   )

@@ -41,7 +41,10 @@ npm start
 
 Studio opens the Willpower Cup example. Select **Formats & history** to make a new cup,
 open a saved revision, or exchange PvPoke Custom Rankings settings.
-Select a form in **Rankings**. Use **Choose moves** to fix its attacks.
+In **Cup rules**, select the type list or the ban count to edit eligibility. Select **Done** to return.
+Select a row in **Rankings** to see moves and matchups. Select an opponent to see both ratings.
+Select **Back to matchups** to see the list again. Select **Done** to close the details.
+Use **Choose moves** to set the attacks for a form.
 Change the rules and select **Run rankings**. Open **Compare** to inspect changes.
 
 Use **Optimize** and **Test changes** to run a small set of experiments.

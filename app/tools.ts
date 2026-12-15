@@ -71,41 +71,42 @@ export function ruleTools(h: H, model: Model) {
   const { tool, fields, checking, result, editor } = model
   if (!tool) return null
   const update = (patch: Partial<typeof fields>) => Msg.ToolFields({ fields: { ...fields, ...patch } })
+  const button = h.kit.button.prop("size", "large").prop("disabled", checking)
   const field = (key: string, name: keyof typeof fields, title: string, hint: string) =>
-    h.kit.textField.key(key).prop("label", title).prop("value", fields[name]).prop("placeholder", hint)
+    h.kit.textField.key(key).prop("large", true).prop("label", title).prop("value", fields[name]).prop("placeholder", hint)
       .prop("disabled", checking).on("change", value => update({ [name]: value }))
   const advanced = tool === "Advanced"
   const action = advanced ? "Apply rules" : tool === "Roster" ? "Check roster" : "Explain"
   const rows = model.run?.report.rows.slice(0, 6).map(row => row.id) ?? []
   return h.kit.sheet.key("rule-sheet").prop("open", true).prop("title", "Rule tools")
-    .prop("description", "Check the current draft. Apply advanced edits before you test a form or roster.")
+    .prop("description", advanced ? "Apply changes before you check a form or roster." :
+      tool === "Roster" ? "Check the registered roster and selected team against the draft rules." :
+        "Check why a form qualifies for this draft or which rules exclude it.")
     .prop("width", 620).on("close", Msg.Close()).children(
       h.kit.tabs.key("tools-tabs").prop("label", "Rule tools").prop("fit", true).prop("value", tool)
         .prop("options", tabs.map(value => ({ value, label: value, disabled: checking })))
         .on("change", value => Msg.ToolTab({ tab: tabs.find(t => t === value) ?? "Eligibility" })),
       tool === "Eligibility" ? h.col.style({ w: "full", gap: 8 }).children(
         field("form-id", "form", "Exact form ID", "gardevoir_shadow"),
-        note(h, "Use the form ID for a regular, Shadow, regional or Mega form."),
-        model.selected ? h.kit.button.key("selected-form").prop("size", "small").prop("disabled", checking)
+        note(h, "Use the ID for a regular, Shadow, regional or Mega form."),
+        model.selected ? button.key("selected-form")
           .prop("label", "Use " + model.selected).on("press", update({ form: model.selected })) : null
       ) : tool === "Roster" ? h.col.style({ w: "full", gap: 10 }).children(
         field("roster-ids", "roster", "Registered roster of six", "Enter six form IDs, separated by commas"),
         field("selected-ids", "selected", "Selected three (optional)", "Enter three IDs from this roster"),
-        rows.length === 6 ? h.kit.button.key("example-roster").prop("label", "Use top six from last run")
-          .prop("size", "small").prop("disabled", checking)
+        rows.length === 6 ? button.key("example-roster").prop("label", "Use top six from last run")
           .on("press", update({ roster: rows.join(", "), selected: rows.slice(0, 3).join(", ") })) : null
       ) : h.col.style({ w: "full", gap: 8 }).children(
         field("level-cap", "level", "Level cap (1 to 50)", "50"),
         h.row.style(center).children(
           h.text.style(label).children("Advanced rules (JSON)"), h.spacer,
-          h.kit.button.key("example-rules").prop("label", "Load example").prop("size", "small")
-            .prop("disabled", checking).on("press", update({ json: example })),
-          h.kit.button.key("reset-rules").prop("label", "Reset").prop("size", "small").prop("disabled", checking)
+          button.key("example-rules").prop("label", "Load example").on("press", update({ json: example })),
+          button.key("reset-rules").prop("label", "Reset")
             .on("press", update({ level: String(editor.levelCap ?? 50), json: JSON.stringify(editor.advanced ?? {}, null, 2) }))
         ),
         h.kit.textArea.key("advanced-json").style({ label: "Advanced rules" }).prop("rows", 9).prop("maxRows", 10)
           .prop("value", fields.json).prop("disabled", checking).on("change", json => update({ json })),
-        note(h, "Use and, or and not in eligibility filters. Set limits, factions, noSharedTypes and points for roster or selected. Clear the JSON to remove advanced rules.")
+        note(h, "Use and, or and not for eligibility. Set limits, factions, noSharedTypes and points for roster or selected. Clear the JSON to remove advanced rules.")
       ),
       result ? h.col.key("rule-result").style({ w: "full", gap: 5, maxH: advanced ? 84 : 220, scroll: "y" }).children(
         h.text.key("rule-verdict").style({ ...label, color: result.ok ? "success" : "danger", role: "status" })
@@ -114,10 +115,10 @@ export function ruleTools(h: H, model: Model) {
       ) : null,
       h.row.style(center).children(
         h.spacer,
-        h.kit.button.key("close-tools").prop("label", "Close").prop("disabled", checking).on("press", Msg.Close()),
-        h.kit.button.key(advanced ? "apply-rules" : tool === "Roster" ? "check-roster" : "explain")
+        button.key("close-tools").prop("label", "Close").on("press", Msg.Close()),
+        button.key(advanced ? "apply-rules" : tool === "Roster" ? "check-roster" : "explain")
           .prop("label", checking ? "Checking…" : action).prop("variant", "submit")
-          .prop("disabled", checking).on("press", Msg.CheckRules())
+          .on("press", Msg.CheckRules())
       )
     )
 }

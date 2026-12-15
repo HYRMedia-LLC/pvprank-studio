@@ -14,3 +14,5 @@ serde_json.workspace = true
 studio-optimizer.workspace = true
 studio-library.workspace = true
 effect-rune-runner = { git = "https://github.com/just-be-dev/effect-rune", rev = "cd6a54e2022a6b88e85514677d49772a7d1d51d7", features = ["tooling"] }
+effect-rune = { git = "https://github.com/just-be-dev/effect-rune", rev = "cd6a54e2022a6b88e85514677d49772a7d1d51d7" }
+rune = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }

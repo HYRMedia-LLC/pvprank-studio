@@ -13,18 +13,21 @@ export function balance(h: H, model: Model, run: Run) {
       h.text.style(heading).children("Balance"), h.spacer, note(h, "Experimental  ·  Equal weights")
     ),
     h.row.style({ ...center, pad: 12, radius: 8, fill: "layer01" }).children(
-      metric(h, "Hard pairs", count(report.hardPairs)),
+      metric(h, "Hard pairs", ratio(report.hardPairs, report.pairs), count(report.hardPairs) + " distinct pairs"),
       metric(h, "Cycles", count(report.cycleCount)),
       metric(h, "Cycle exposure", risk === null ? "N/A" : (100 * risk).toFixed(2) + "%")
     ),
     h.text.style({ ...heading, size: 15 }).children(frequent ? "Most matchups are hard counters" : "Rock-paper-scissors risk"),
     note(h, `${count(report.hardCycles)} cycles have three hard wins. A hard win has a rating of 700 or more. Cycle exposure averages the weakest win over all distinct triples. Other triples count as zero.`),
     dominant.length ? note(h, `${dominant.length} form${dominant.length > 1 ? "s" : ""} beat${dominant.length === 1 ? "s" : ""} more than half the field by a hard win. Check ${dominant.slice(0, 3).map(row => row.name).join(", ")}.`, { color: "warning" }) : null,
-    h.text.style({ ...heading, size: 15 }).children("Highest pressure"),
+    h.row.style(center).children(
+      h.text.style({ ...heading, size: 15 }).children("Highest pressure"), h.spacer,
+      report.threats[0] ? note(h, ratio(report.threats[0].pressure) + " peak pressure") : null
+    ),
     note(h, "Pressure rises with wins and hard wins. It falls as more viable counters beat the form. Select a form to inspect its losses."),
     ...report.threats.slice(0, 5).map(threat =>
       h.kit.listRow.key("threat-" + threat.id).prop("label", name(threat.id))
-        .prop("selected", model.selected === threat.id).prop("detail", threat.counters + " counters")
+        .prop("height", 40).prop("selected", model.inspector.open && model.selected === threat.id).prop("detail", threat.counters + " counters")
         .prop("badge", ratio(threat.pressure)).on("select", Msg.Inspect({ id: threat.id }))
     ),
     line(h),
@@ -36,7 +39,7 @@ export function balance(h: H, model: Model, run: Run) {
         ...cycle.ids.map((id, i) => {
           const opponent = cycle.ids[(i + 1) % cycle.ids.length]!
           return h.kit.listRow.key(`cycle-${index}-${i}`).prop("label", name(id) + "  →  " + name(opponent))
-            .prop("detail", String(cycle.ratings[i])).prop("selected", model.selected === id && model.opponent === opponent)
+            .prop("detail", String(cycle.ratings[i])).prop("height", 40).prop("selected", model.inspector.open && model.selected === id && model.opponent === opponent)
             .on("select", Msg.Match({ id, opponent }))
         })
       )
@@ -87,7 +90,7 @@ export function meta(h: H, model: Model, run: Run) {
   const previous = rounds[Math.max(0, round - 1)]!
   const top = rows.map((row, i) => ({ row, weight: field[i]!, before: previous[i]! }))
     .sort((a, b) => b.weight - a.weight).slice(0, 20)
-  const button = h.kit.button.prop("variant", "outline").prop("size", "small")
+  const button = h.kit.button.prop("variant", "outline").prop("size", "large")
   const result = state === "stable" ? "Stable after " + last + " rounds" :
     state === "repeating" ? "Repeats every " + period + " rounds" : "Unresolved after " + last + " rounds"
   return h.col.key("forecast").style({ w: "full", grow: 1, minH: 0, gap: 12 }).children(
@@ -106,7 +109,7 @@ export function meta(h: H, model: Model, run: Run) {
     note(h, "Top forms by weight  ·  Previous and selected round"),
     h.col.style({ w: "full", grow: 1, minH: 0, scroll: "y", gap: 4 }).children(
       ...top.map(({ row, weight, before }) => h.kit.listRow.key("meta-" + row.id)
-        .prop("label", row.name).prop("selected", model.selected === row.id)
+        .prop("label", row.name).prop("height", 40).prop("selected", model.inspector.open && model.selected === row.id)
         .prop("detail", (100 * before).toFixed(2) + "%  →  " + (100 * weight).toFixed(2) + "%")
         .on("select", Msg.Inspect({ id: row.id })))
     )

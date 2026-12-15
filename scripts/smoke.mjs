@@ -18,19 +18,63 @@ const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
 const awaitField = (t, count) => ({ t, type: "move", key: "field-" + count, wait_s: 90 })
 const bundle = join(home, "app.js")
 
-function render(name, events, at) {
+function render(name, events, at, { size = "1360x880", scale = 1, theme = "light" } = {}) {
   const path = join(home, name)
   writeFileSync(path + ".events", JSON.stringify([awaitField(0.5, 334), ...events]))
-  run(bin("studio-desktop"), ["--size", "1360x880", "--theme", "light", bundle,
-    "--", "--scale", "1", "--realtime", "--script", path + ".events", "--at", String(at),
+  run(bin("studio-desktop"), ["--size", size, "--theme", theme, bundle,
+    "--", "--scale", String(scale), ...(process.platform === "darwin" ? ["--chrome"] : []), "--realtime", "--script", path + ".events", "--at", String(at),
     "--tree", path + ".json", "--snap", path + ".png"])
   const tree = read(path + ".json")
   const strings = new Set(tree.elements.map(e => e.text).filter(Boolean))
   assert.deepEqual(tree.warnings, [])
+  const element = key => tree.elements.find(e => e.key === key)
+  const toggle = element("sidebar-toggle")
+  if (process.platform === "darwin") {
+    assert(toggle.rect[0] >= 84, name + " puts the sidebar button under the macOS window controls")
+  }
   return {
+    element,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean)
   }
+}
+
+// Click the displayed area, including the parts that used to ignore a press.
+function edge(t, element, right = false) {
+  const [x, y, w, h] = element.rect
+  return { t, type: "click", x: x + (right ? w - 5 : 5), y: y + h / 2 }
+}
+
+function checkTargets(before) {
+  assert(!before.element("hide-details"))
+  const sidebar = before.element("sidebar-toggle")
+  const hidden = render("hidden", [edge(1.5, sidebar)], 2.4)
+  assert.equal(hidden.element("sidebar-toggle").expanded, false)
+  const compact = render("compact", [
+    edge(1.5, before.element("row-annihilape"), true),
+    { t: 2.3, type: "resize", dw: -280, dh: -140, dur: 0.2 }
+  ], 3.4, { theme: "dark", scale: 2 })
+  compact.has("#3", "Low Kick", "Matchups")
+  assert.equal(compact.element("sidebar-toggle").expanded, false)
+  const first = before.element("row-murkrow_shadow")
+  const [x, y, width, height] = first.rect
+  assert(first.focusable && first.role === "button" && height >= 44)
+  const scrolled = render("scroll", [
+    { t: 1.5, type: "wheel", x: x + width / 2, y: y + height / 2, dy: -3 * height },
+    edge(2.3, first)
+  ], 3.1)
+  scrolled.has("#4", "Metang", "Matchups")
+  const keyboard = render("keyboard", [
+    click(1.5, "row-annihilape"), { t: 2.3, type: "key", name: "Tab" }, { t: 2.6, type: "key", name: "Enter" }
+  ], 3.2)
+  keyboard.has("#4", "Metang", "Matchups")
+  const restored = render("restored", [
+    click(1.5, "row-murkrow_shadow"), click(2.3, "hide-details"),
+    click(3.1, "edit-types"), { t: 3.6, type: "key", name: "Escape" }
+  ], 4.2, { size: "1080x740" })
+  assert(restored.element("sidebar-toggle").expanded)
+  assert(!restored.element("hide-details"))
+  assert(restored.element("edit-types").focused)
 }
 
 function checkRankings(view, report) {
@@ -69,11 +113,15 @@ try {
 
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)
-  before.has("162  /  837")
+  checkTargets(before)
+  const evidence = render("matchup", [
+    edge(1.5, before.element("row-murkrow_shadow"), true), click(2.4, "match-raichu_alolan")
+  ], 3)
+  evidence.has("162  /  837", "vs. Raichu (Alolan)")
   assert.throws(() => checkRankings(before, { ...base.report, pairs: base.report.pairs + 1 }), /lacks/)
   const changed = render("charm", [
-    click(1.6, "save"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
-    click(2.6, "run"), awaitField(3, 336), click(4.2, "save"), click(4.6, "rank-gardevoir_shadow")
+    click(1.6, "save"), click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
+    click(2.6, "run"), awaitField(3, 336), click(4.2, "save"), click(4.6, "row-gardevoir_shadow")
   ], 5.3)
   checkRankings(changed, charm.report)
   changed.has("Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
@@ -133,8 +181,10 @@ try {
   const unrestricted = cli(["analyze", "-"], JSON.stringify(open)).report
   assert.equal(unrestricted.rows.length, 1509)
   const full = render("open", [
-    click(1.6, "history"), click(2, "new"), click(2.4, "run"), awaitField(3, 1509)
-  ], 4)
+    click(1.6, "history"), click(2, "new"), click(2.4, "run"), awaitField(3, 1509),
+    click(5.1, "search"), { t: 5.5, type: "type", text: "murkrow", every: 0.15 },
+    click(7.3, "row-murkrow_shadow"), click(8, "match-bastiodon_shadow"), click(8.6, "search/action")
+  ], 9.3)
   checkRankings(full, unrestricted)
   full.has("75  /  924")
   console.log("Desktop rankings, revisions, balance, forecast, rule trials, CLI replay, open cup and PvPoke exchange passed.")

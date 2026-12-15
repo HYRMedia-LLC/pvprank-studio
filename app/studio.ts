@@ -3,10 +3,11 @@ import * as Effect from "effect/Effect"
 import * as S from "effect/Schema"
 import { component, RuneCommand, RuneHostFn } from "@just-be/effect-rune"
 import {
-  Draft, type Editor, type UndoStep, Model, Msg, Report, Revisions, Suggestions, edit, initial, inputs, same, searchField, willpower
+  Draft, type Editor, type UndoStep, Model, Msg, Report, Revisions, Suggestions, edit, fitsBothPanes, initial, inputs, same, searchField, willpower
 } from "./model.ts"
 import { Browse, Export, Import, SaveSearch } from "./library.ts"
 import { CheckRules, applied } from "./tools.ts"
+import { focusRule } from "./rules.ts"
 import { view } from "./view.ts"
 
 const analyze = RuneHostFn.make("analyze", { args: Draft, success: Report })
@@ -152,12 +153,14 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     CommunityFailed: ({ model }, { message }) => ({ ...model, communityError: message }),
     Open: ({ model }, { draft, id }) => ({
       ...change(model, edit(draft), true), library: null, exchanging: false, tab: "Rankings" as const, query: "", page: 0,
-      typeFilter: "types" as const, saved: id ? { draft, id } : null
+      inspector: { ...model.inspector, open: false },
+      typeFilter: "types" as const, ruleSection: null, saved: id ? { draft, id } : null
     }),
     Close: ({ model }) => model.checking || model.exchanging ? model : { ...model, library: null, tool: null },
     Pin: ({ model }) => ({ ...model, baseline: model.run, locked: true }),
     Unpin: ({ model }) => ({ ...model, locked: false }),
     PickTab: ({ model }, { tab }) => ({ ...model, tab, page: 0 }),
+    RuleSection: ($, { section }) => $.evolve({ ruleSection: section }).run(focusRule($.model.ruleSection, section)),
     FilterTypes: ({ model }, { filter }) => ({ ...model, typeFilter: filter }),
     Round: ({ model }, { round }) => ({ ...model, round }),
     Page: ({ model }, { page }) => ({ ...model, page }),
@@ -175,7 +178,14 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       ...model, selected: id, opponent, inspector: { ...model.inspector, open: true },
       ...(model.tab === "Balance" ? { matchPage: 0, matchQuery: "", matchFilter: "All" as const } : {})
     }),
-    Resize: ({ model }, { pane, width, open }) => ({ ...model, [pane]: { width, open } })
+    Window: ({ model }, { width, mac }) => ({ ...model, width, mac }),
+    HideDetails: ({ model }) => ({ ...model, inspector: { ...model.inspector, open: false } }),
+    Resize: ({ model }, { pane, width, open }) => {
+      const next = { ...model, [pane]: { width, open } }
+      return pane === "sidebar" && open && !fitsBothPanes(next)
+        ? { ...next, inspector: { ...model.inspector, open: false } }
+        : next
+    }
   },
   view
 })
