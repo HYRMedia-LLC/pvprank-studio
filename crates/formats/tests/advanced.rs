@@ -86,7 +86,7 @@ fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
     for pick in [&roster[..0], &roster[3..]] {
         let result = check_roster(&draft, &roster, pick).unwrap();
         assert!(result.legal, "{result:?}");
-        assert_eq!(result.points, 5);
+        assert_eq!(result.points, 5.0);
     }
     let result = check_roster(&draft, &roster, &roster[..3]).unwrap();
     assert!(!result.legal);
@@ -104,7 +104,7 @@ fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
         .reverse();
     let result = check_roster(&draft, &roster, &[]).unwrap();
     assert!(!result.legal);
-    assert_eq!(result.points, 6);
+    assert_eq!(result.points, 6.0);
     assert!(result.violations[0].contains("budget"));
     let warning = export_pvpoke(&draft).unwrap_err();
     assert!(warning.contains("roster") && warning.contains("selected"));

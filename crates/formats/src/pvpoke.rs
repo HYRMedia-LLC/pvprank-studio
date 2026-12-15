@@ -110,6 +110,9 @@ pub(super) fn filters(draft: &Draft) -> (Vec<Rule>, Vec<Rule>) {
 pub fn import_pvpoke(json: &str) -> Result<Draft, String> {
     let s: Settings =
         serde_json::from_str(json).map_err(|e| format!("Invalid PvPoke settings. {e}"))?;
+    if s.level_cap.is_some_and(|cap| cap > 50) {
+        return Err("Use a PvPoke level cap of 50 or less.".into());
+    }
     if s.overrides.len() > MAX_OVERRIDES {
         return Err("PvPoke accepts at most 100 move overrides.".into());
     }
@@ -183,8 +186,17 @@ pub fn import_pvpoke(json: &str) -> Result<Draft, String> {
 
 pub fn export_pvpoke(draft: &Draft) -> Result<String, String> {
     draft.validate(snapshot()?)?;
+    if draft.level_cap > 50 {
+        return Err("PvPoke settings require a level cap of 50 or less.".into());
+    }
     if let Some(rules) = &draft.advanced {
         let mut groups = vec![];
+        if rules.stat_product_floor {
+            groups.push("stat product floor");
+        }
+        if draft.expand_exceptions() && !draft.exceptions.is_empty() {
+            groups.push("Shadow and XS exceptions");
+        }
         if rules.eligibility.is_some() {
             groups.push("nested eligibility");
         }

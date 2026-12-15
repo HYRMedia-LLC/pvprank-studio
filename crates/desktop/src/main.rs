@@ -114,6 +114,13 @@ fn main() {
                 .add_blocking("importProject", |s: String| {
                     Library::open()?.import_project(&s)
                 })
+                .add_blocking("published", |(): ()| studio_exchange::published())
+                .add_blocking("importPublished", |link: String| {
+                    studio_exchange::import_published(&link)
+                })
+                .add_blocking("importPvprank", |json: String| {
+                    studio_formats::import_pvprank(&json)
+                })
                 .add_blocking("community", |(): ()| studio_exchange::community())
                 .add_blocking("exportDocument", |request: Export| {
                     compute(|| export(request))

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -22,6 +22,10 @@ const result = JSON.parse(run(cliPath, ["analyze", sample]))
 assert.equal(result.report.rows.length, 334)
 assert.equal(result.report.pairs, 55611)
 assert.equal(result.report.rows[0].id, "murkrow_shadow")
+const format = JSON.parse(run(cliPath, ["import-pvprank", resolve("examples/pvprank.json")]))
+assert.equal(format.name, "Nightfall Cup")
+assert.equal(format.advanced.roster.points[0].cost, 2.5)
+assert.equal(format.levelCap, 51)
 const advanced = resolve("examples/roster.json")
 const check = JSON.parse(run(cliPath, ["check-roster", advanced,
   "--roster", "umbreon,malamar,murkrow,hypno,machamp,medicham", "--selected", "hypno,machamp,medicham"]))
@@ -47,10 +51,28 @@ try {
   const args = ["--", "--scale", "1", "--realtime", "--at", "8", "--tree", tree, "--snap", join(home, "cup.png")]
   run(app, args)
   const contents = JSON.parse(readFileSync(tree, "utf8"))
+  assert(contents.elements.some(e => e.key === "row-murkrow_shadow" && e.role === "button" && e.focusable))
+  assert(contents.elements.some(e => e.key === "edit-types"))
   const visible = new Set(contents.elements.map(e => e.text))
   for (const text of ["Willpower Cup", "334", "55,611", "Murkrow (Shadow)", "Complete", "Rule tools"]) {
     assert(visible.has(text), "Installed app lacks " + text)
   }
+  const script = join(home, "format.events")
+  const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
+  writeFileSync(script, JSON.stringify([
+    { t: 0.5, type: "move", key: "field-334", wait_s: 60 },
+    click(1.5, "history"), click(2, "library-tabs/segment2"), click(2.6, "import-pvprank"),
+    { t: 3.2, type: "file-dialog", path: resolve("examples/pvprank.json") },
+    click(4, "open-pvprank"), click(4.8, "run"),
+    { t: 5.4, type: "move", key: "field-160", wait_s: 60 }
+  ]))
+  run(app, [...args, "--script", script])
+  const imported = JSON.parse(readFileSync(tree, "utf8"))
+  const texts = new Set(imported.elements.map(e => e.text))
+  for (const text of ["Nightfall Cup", "160", "12,720", "Complete"]) {
+    assert(texts.has(text), "Packaged PvPRank import lacks " + text)
+  }
+  console.log("Imported Nightfall Cup and verified 160 forms and 12,720 matchups.")
   console.log("Verified " + version + " on " + process.platform + " " + (intel ? "x64" : process.arch) + " with 334 forms and 55,611 matchups.")
 } finally {
   if (installed) {

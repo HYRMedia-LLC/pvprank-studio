@@ -1,5 +1,7 @@
 mod eligibility;
 mod pvpoke;
+mod pvprank;
+pub use pvprank::import_pvprank;
 mod roster;
 
 use pvpoke_rust::{
@@ -12,7 +14,7 @@ use std::{collections::HashSet, sync::LazyLock};
 
 pub use eligibility::{Explanation, Filter, explain};
 pub use pvpoke::{export_pvpoke, import_pvpoke};
-pub use roster::{Limit, PointRule, RosterCheck, TeamRules, check_roster};
+pub use roster::{Limit, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -44,6 +46,18 @@ pub struct MoveOverride {
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Advanced {
+    #[serde(
+        default,
+        rename = "statProductFloor",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub stat_product_floor: bool,
+    #[serde(
+        default,
+        rename = "expandExceptions",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub expand_exceptions: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eligibility: Option<Filter>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -106,6 +120,14 @@ fn validate_type(name: &str) -> Result<(), String> {
 }
 
 impl Draft {
+    fn expand_exceptions(&self) -> bool {
+        self.shadows && self.advanced.as_ref().is_some_and(|a| a.expand_exceptions)
+    }
+    fn is_exception(&self, id: &str) -> bool {
+        self.exceptions.iter().any(|candidate| candidate == id)
+            || (self.expand_exceptions() && self.exceptions.contains(&eligibility::base_form(id)))
+    }
+
     fn validate(&self, gm: &GameMaster) -> Result<(), String> {
         if self.name.trim().is_empty() {
             return Err("Enter a cup name.".into());
@@ -113,8 +135,8 @@ impl Draft {
         if !matches!(self.cp, 500 | 1500 | 2500 | 10000) {
             return Err("Select a CP limit of 500, 1500, 2500 or 10000.".into());
         }
-        if !(1..=50).contains(&self.level_cap) {
-            return Err("Select a levelCap between 1 and 50.".into());
+        if !(1..=51).contains(&self.level_cap) {
+            return Err("Select a levelCap between 1 and 51.".into());
         }
         if let Some(advanced) = &self.advanced {
             if let Some(rule) = &advanced.eligibility {
@@ -176,14 +198,24 @@ pub fn snapshot() -> Result<&'static GameMaster, String> {
 pub fn setup(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
     draft.validate(gm)?;
     let (include, exclude) = pvpoke::filters(draft);
-    let cup = Cup {
+    let mut cup = Cup {
         name: ranker::CUSTOM_CUP.into(),
         include: include.into_iter().map(Into::into).collect(),
         exclude: exclude.into_iter().map(Into::into).collect(),
-        include_low_stat_product: true,
+        include_low_stat_product: !draft
+            .advanced
+            .as_ref()
+            .is_some_and(|a| a.stat_product_floor),
         level_cap: Some(f64::from(draft.level_cap)),
         ..Cup::default()
     };
+    if draft.expand_exceptions() {
+        for rule in &mut cup.include {
+            if matches!(rule.filter_type, pvpoke_rust::gamemaster::FilterType::Id) {
+                rule.include_shadows = true;
+            }
+        }
+    }
     let overrides = draft
         .moves
         .iter()

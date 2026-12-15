@@ -42,7 +42,10 @@ export const Community = S.Array(S.Struct({
 }))
 export const DocumentKind = S.Literals(["rankings", "matrix", "rulesheet", "report", "search", "licenses"])
 export const ExportKind = S.Literals([...DocumentKind.literals, "project", "pvpoke"])
-const LibraryTab = S.Literals(["Local", "Community", "Export"])
+export const LibraryTab = S.Literals(["Local", "Community", "PvPRank", "Export"])
+export const Published = S.Array(S.Struct({ slug: S.String, name: S.String, league: S.Number, levelCap: S.Number }))
+const FormatPreview = S.Struct({ draft: Draft, count: S.Number })
+export const ImportKind = S.Literals(["project", "pvpoke", "pvprank"])
 const ToolTab = S.Literals(["Eligibility", "Roster", "Advanced"])
 const ToolFields = S.Struct({
   form: S.String, roster: S.String, selected: S.String, level: S.String, json: S.String
@@ -102,6 +105,7 @@ export const Model = S.Struct({
   library: S.NullOr(LibraryTab), revisions: S.NullOr(Revisions), libraryError: S.String,
   community: S.NullOr(Community), communityError: S.String, libraryQuery: S.String,
   exchanging: S.Boolean, preview: S.String,
+  published: S.NullOr(Published), link: S.String, formatPreview: S.NullOr(FormatPreview),
   tool: S.NullOr(ToolTab), fields: ToolFields, checking: S.Boolean, result: S.NullOr(Result),
   saving: S.Boolean, saveError: S.String, exchange: S.String, editingMoves: S.NullOr(MoveSet),
   round: S.Number, page: S.Number, matchPage: S.Number,
@@ -113,7 +117,9 @@ export type Model = typeof Model.Type
 
 export const Msg = UiSchema.TaggedEnum({
   ChooseMoves: { moves: S.NullOr(MoveSet) },
-  Import: { project: S.Boolean }, Export: { kind: ExportKind }, Exchanged: { message: S.String },
+  BrowsePublished: {}, PublishedLoaded: { entries: Published }, Link: { text: S.String },
+  FetchFormat: { link: S.String }, FormatLoaded: { preview: FormatPreview }, BackToFormats: {},
+  Import: { kind: ImportKind }, Export: { kind: ExportKind }, Exchanged: { message: S.String },
   Preview: { text: S.String }, SaveSearch: {},
   LibraryTab: { tab: LibraryTab }, LibrarySearch: { text: S.String },
   CommunityLoaded: { cups: Community }, CommunityFailed: { message: S.String },
@@ -143,6 +149,7 @@ export const initial: Model = {
   editor: edit(willpower), past: [], future: [], saved: null,
   version: 0, job: "analyze", error: "", run: null, baseline: null, locked: false,
   suggestions: null, library: null, revisions: null, libraryError: "", community: null, communityError: "",
+  published: null, link: "", formatPreview: null,
   libraryQuery: "", saving: false, saveError: "", exchange: "", exchanging: false, preview: "", editingMoves: null,
   tool: null, fields: tools, checking: false, result: null,
   round: 1, page: 0, matchPage: 0,

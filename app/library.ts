@@ -2,8 +2,10 @@ import { Command } from "effect/ui"
 import * as Effect from "effect/Effect"
 import * as S from "effect/Schema"
 import { RuneFiles, RuneHostFn } from "@just-be/effect-rune"
-import { Community, DocumentKind, Draft, ExportKind, type H, type Model, Msg, Revision, inputs, same, willpower } from "./model.ts"
+import { Community, DocumentKind, Draft, ExportKind, ImportKind, LibraryTab, type H, type Model, Msg, Revision, inputs, same, willpower } from "./model.ts"
 import { center, label, line, note, scenario } from "./display.ts"
+
+import { previewFile, pvprankPanel } from "./pvprank.ts"
 
 const community = RuneHostFn.make("community", { args: S.Null, success: Community })
 const fromSettings = RuneHostFn.make("importPvpoke", { args: S.String, success: Draft })
@@ -19,10 +21,11 @@ export const Browse = Command.make("studio/Browse", { args: {} }, () =>
     Effect.catch(e => Effect.succeed(Msg.CommunityFailed({ message: e.message })))
   )
 )
-export const Import = Command.make("studio/Import", { args: { project: S.Boolean } }, ({ project }) =>
+const titles = { project: "Import Studio project", pvpoke: "Import PvPoke settings", pvprank: "Import PvPRank format" }
+export const Import = Command.make("studio/Import", { args: { kind: ImportKind } }, ({ kind }) =>
   Effect.gen(function*() {
     const path = yield* RuneFiles.openDialog({
-      title: project ? "Import Studio project" : "Import PvPoke settings", filters: [["JSON", ["json"]]]
+      title: titles[kind], filters: [["JSON", ["json"]]]
     })
     if (!path) return Msg.Exchanged({ message: "" })
     const file = yield* RuneFiles.stat(path)
@@ -30,7 +33,8 @@ export const Import = Command.make("studio/Import", { args: { project: S.Boolean
       return Msg.Exchanged({ message: "Import failed. Select a file of 4 MiB or less." })
     }
     const text = yield* RuneFiles.readText(path)
-    if (project) {
+    if (kind === "pvprank") return yield* previewFile(text)
+    if (kind === "project") {
       const { draft, id } = yield* importProject(text)
       return Msg.Open({ draft, id })
     }
@@ -77,7 +81,7 @@ export const SaveSearch = Command.make("studio/SaveSearch", { args: { text: S.St
   writeFile("search", text).pipe(Effect.catch(exportError))
 )
 
-const tabs = ["Local", "Community", "Export"] as const
+const tabs = LibraryTab.literals
 function exportsPanel(h: H, model: Model) {
   const { saved, exchanging, preview } = model
   const current = saved && same(saved.draft, inputs(model.editor))
@@ -113,11 +117,11 @@ function localPanel(h: H, model: Model) {
       h.kit.button.key("willpower").prop("label", "Willpower Cup").prop("disabled", exchanging)
         .on("press", open(willpower)),
       h.kit.button.key("import-project").prop("label", "Import project").prop("disabled", exchanging)
-        .on("press", Msg.Import({ project: true }))
+        .on("press", Msg.Import({ kind: "project" }))
     ),
     h.row.style(center).children(
       h.kit.button.key("import").prop("label", "Import PvPoke JSON").prop("disabled", exchanging)
-        .on("press", Msg.Import({ project: false })),
+        .on("press", Msg.Import({ kind: "pvpoke" })),
       h.kit.button.key("export").prop("label", "Export PvPoke JSON").prop("disabled", exchanging)
         .on("press", Msg.Export({ kind: "pvpoke" }))
     ),
@@ -155,13 +159,16 @@ function communityPanel(h: H, model: Model) {
 export function library(h: H, model: Model) {
   if (!model.library) return null
   return h.kit.sheet.key("library").prop("open", true).prop("title", "Formats and history")
-    .prop("description", "Open a revision and save your changes as a new branch. Run rankings to compare.")
+    .prop("description", model.library === "PvPRank"
+      ? "Import rules into a local copy. Studio calculates new rankings with its own game data."
+      : "Open a revision and save your changes as a new branch. Run rankings to compare.")
     .prop("width", 650).on("close", Msg.Close()).children(
       h.kit.tabs.key("library-tabs").prop("label", "Formats and history").prop("fit", true).prop("value", model.library)
         .prop("options", tabs.map(value => ({ value, label: value, disabled: model.exchanging })))
         .on("change", value => Msg.LibraryTab({ tab: tabs.find(t => t === value) ?? "Local" })),
       model.library === "Local" ? localPanel(h, model) :
-        model.library === "Community" ? communityPanel(h, model) : exportsPanel(h, model),
+        model.library === "Community" ? communityPanel(h, model) :
+        model.library === "PvPRank" ? pvprankPanel(h, model) : exportsPanel(h, model),
       model.exchange ? note(h, model.exchange, { role: "status", selectable: true, lines: 4, help: model.exchange }) : null
     )
 }

@@ -5,6 +5,7 @@ import { component, RuneCommand, RuneHostFn } from "@just-be/effect-rune"
 import {
   Draft, type Editor, type UndoStep, Model, Msg, Report, Revisions, Suggestions, edit, fitsBothPanes, initial, inputs, same, searchField, willpower
 } from "./model.ts"
+import { BrowsePublished, FetchFormat } from "./pvprank.ts"
 import { Browse, Export, Import, SaveSearch } from "./library.ts"
 import { CheckRules, applied } from "./tools.ts"
 import { focusRule } from "./rules.ts"
@@ -57,7 +58,13 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
   init: $ => $.set(initial).run(Rank.make({ draft: willpower, version: initial.version })),
   update: {
     ChooseMoves: ({ model }, { moves }) => ({ ...model, editingMoves: moves }),
-    Import: ($, { project }) => $.evolve({ exchanging: true, exchange: "Select a file." }).run(Import.make({ project })),
+    Import: ($, { kind }) => $.evolve({ exchanging: true, exchange: "Select a file." }).run(Import.make({ kind })),
+    BrowsePublished: $ => $.evolve({ exchanging: true, exchange: "Loading public formats…" }).run(BrowsePublished.make({})),
+    PublishedLoaded: ({ model }, { entries }) => ({ ...model, published: entries, exchanging: false, exchange: "" }),
+    Link: ({ model }, { text }) => ({ ...model, link: text, exchange: "" }),
+    FetchFormat: ($, { link }) => $.evolve({ exchanging: true, exchange: "Loading format…" }).run(FetchFormat.make({ link })),
+    FormatLoaded: ({ model }, { preview }) => ({ ...model, formatPreview: preview, exchanging: false, exchange: "" }),
+    BackToFormats: ({ model }) => ({ ...model, formatPreview: null, exchange: "" }),
     Export: ($, { kind }) => {
       const { saved, editor } = $.model
       const draft = inputs(editor)
@@ -139,7 +146,7 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     Saved: ({ model }, { revision }) => ({ ...model, saved: revision, saving: false }),
     SaveFailed: ({ model }, { message }) => ({ ...model, saving: false, saveError: message }),
     History: $ => $.model.saving || $.model.tool || $.model.editingMoves || $.model.library ? $.model :
-      $.evolve({ library: "Local", libraryError: "", revisions: null, libraryQuery: "", exchange: "", preview: "" })
+      $.evolve({ library: "Local", formatPreview: null, link: "", libraryError: "", revisions: null, libraryQuery: "", exchange: "", preview: "" })
         .run(History.make({})),
     Listed: ({ model }, { revisions }) => ({ ...model, revisions }),
     ListFailed: ({ model }, { message }) => ({ ...model, libraryError: message }),

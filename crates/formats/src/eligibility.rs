@@ -1,4 +1,4 @@
-use super::{Draft, GameMaster, PokemonData, Type, eligible, form, snapshot, validate_type};
+use super::{Draft, GameMaster, PokemonData, Type, form, snapshot, validate_type};
 use pvpoke_rust::pokemon::{Arena, Pokemon};
 use serde::{Deserialize, Serialize};
 
@@ -11,6 +11,7 @@ pub enum Filter {
     Type(String),
     TypeCount(u8),
     Form(String),
+    BaseForm(String),
     Species(String),
     Family(String),
     Tag(String),
@@ -22,6 +23,10 @@ pub enum Filter {
     Xl(bool),
     Cost(i32),
     Distance(i32),
+}
+
+pub(super) fn base_form(id: &str) -> String {
+    id.replacen("_shadow", "", 1).replacen("_xs", "", 1)
 }
 
 impl Filter {
@@ -45,7 +50,7 @@ impl Filter {
             Self::TypeCount(n) if !(1..=2).contains(n) => {
                 return Err("Use typeCount 1 or 2.".into());
             }
-            Self::Form(id) | Self::Species(id) | Self::Family(id) => {
+            Self::Form(id) | Self::BaseForm(id) | Self::Species(id) | Self::Family(id) => {
                 form(gm, id)?;
             }
             Self::Tag(tag) if !gm.pokemon.iter().any(|p| p.has_tag(tag)) => {
@@ -78,6 +83,7 @@ impl Filter {
             Self::Type(name) => data.types.iter().any(|t| t.as_str() == name),
             Self::TypeCount(count) => *count == if data.types[1] == Type::None { 1 } else { 2 },
             Self::Form(id) => *id == data.species_id,
+            Self::BaseForm(id) => *id == data.species_id || *id == base_form(&data.species_id),
             Self::Species(id) => gm
                 .pokemon_by_id(id)
                 .is_some_and(|other| other.dex == data.dex),
@@ -135,7 +141,7 @@ pub(super) fn species(gm: &GameMaster, draft: &Draft) -> Result<Option<Vec<Strin
         }
         let id = &data.species_id;
         if let Some(rule) = rule
-            && !draft.exceptions.contains(id)
+            && !draft.is_exception(id)
             && !rule.matches(gm, &build(gm, draft, id)?)
         {
             continue;
@@ -156,7 +162,14 @@ pub struct Explanation {
 pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
     let gm = snapshot()?;
     let data = form(gm, id)?;
-    let eligible = eligible(draft)?.contains(&data.species_id);
+    let eligible = super::eligible(draft)?.contains(&data.species_id);
+    let mut relaxed = draft.clone();
+    let below_floor = !eligible
+        && relaxed
+            .advanced
+            .as_mut()
+            .is_some_and(|a| std::mem::take(&mut a.stat_product_floor))
+        && super::eligible(&relaxed)?.contains(&data.species_id);
     let mut reasons = vec![];
     if !data.released {
         reasons.push("This form is unavailable in the game data.".into());
@@ -172,14 +185,18 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
         reasons.push("The engine excludes this duplicate form in custom cups.".into());
     } else if draft.cp == 500 && data.has_tag("shadow") && build(gm, draft, id)?.level < 8.0 {
         reasons.push("This Shadow form would need a level below 8 at 500 CP.".into());
-    } else if draft.exceptions.contains(&data.species_id) {
+    } else if below_floor {
+        reasons.push("This form is below the league stat product floor.".into());
+    } else if draft.is_exception(id) && eligible {
         reasons.push(format!(
             "The named exception for {id} overrides the cup filters."
         ));
     } else {
-        if let Some(ban) = draft.bans.iter().find(|ban| {
-            **ban == id || **ban == id.replacen("_shadow", "", 1).replacen("_xs", "", 1)
-        }) {
+        if let Some(ban) = draft
+            .bans
+            .iter()
+            .find(|ban| **ban == id || **ban == base_form(id))
+        {
             reasons.push(format!("The ban on {ban} covers {id}."));
         }
         if !draft.shadows && data.has_tag("shadow") {

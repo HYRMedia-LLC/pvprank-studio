@@ -114,6 +114,24 @@ try {
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)
   checkTargets(before)
+  const format = resolve("examples/pvprank.json")
+  const nightfall = cli(["import-pvprank", format])
+  assert.deepEqual(cli(["import-pvprank", "-"], readFileSync(format)), nightfall)
+  const choosePvprank = [click(1.5, "history"), click(1.9, "library-tabs/segment2"), click(2.3, "import-pvprank")]
+  const openFormat = [...choosePvprank, { t: 2.7, type: "file-dialog", path: format }]
+  const preview = render("format-preview", openFormat, 3.5, { size: "1080x740" })
+  preview.has("Nightfall Cup", "Open local copy", "Willpower Cup")
+  const copyView = render("local-copy", [
+    ...openFormat, click(3.4, "open-pvprank"), click(4, "run"), awaitField(4.5, 160)
+  ], 5.5)
+  copyView.has("Nightfall Cup", "160", "12,720", "Complete")
+  const scores = join(home, "scores.json")
+  writeFileSync(scores, '[{"rank":1}]')
+  const failedImport = render("scores", [...choosePvprank, { t: 2.7, type: "file-dialog", path: scores }], 3.5)
+  failedImport.has("Willpower Cup")
+  assert(!failedImport.element("open-pvprank"))
+  assert(failedImport.element("import-pvprank"))
+  assert.equal(cli(["history"]).length, 0)
   const evidence = render("matchup", [
     edge(1.5, before.element("row-murkrow_shadow"), true), click(2.4, "match-raichu_alolan")
   ], 3)
@@ -160,7 +178,7 @@ try {
   const copy = join(home, "roundtrip.json")
   const document = render("project", [
     click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },
-    click(3.5, "history"), click(4, "library-tabs/segment2"), click(4.4, "export-project"),
+    click(3.5, "history"), click(4, "library-tabs/segment3"), click(4.4, "export-project"),
     { t: 5.2, type: "file-dialog", path: copy }
   ], 6.4)
   document.has("Saved Studio project.")

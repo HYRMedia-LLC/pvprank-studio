@@ -14,7 +14,7 @@ const checkRoster = RuneHostFn.make("checkRoster", {
   args: S.Struct({ draft: Draft, roster: strings, selected: strings }),
   success: S.Struct({ legal: S.Boolean, points: S.Number, violations: strings })
 })
-const validate = RuneHostFn.make("validate", { args: Draft, success: S.Number })
+export const validate = RuneHostFn.make("validate", { args: Draft, success: S.Number })
 
 const fail = (message: string) => Msg.Checked({ result: { title: "Check failed", ok: false, lines: [message] } })
 const isObject = S.is(S.Record(S.String, S.Unknown))
@@ -37,8 +37,8 @@ export const CheckRules = Command.make("studio/CheckRules", { args }, ({ editor,
       } })
     }
     const levelCap = Number(fields.level)
-    if (!Number.isInteger(levelCap) || levelCap < 1 || levelCap > 50) {
-      return fail("Enter a whole number between 1 and 50.")
+    if (!Number.isInteger(levelCap) || levelCap < 1 || levelCap > 51) {
+      return fail("Enter a whole number between 1 and 51.")
     }
     let advanced: unknown
     try {
@@ -97,7 +97,7 @@ export function ruleTools(h: H, model: Model) {
         rows.length === 6 ? button.key("example-roster").prop("label", "Use top six from last run")
           .on("press", update({ roster: rows.join(", "), selected: rows.slice(0, 3).join(", ") })) : null
       ) : h.col.style({ w: "full", gap: 8 }).children(
-        field("level-cap", "level", "Level cap (1 to 50)", "50"),
+        field("level-cap", "level", "Level cap (1 to 51)", "50"),
         h.row.style(center).children(
           h.text.style(label).children("Advanced rules (JSON)"), h.spacer,
           button.key("example-rules").prop("label", "Load example").on("press", update({ json: example })),

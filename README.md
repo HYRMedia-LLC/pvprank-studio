@@ -52,6 +52,18 @@ Select **Try edit** to apply one change to the draft. Run the rankings again to 
 Select **Save revision** to keep the rules. Studio stores revisions in a local SQLite database.
 Set `PVPRANK_STUDIO_HOME` to use a different data directory for both clients.
 
+## Import a PvPRank format
+
+1. Select **Formats & history**, then **PvPRank**.
+2. Select **Browse public formats** and choose a format. You can also enter a link from [PvPRank](https://pvprank.win/published) or a format slug and select **Preview**.
+3. For offline use, select **Import PvPRank JSON** and choose a [format file](examples/pvprank.json) or a rules object. A rankings download does not contain the rules.
+4. Check the eligible forms and restrictions. Select **Open local copy**, then **Run rankings**.
+5. Select **Rule tools**, then **Roster** to check a team of six. Select **Save revision** to keep the format on this device.
+
+Studio reads the current public rules when you request a format. A change to the public page can prevent an online import.
+File import works offline. Studio does not send local edits to PvPRank. Local rankings can differ from published scores.
+See [Projects](PROJECTS.md) for the import rules.
+
 ## Run the CLI
 
 ```sh
@@ -61,6 +73,9 @@ target/release/pvprank-studio compare examples/willpower.json examples/charm.jso
 target/release/pvprank-studio optimize examples/willpower.json
 target/release/pvprank-studio export-pvpoke examples/charm.json > cup.json
 target/release/pvprank-studio import-pvpoke cup.json --save
+target/release/pvprank-studio published
+target/release/pvprank-studio import-pvprank --published https://pvprank.win/f/battlestadium-christmas-cup-ul > local.json
+target/release/pvprank-studio import-pvprank examples/pvprank.json --save
 target/release/pvprank-studio history
 target/release/pvprank-studio explain examples/roster.json gardevoir
 target/release/pvprank-studio check-roster examples/roster.json --roster umbreon,malamar,murkrow,hypno,machamp,medicham --selected hypno,machamp,medicham

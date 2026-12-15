@@ -1,5 +1,20 @@
 # Projects in Studio 0.1.0
 
+## Import a PvPRank format
+
+Use **Formats & history** → **PvPRank**. Only **Browse public formats**, **Refresh formats**, a public list entry, or **Preview** will contact pvprank.win.
+Use a direct public format link without a query, or enter its slug. The preview shows the eligible count for the local game data.
+Select **Back** to keep the current draft. **Open local copy** starts an unsaved draft. You can undo this change.
+
+For offline use, import a UTF-8 JSON file of up to 4 MiB. Use a [format](examples/pvprank.json) with a name and rules,
+a set with `formatName` and `rules`, or the rules object alone. Studio reads the name and rules.
+It omits descriptions, remote IDs, results, and account data. It stops if a rule or form is unknown.
+
+Studio uses the CP and level limits, type lists, exceptions, bans, Shadow and Mega settings, and stat product rule.
+Quick analysis starts with one shield per side and local movesets. It does not use published scores to remove low performers.
+Roster checks apply team restrictions to six members. The defaults permit one form per Pokédex number and at most one Mega or Primal.
+A team limit can change the Mega count. Use **Rule tools** → **Advanced** to inspect the converted rules.
+
 ## Make a copy
 
 1. Select **Formats & history**. Select **Community**.
@@ -34,19 +49,22 @@ It cannot identify the author. An invalid import leaves the library unchanged.
    Roster rules apply to combinations of Pokémon. They do not remove individuals from the rankings.
 
 The advanced editor accepts the contents of the `advanced` object in [the example](examples/roster.json).
-The top-level keys are `eligibility`, `roster`, and `selected`. You can omit each key.
+The optional groups are `eligibility`, `roster`, and `selected`.
+Set `statProductFloor` to true to apply the league minimum stat product.
+Set `expandExceptions` to true to apply a base form exception to Shadow and XS forms when Shadows are allowed.
 
 | Filter | Example or value |
 | --- | --- |
 | Group | `{"and":[{"type":"dark"},{"not":{"tag":"shadow"}}]}`. Use `or` to allow any match. Nest up to 16 levels. |
-| Identity | `form` matches an exact ID. `species` matches the same Pokédex number. `family` includes related evolutions. Each takes a form ID. |
+| Identity | `form` matches an exact ID. `baseForm` also matches its Shadow and XS forms. `species` matches the same Pokédex number. `family` includes related evolutions. Each takes a form ID. |
 | Type and tag | `type` matches either type. `typeCount` takes 1 or 2. `tag` takes a game data tag such as `mega` or `alolan`. |
 | Origin | `generation` takes 1 to 9. `dex` takes an inclusive range such as `[1,151]`. `stage` uses the engine value from 0 to 3. |
 | Moves | `move` takes a move ID such as `COUNTER`. `moveType` takes a type. Both check available moves. |
 | Investment | `xl` is true if the default build exceeds level 40. `cost` gives the second Charged Attack cost in Stardust. `distance` gives the buddy distance in km. |
 
 Each roster or selection has its own rules. Use `limits` to set a minimum or maximum number of matches.
-A `points` entry has a filter and a cost. Studio applies the first match to each member. An unmatched member costs zero.
+A `points` entry has a filter and a cost. Studio applies the first match to each member. An unmatched member costs `floor` points (default zero).
+Costs can include fractions. Set `uniqueDex` to true to allow only one form per Pokédex number.
 Set `budget` to limit the total. Set `noSharedTypes` to true to prohibit type overlap.
 For `factions`, specify a list of type lists. All members must match at least one type in the same list.
 

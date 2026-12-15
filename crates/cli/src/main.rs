@@ -40,6 +40,17 @@ enum Operation {
         #[arg(long)]
         save: bool,
     },
+    /// List the public PvPRank format catalog.
+    Published,
+    /// Read a PvPRank JSON file or a public link or slug.
+    ImportPvprank {
+        #[arg(required_unless_present = "published", conflicts_with = "published")]
+        file: Option<PathBuf>,
+        #[arg(long)]
+        published: Option<String>,
+        #[arg(long)]
+        save: bool,
+    },
     /// Write PvPoke settings for a compatible Studio draft.
     ExportPvpoke { file: PathBuf },
     /// Explain whether a form ID can enter the cup.
@@ -151,14 +162,20 @@ fn run(command: Operation) -> Result<(), String> {
             let trials = studio_optimizer::optimize(&draft)?;
             write(&json!({"source":source,"draft":draft,"trials":trials}))
         }
-        Operation::ImportPvpoke { file, save } => {
-            let d = import_pvpoke(&read(&file)?)?;
-            if save {
-                let id = Library::open()?.save(&d, None)?;
-                eprintln!("Saved local revision {id}.");
-            }
-            write(&d)
+        Operation::Published => write(&studio_exchange::published()?),
+        Operation::ImportPvprank {
+            file,
+            published,
+            save,
+        } => {
+            let d = match (file, published) {
+                (Some(file), None) => studio_formats::import_pvprank(&read(&file)?)?,
+                (None, Some(link)) => studio_exchange::import_published(&link)?,
+                _ => return Err("Provide a file or --published LINK.".into()),
+            };
+            imported(&d, save)
         }
+        Operation::ImportPvpoke { file, save } => imported(&import_pvpoke(&read(&file)?)?, save),
         Operation::ExportPvpoke { file } => {
             let json = export_pvpoke(&draft(&file)?)?;
             writeln!(io::stdout().lock(), "{json}").map_err(|e| e.to_string())
@@ -219,4 +236,12 @@ fn main() -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn imported(draft: &Draft, save: bool) -> Result<(), String> {
+    if save {
+        let id = Library::open()?.save(draft, None)?;
+        eprintln!("Saved local revision {id}.");
+    }
+    write(draft)
 }

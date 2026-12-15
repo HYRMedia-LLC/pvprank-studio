@@ -3,12 +3,45 @@ use super::{
 };
 use pvpoke_rust::pokemon::Pokemon;
 use serde::{Deserialize, Serialize};
+use serde_json::Number;
+
+// Keep whole costs as JSON integers so existing project digests stay valid.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(try_from = "f64", into = "Number")]
+pub struct PointValue(pub(super) f64);
+
+impl TryFrom<f64> for PointValue {
+    type Error = &'static str;
+    fn try_from(value: f64) -> Result<Self, Self::Error> {
+        if (0.0..=f64::from(u32::MAX)).contains(&value) {
+            Ok(Self(value))
+        } else {
+            Err("Use nonnegative point values within the supported range.")
+        }
+    }
+}
+
+impl From<PointValue> for Number {
+    fn from(value: PointValue) -> Self {
+        if value.0.fract() == 0.0 {
+            Self::from(value.0 as u32)
+        } else {
+            Self::from_f64(value.0).expect("validated point value")
+        }
+    }
+}
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 pub struct TeamRules {
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub budget: Option<u32>,
+    pub budget: Option<PointValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub floor: Option<PointValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unique_dex: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub faction_names: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub points: Vec<PointRule>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -23,12 +56,14 @@ pub struct TeamRules {
 #[serde(deny_unknown_fields)]
 pub struct PointRule {
     pub filter: Filter,
-    pub cost: u32,
+    pub cost: PointValue,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct Limit {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
     pub filter: Filter,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min: Option<u8>,
@@ -39,12 +74,15 @@ pub struct Limit {
 #[derive(Debug, Default, Serialize)]
 pub struct RosterCheck {
     pub legal: bool,
-    pub points: u64,
+    pub points: f64,
     pub violations: Vec<String>,
 }
 
 impl TeamRules {
     pub(super) fn validate(&self, gm: &GameMaster, size: u8) -> Result<(), String> {
+        if !self.faction_names.is_empty() && self.faction_names.len() != self.factions.len() {
+            return Err("Enter a name for each faction.".into());
+        }
         for (i, point) in self.points.iter().enumerate() {
             point
                 .filter
@@ -83,23 +121,35 @@ impl TeamRules {
         label: &str,
         members: &[Pokemon<'_>],
         violations: &mut Vec<String>,
-    ) -> u64 {
+    ) -> f64 {
+        if self.unique_dex {
+            let mut seen = std::collections::HashSet::new();
+            for p in members {
+                if p.data.dex > 0 && !seen.insert(p.data.dex) {
+                    violations.push(format!(
+                        "{label} has more than one form of Pokédex number {}.",
+                        p.data.dex
+                    ));
+                }
+            }
+        }
         let ids = members
             .iter()
             .map(|p| p.species_id.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        let points = members
+        let floor = self.floor.unwrap_or_default().0;
+        let points: f64 = members
             .iter()
             .map(|p| {
                 self.points
                     .iter()
                     .find(|rule| rule.filter.matches(gm, p))
-                    .map_or(0, |rule| u64::from(rule.cost))
+                    .map_or(floor, |rule| rule.cost.0)
             })
             .sum();
-        if let Some(budget) = self.budget
-            && points > u64::from(budget)
+        if let Some(PointValue(budget)) = self.budget
+            && points - budget > 8.0 * f64::EPSILON * points
         {
             violations.push(format!(
                 "{label} ({ids}) costs {points} points. The budget is {budget}."
@@ -115,8 +165,9 @@ impl TeamRules {
             let min = usize::from(limit.min.unwrap_or(0));
             let max = limit.max.map_or(members.len(), usize::from);
             if count < min || count > max {
-                let filter =
-                    serde_json::to_string(&limit.filter).expect("filters contain only JSON values");
+                let filter = limit.name.clone().unwrap_or_else(|| {
+                    serde_json::to_string(&limit.filter).expect("filters contain only JSON values")
+                });
                 let affected = if matching.is_empty() {
                     ids.clone()
                 } else {
@@ -155,7 +206,11 @@ impl TeamRules {
                 "{label} ({ids}) must fit one faction. The options are {}.",
                 self.factions
                     .iter()
-                    .map(|f| f.join("/"))
+                    .enumerate()
+                    .map(|(i, f)| match self.faction_names.get(i) {
+                        Some(name) => format!("{name} ({})", f.join("/")),
+                        None => f.join("/"),
+                    })
                     .collect::<Vec<_>>()
                     .join(" or ")
             ));
