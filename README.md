@@ -21,7 +21,7 @@ Check the SHA-256 digest before installation. Keep the examples with the CLI.
 
 | Platform | Installation |
 | --- | --- |
-| macOS on Apple Silicon or Intel | Extract the universal ZIP. Drag **PvPRank Studio** to Applications. The ZIP also contains the CLI. |
+| macOS on Apple Silicon or Intel | Extract the universal app ZIP. Drag **PvPRank Studio** to Applications. The CLI, examples, and guides have a separate ZIP. |
 | Windows x64 | Open the MSI. Start **PvPRank Studio** from the Start menu. The MSI is unsigned. The CLI has a separate ZIP. |
 | Linux x64 or ARM64 | Select the AppImage for your processor. Give it execute permission and run it. Use `APPIMAGE_EXTRACT_AND_RUN=1` if FUSE is unavailable. The CLI has a separate tar archive. |
 

@@ -34,7 +34,7 @@ npm run package -- --runner "$work/studio-desktop" --out "$work/pack" --sign "$A
 app="PvPRank Studio.app"
 mv "$work/pack/$app" "$stage/"
 mv "$work/pvprank-studio" "$stage/cli/"
-cp -R README.md PROJECTS.md LICENSE data/LICENSE-pvpoke.txt data/SOURCE.json examples "$stage/"
+cp -R README.md PROJECTS.md LICENSE data/LICENSE-pvpoke.txt data/SOURCE.json examples "$stage/cli/"
 codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$stage/cli/pvprank-studio"
 codesign --verify --strict "$stage/cli/pvprank-studio"
 check_package() {
@@ -46,12 +46,21 @@ check_package() {
 }
 check_package "$stage"
 
-ditto -c -k --sequesterRsrc "$stage" "$work/$base.zip"
-asc --profile "$ASC_PROFILE" notarization submit --file "$work/$base.zip" --wait --timeout 1h --output json | tee "$work/submission.json"
+# Apple checks both executables in one submission. Distribute them separately.
+ditto -c -k --sequesterRsrc "$stage" "$work/submission.zip"
+asc --profile "$ASC_PROFILE" notarization submit --file "$work/submission.zip" --wait --timeout 1h --output json | tee "$work/submission.json"
 node -e 'const r = require(process.argv[1]); if ((r.status ?? r.data?.attributes?.status) !== "Accepted") process.exit(1)' "$work/submission.json"
 xcrun stapler staple "$stage/$app"
-ditto -c -k --sequesterRsrc "$stage" "$work/distribution.zip"
-ditto -x -k "$work/distribution.zip" "$work/check"
+
+ditto -c -k --norsrc --keepParent "$stage/$app" "$work/$base.zip"
+ditto -c -k --norsrc "$stage/cli" "$work/$base-cli.zip"
+unzip -Z1 "$work/$base.zip" | awk -v root="$app/" '
+  index($0, root) != 1 { print "Unexpected entry in app ZIP: " $0; extra = 1 }
+  END { exit (NR == 0 || extra) }
+'
+ditto -x -k "$work/$base.zip" "$work/check"
+ditto -x -k "$work/$base-cli.zip" "$work/check/cli"
+diff -r "$stage/cli" "$work/check/cli"
 xcrun stapler validate "$work/check/$app"
 spctl --assess --type execute --verbose=4 "$work/check/$app"
 codesign --verify --strict "$work/check/cli/pvprank-studio"
@@ -60,5 +69,5 @@ for path in "$app/Contents/MacOS/pvprank-studio" cli/pvprank-studio; do
   lipo "$work/check/$path" -verify_arch x86_64
 done
 check_package "$work/check"
-mv "$work/distribution.zip" "$out/$base.zip"
-(cd "$out" && shasum -a 256 "$base.zip" > "$base.sha256")
+mv "$work/$base.zip" "$work/$base-cli.zip" "$out/"
+(cd "$out" && shasum -a 256 "$base.zip" "$base-cli.zip" > "$base.sha256")

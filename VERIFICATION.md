@@ -69,7 +69,9 @@ On macOS, install Xcode, the Rust targets for both Mac architectures, and the Ap
 On Apple Silicon, install Rosetta to test the Intel app and CLI before submission and after extraction.
 Run `npm ci`. Set `APPLE_SIGN_IDENTITY` to the Developer ID Application identity.
 Set `ASC_PROFILE` to the local notarization profile. Run `scripts/package-macos.sh` to sign both binaries,
-submit the ZIP to Apple, attach the ticket, and verify a fresh extraction. Keep the submission record with the build evidence.
+submit them together to Apple, and attach the ticket to the app. The script then creates two ZIP files.
+The app ZIP must contain only `PvPRank Studio.app` at the top level. The CLI ZIP contains the command line program, examples, guides, and license notices.
+The script extracts both ZIP files, tests both programs, and records both checksums. Keep the submission record with the build evidence.
 
 ### Project checks
 
