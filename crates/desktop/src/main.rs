@@ -2,6 +2,7 @@
 
 mod controls;
 mod publication;
+mod updates;
 
 use effect_rune_runner::Runner;
 use std::sync::{
@@ -105,6 +106,8 @@ enum Optimization {
 }
 
 fn main() {
+    #[cfg(target_os = "linux")]
+    updates::remember_appimage();
     static STOP_SEARCH: AtomicU64 = AtomicU64::new(0);
     Runner::from_args()
         .registry(controls::registry)
@@ -151,6 +154,15 @@ fn main() {
             })
             .add_blocking("importProject", |s: String| {
                 Library::open()?.import_project(&s)
+            })
+            .add_blocking("checkUpdates", updates::check)
+            .add_stream_blocking("installUpdate", |offer: updates::Offer, sink| {
+                let result = updates::install(offer, |percent| {
+                    sink.send_blocking(updates::Event::Progress(percent))
+                        .is_ok()
+                })?;
+                let _ = sink.send_blocking(updates::Event::Finished(result));
+                Ok::<_, String>(())
             })
             .add_blocking("connectPvprank", publication::connect)
             .add_blocking("publication", publication::request)

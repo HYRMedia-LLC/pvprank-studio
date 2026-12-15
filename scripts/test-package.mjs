@@ -54,7 +54,7 @@ try {
   assert(contents.elements.some(e => e.key === "row-murkrow_shadow" && e.role === "button" && e.focusable))
   assert(contents.elements.some(e => e.key === "edit-types"))
   const visible = new Set(contents.elements.map(e => e.text))
-  for (const text of ["Willpower Cup", "334", "55,611", "Murkrow (Shadow)", "Complete", "Rule tools"]) {
+  for (const text of ["Willpower Cup", "334", "55,611", "Murkrow (Shadow)", "Complete", "Rule tools", "Updates"]) {
     assert(visible.has(text), "Installed app lacks " + text)
   }
   const script = join(home, "format.events")

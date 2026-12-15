@@ -1,0 +1,82 @@
+import { RuneHostFn, RuneShell } from "@just-be/effect-rune"
+import { Command } from "effect/ui"
+import * as Effect from "effect/Effect"
+import * as S from "effect/Schema"
+import * as Stream from "effect/Stream"
+import { version } from "../package.json"
+import { type H, type Model, Msg, UpdateOffer, inputs, same, willpower } from "./model.ts"
+import { center, heading, line, note } from "./display.ts"
+
+const check = RuneHostFn.make("checkUpdates", { args: S.Boolean, success: S.NullOr(UpdateOffer) })
+const install = RuneHostFn.stream("installUpdate", {
+  args: UpdateOffer, item: S.Union([S.Number, S.String]), error: S.String
+})
+const failed = (error: { message: string }) => Effect.succeed(Msg.UpdateFailed({ message: error.message }))
+export const CheckUpdates = Command.make("studio/CheckUpdates", { args: { previews: S.Boolean } }, ({ previews }) =>
+  check(previews).pipe(Effect.map(offer => Msg.CheckedUpdates({ offer })), Effect.catch(failed))
+)
+export const ReleaseNotes = Command.make("studio/ReleaseNotes", { args: { version: S.String } }, ({ version }) =>
+  RuneShell.openUrl("https://github.com/HYRMedia-LLC/pvprank-studio/releases" + (version ? "/tag/v" + version : ""))
+    .pipe(Effect.as(Msg.Focused()), Effect.catch(failed))
+)
+export const installing = (offer: typeof UpdateOffer.Type) => install(offer).pipe(
+  Stream.map(item => typeof item === "number" ? Msg.Downloaded({ percent: item }) : Msg.Installed({ message: item })),
+  Stream.catch(e => Stream.succeed(Msg.UpdateFailed({ message: typeof e === "string" ? e : e.message })))
+)
+
+export function updateBusy({ updates: u }: Model) {
+  return u.stage === "checking" || u.stage === "installing" || u.stage === "installed"
+}
+
+export function installBlock(model: Model) {
+  if (model.saving || model.job || model.publication.busy) return "Wait for the current task to finish before installing."
+  if (!same(inputs(model.editor), model.saved?.draft ?? willpower)) return "Save your revision before installing the update."
+  return ""
+}
+
+export function updateLabel({ updates: u }: Model) {
+  if (u.stage === "installing") return u.percent === 100 ? "Installing…" : `Update ${u.percent}%`
+  return u.stage === "installed" ? "Update installed" : u.stage === "available" ? "Update available" : "Updates"
+}
+
+export function updates(h: H, model: Model) {
+  const { open, previews, stage, offer, percent, message } = model.updates
+  if (!open) return null
+  const block = installBlock(model)
+  const busy = updateBusy(model)
+  const status = {
+    idle: "Check GitHub Releases for a newer version.",
+    checking: "Checking GitHub Releases…",
+    current: previews ? "Studio is up to date." : "No newer stable release is available.",
+    available: `Studio ${offer?.version}${offer?.prerelease ? "  ·  Prerelease" : ""}`,
+    installing: percent === 100 ? "Verifying and installing…" : percent ? `Downloading… ${percent}%` : "Checking the release signature…",
+    installed: message,
+    error: message
+  }[stage]
+  const sheet = h.kit.sheet.key("software-updates").prop("open", true).prop("title", "Software updates")
+    .prop("description", `Installed version  ·  PvPRank Studio ${version}`)
+    .prop("width", 500)
+  return (stage === "installing" ? sheet : sheet.on("close", Msg.Updates({ open: false }))).children(
+      h.col.style({ w: "full", gap: 12 }).children(
+        h.text.key("update-status").style({ ...heading, size: 15, role: stage === "error" ? "alert" : "status",
+          color: stage === "error" ? "danger" : stage === "installed" || stage === "current" ? "success" : "text", lines: 4 }).children(status),
+        stage === "available" && offer ? offer.supported ?
+          note(h, `${(offer.size / 1048576).toFixed(1)} MiB  ·  Studio checks the release signature and package checksum before installation.`, { lines: 3 }) :
+          note(h, "This release has no signed update for your platform. See the release notes for download options.", { lines: 3, color: "warning" }) : null,
+        stage === "installing" ? note(h, "Keep Studio open. Follow any installer prompts.", { lines: 2 }) : null,
+        stage === "available" && offer?.supported && block ? note(h, block, { color: "warning", lines: 2 }) : null,
+        stage !== "installed" ? h.kit.checkbox.key("update-previews").prop("label", "Include prereleases")
+          .prop("checked", previews).prop("disabled", busy).on("change", include => Msg.Previews({ include })) : null,
+        line(h),
+        h.row.style(center).children(
+          !busy ? h.kit.button.key("release-notes").prop("label", offer ? "Release notes" : "All releases")
+            .on("press", Msg.ReleaseNotes()) : null, h.spacer,
+          stage === "available" && offer?.supported ?
+            h.kit.button.key("install-update").prop("label", "Download and install").prop("disabled", !!block)
+              .prop("variant", "submit").on("press", Msg.InstallUpdate()) :
+            !busy ? h.kit.button.key("check-updates").prop("label", stage === "idle" ? "Check for updates" : "Check again")
+              .prop("variant", "submit").on("press", Msg.CheckUpdates()) : null
+        )
+      )
+    )
+}

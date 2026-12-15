@@ -126,6 +126,12 @@ export const disconnected: typeof Publication.Type = {
   remote: { stage: "disconnected" }, staged: null, proposal: null
 }
 
+export const UpdateOffer = S.Struct({ version: S.String, prerelease: S.Boolean, size: S.Number, supported: S.Boolean })
+const Updates = S.Struct({
+  open: S.Boolean, previews: S.Boolean, offer: S.NullOr(UpdateOffer), percent: S.Number, message: S.String,
+  stage: S.Literals(["idle", "checking", "current", "available", "installing", "installed", "error"])
+})
+
 const Pane = S.Struct({ width: S.Number, open: S.Boolean })
 const Tab = S.Literals(["Rankings", "Balance", "Optimize", "Compare", "Meta", "Publish"])
 const MatchFilter = S.Literals(["All", "Losses", "Wins", "Flips"])
@@ -136,7 +142,7 @@ export const Model = S.Struct({
   editor: Editor, past: S.Array(UndoStep), future: S.Array(UndoStep), saved: S.NullOr(Saved),
   version: S.Number, job: S.NullOr(Job), error: S.String,
   run: S.NullOr(Run), baseline: S.NullOr(Run), locked: S.Boolean,
-  publication: Publication, suggestions: S.NullOr(Suggestions),
+  updates: Updates, publication: Publication, suggestions: S.NullOr(Suggestions),
   progress: S.NullOr(Progress), stopping: S.Boolean, trialLimit: S.Number,
   library: S.NullOr(LibraryTab), revisions: S.NullOr(Revisions), libraryError: S.String,
   community: S.NullOr(Community), communityError: S.String, libraryQuery: S.String,
@@ -152,6 +158,9 @@ export const Model = S.Struct({
 export type Model = typeof Model.Type
 
 export const Msg = UiSchema.TaggedEnum({
+  Updates: { open: S.Boolean }, Previews: { include: S.Boolean }, CheckUpdates: {},
+  CheckedUpdates: { offer: S.NullOr(UpdateOffer) }, ReleaseNotes: {}, InstallUpdate: {},
+  Downloaded: { percent: S.Number }, Installed: { message: S.String }, UpdateFailed: { message: S.String },
   Prepare: {}, Prepared: { proposal: Proposal, version: S.Number }, Adopt: {},
   Connect: {}, Pairing: { code: S.String }, RemoteAction: { action: PublishAction }, RemoteResult: { remote: Remote },
   PublishError: { message: S.String }, Slug: { text: S.String }, Confirm: { open: S.Boolean },
@@ -190,6 +199,7 @@ export const initial: Model = {
   editor: edit(willpower), past: [], future: [], saved: null,
   version: 0, job: "analyze", error: "", run: null, baseline: null, locked: false,
   progress: null, stopping: false, trialLimit: 10,
+  updates: { open: false, previews: true, offer: null, percent: 0, message: "", stage: "idle" },
   publication: disconnected, suggestions: null, library: null, revisions: null, libraryError: "", community: null, communityError: "",
   published: null, link: "", formatPreview: null,
   libraryQuery: "", saving: false, saveError: "", exchange: "", exchanging: false, preview: "", editingMoves: null,

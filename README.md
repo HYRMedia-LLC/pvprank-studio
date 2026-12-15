@@ -7,13 +7,13 @@ PvPRank Studio is an open-source desktop project from HYRMedia. It uses [Effect 
 Local analysis does not require an account. The optional **Publish** workspace connects to [PvPRank](https://pvprank.win).
 
 ## Development status
-Version 0.2.0 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
+Version 0.3.0 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
 The [roadmap](ROADMAP.md) lists the work that remains for version 1.0.
 
 The development build supports custom rules, local revisions, and one-on-one battles.
 You can compare rankings, inspect matchups, and test changes to the rules.
 The **Meta** view simulates changes in the field. The **Balance** view uses equal weights.
-Team battles and tournament observations are still in development. Publication needs the companion service update.
+Team battles and tournament observations are still in development.
 
 ## Use a development package
 
@@ -24,6 +24,25 @@ Check the SHA-256 digest before installation. Keep the examples with the CLI.
 | macOS on Apple Silicon or Intel | Extract the universal app ZIP. Drag **PvPRank Studio** to Applications. The CLI, examples, and guides have a separate ZIP. |
 | Windows x64 | Open the MSI. Start **PvPRank Studio** from the Start menu. The MSI is unsigned. The CLI has a separate ZIP. |
 | Linux x64 or ARM64 | Select the AppImage for your processor. Give it execute permission and run it. Use `APPIMAGE_EXTRACT_AND_RUN=1` if FUSE is unavailable. The CLI has a separate tar archive. |
+
+## Update the desktop application
+
+If your copy has no **Updates** button, install version 0.3.0 or later from
+[GitHub Releases](https://github.com/HYRMedia-LLC/pvprank-studio/releases).
+Versions through 0.2.0 need this manual step.
+
+1. Select **Updates** in the status bar or **Help → Software updates**.
+2. Clear **Include prereleases** if you only want stable versions. Select **Check for updates**.
+   Studio contacts GitHub only when you request an update check or a download.
+3. Open **Release notes**. Save any changes to your cup and let active tasks finish.
+4. Select **Download and install**. Keep Studio open during the download.
+   Studio verifies the signed checksum list and the checksum for your platform.
+   If a release has no signed package for your platform, Studio shows a link to the release.
+5. On Windows, follow the installer prompts. On macOS and Linux, quit Studio after installation.
+   Open the app again. On Linux, use the same AppImage path.
+
+The updater changes the desktop application. It leaves the separate CLI and project files in place.
+For release preparation, see [Sign a desktop update](VERIFICATION.md#sign-a-desktop-update).
 
 ## Build the desktop application
 
