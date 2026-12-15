@@ -1,0 +1,102 @@
+name: Native binaries
+on:
+  workflow_dispatch:
+  push:
+    branches: ['release/v*']
+permissions:
+  contents: read
+jobs:
+  package:
+    name: Package ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2025
+            platform: windows-x64
+          - os: ubuntu-24.04
+            platform: linux-x64
+            tool: x86_64
+            digest: e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
+          - os: ubuntu-24.04-arm
+            platform: linux-arm64
+            tool: aarch64
+            digest: d6a061996de690434996c2a523eafedd0a23780aaf02d69ce364537e71607e94
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      APPIMAGE_EXTRACT_AND_RUN: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libvulkan1 mesa-vulkan-drivers libfontconfig1 fonts-dejavu-core
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/appimagetool" \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.tool }}.AppImage"
+          echo "${{ matrix.digest }}  $RUNNER_TEMP/appimagetool" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/appimagetool"
+          echo "APPIMAGETOOL=$RUNNER_TEMP/appimagetool" >> "$GITHUB_ENV"
+      - name: Install WiX
+        if: runner.os == 'Windows'
+        run: |
+          dotnet tool install --global wix --version 6.0.2
+          echo "WIX=$(cygpath -w "$USERPROFILE/.dotnet/tools/wix.exe")" >> "$GITHUB_ENV"
+      - name: Select the Rust toolchain
+        run: |
+          if ! command -v rustup >/dev/null; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain none --profile minimal
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup show
+          rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: studio-${{ matrix.platform }}-release
+          cache-on-failure: true
+      - run: npm ci
+      - run: npm run check
+      - run: cargo build --release --locked -p studio-desktop -p studio-cli
+      - name: Package and test the installation
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./package.json').version")"
+          base="PvPRank-Studio-v$version-$PLATFORM"
+          mkdir -p dist/binaries dist/cli
+          exe=""
+          if [ "$RUNNER_OS" = Windows ]; then exe=".exe"; fi
+          npm run package -- --runner "target/release/studio-desktop$exe"
+          cp "target/release/pvprank-studio$exe" LICENSE data/LICENSE-pvpoke.txt data/SOURCE.json README.md dist/cli/
+          cp -R examples dist/cli/
+          if [ "$RUNNER_OS" = Windows ]; then
+            pkg="$base.msi"
+            mv dist/*.msi "dist/binaries/$pkg"
+            tar -a -cf "dist/binaries/$base-cli.zip" -C dist/cli .
+          else
+            pkg="$base.AppImage"
+            mv dist/*.AppImage "dist/binaries/$pkg"
+            chmod +x "dist/binaries/$pkg"
+            tar -czf "dist/binaries/$base-cli.tar.gz" -C dist/cli .
+          fi
+          node scripts/test-package.mjs "dist/binaries/$pkg" "dist/cli/pvprank-studio$exe"
+          cd dist/binaries
+          sha256sum "$base"* > "$base.sha256"
+          sha256sum -c "$base.sha256"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pvprank-studio-${{ matrix.platform }}
+          path: dist/binaries/
+          if-no-files-found: error
+          compression-level: 0

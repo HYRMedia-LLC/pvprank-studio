@@ -13,6 +13,7 @@ use studio_library::Library;
 
 #[derive(Parser)]
 #[command(
+    name = "pvprank-studio",
     version,
     about = "Test custom Pokémon GO PvP formats locally. Use - to read JSON from stdin."
 )]

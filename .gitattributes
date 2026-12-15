@@ -1,0 +1,4 @@
+* text=auto eol=lf
+data/gamemaster.json -text
+data/SOURCE.json -text
+data/LICENSE-pvpoke.txt -text
