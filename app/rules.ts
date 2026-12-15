@@ -1,5 +1,5 @@
-import { type Draft, type H, type Model, Msg, gardevoirBan, gardevoirMove, inputs, same, willpower } from "./model.ts"
-import { center, colors, heading, label, line, note, scenario, title } from "./display.ts"
+import { type H, type Model, Msg, gardevoirBan, gardevoirMove, inputs, same, willpower } from "./model.ts"
+import { center, colors, label, line, note, title } from "./display.ts"
 
 const types = Object.keys(colors)
 
@@ -19,7 +19,8 @@ export function rules(h: H, model: Model) {
 
   return h.col.style({ w: "full", h: "full", px: 16, pb: 14, pt: 8, gap: 12 }).children(
     h.row.style(center).children(
-      h.text.style(heading).children("Cup rules"), h.spacer,
+      h.kit.button.key("rule-tools").prop("label", editor.advanced ? "Rule tools •" : "Rule tools")
+        .prop("size", "small").prop("variant", "outline").on("press", Msg.Tools()), h.spacer,
       h.kit.button.key("history").prop("label", "Formats & history").prop("size", "small")
         .prop("variant", "outline").on("press", Msg.History())
     ),
@@ -27,7 +28,7 @@ export function rules(h: H, model: Model) {
       h.kit.textField.key("name").style({ label: "Cup name" }).prop("placeholder", "Cup name")
         .prop("value", editor.name).on("change", name => change({ name })),
       group.children(
-        field.children("CP limit"),
+        field.children("CP limit   ·   Level " + (editor.levelCap ?? 50) + (editor.advanced ? "   ·   Advanced rules" : "")),
         choice.key("cp").prop("label", "CP limit").prop("value", String(editor.cp)).prop("options", [
           { value: "500", label: "500" }, { value: "1500", label: "1,500" },
           { value: "2500", label: "2,500" }, { value: "10000", label: "Master" }
@@ -108,33 +109,4 @@ export function rules(h: H, model: Model) {
     ),
     note(h, saveStatus + (unchanged ? "  ·  " + saved.id : ""), { truncate: true, role: "status" })
   )
-}
-
-export function library(h: H, model: Model) {
-  const open = (draft: Draft, id: string | null = null) => Msg.Open({ draft, id })
-  return h.kit.sheet.key("library").prop("open", model.library !== "closed").prop("title", "Formats and local revisions")
-    .prop("description", "Open a revision to edit its rules. Run it to compare results.")
-    .prop("width", 530).on("close", Msg.Close()).children(
-      h.row.style(center).children(
-        h.kit.button.key("new").prop("label", "New format")
-          .on("press", open({ ...willpower, name: "Untitled cup", types: [], bans: [] })),
-        h.kit.button.key("willpower").prop("label", "Willpower Cup").on("press", open(willpower))
-      ),
-      line(h),
-      h.row.style(center).children(
-        h.kit.button.key("import").prop("label", "Import PvPoke JSON").on("press", Msg.Import()),
-        h.kit.button.key("export").prop("label", "Export PvPoke JSON").on("press", Msg.Export())
-      ),
-      note(h, model.exchange || "Use Custom Rankings settings at level 50 with one shield per side."),
-      line(h),
-      model.libraryError ? note(h, model.libraryError, { color: "danger" })
-        : model.library === "loading" ? note(h, "Reading local revisions…")
-        : !model.revisions.length ? note(h, "Save a revision to keep a copy on this device.")
-        : h.col.key("revisions").style({ scroll: "y", maxH: 320, gap: 4, w: "full" }).children(
-          ...model.revisions.map(({ id, draft }, index) =>
-            h.kit.listRow.key("revision-" + index).prop("label", draft.name)
-              .prop("subtitle", scenario(draft)).prop("detail", id).on("select", open(draft, id))
-          )
-        )
-    )
 }

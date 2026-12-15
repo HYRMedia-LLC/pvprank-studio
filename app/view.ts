@@ -1,5 +1,7 @@
 import { type H, type Model, type Run, Msg, inputs, same } from "./model.ts"
-import { rules, library } from "./rules.ts"
+import { rules } from "./rules.ts"
+import { library } from "./library.ts"
+import { ruleTools } from "./tools.ts"
 import { inspector, movesEditor } from "./inspector.ts"
 import { compare, rankings } from "./rankings.ts"
 import { balance, meta, optimize } from "./analysis.ts"
@@ -70,9 +72,10 @@ export const view = (h: H, model: Model) => h.col.style({ w: "full", h: "full", 
     .prop("inspector", { ...model.inspector, min: 300, max: 420 })
     .on("resize", change => Msg.Resize(change))
     .children(rules(h, model), workspace(h, model), inspector(h, model)),
-  library(h, model), movesEditor(h, model),
+  library(h, model), ruleTools(h, model), movesEditor(h, model),
   h.menu.key("cup-menu").title("Cup").children(
     h.menuItem.label("Formats and history").keys("mod+o").on("select", Msg.History()),
+    h.menuItem.label("Rule tools").on("select", Msg.Tools()),
     h.menuItem.label("Save revision").keys("mod+s").disabled(model.saving).on("select", Msg.Save()),
     h.menuSeparator,
     h.menuItem.label("Run rankings").keys("mod+r").disabled(!!model.job).on("select", Msg.Run()),

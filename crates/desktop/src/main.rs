@@ -53,6 +53,38 @@ struct Save {
     parent: Option<String>,
 }
 
+#[derive(serde::Deserialize)]
+struct Explain {
+    draft: Draft,
+    id: String,
+}
+
+#[derive(serde::Deserialize)]
+struct Roster {
+    draft: Draft,
+    roster: Vec<String>,
+    selected: Vec<String>,
+}
+
+#[derive(serde::Deserialize)]
+struct Export {
+    draft: Draft,
+    kind: String,
+    revision: Option<String>,
+}
+
+fn export(request: Export) -> Result<String, String> {
+    if let Some(id) = &request.revision
+        && !Library::open()?
+            .history()?
+            .iter()
+            .any(|r| &r.id == id && r.draft == request.draft)
+    {
+        return Err("Save the current rules before exporting this revision.".into());
+    }
+    studio_exchange::export(&request.draft, &request.kind, request.revision.as_deref())
+}
+
 fn main() {
     Runner::from_args()
         .host_functions(|h| {
@@ -64,6 +96,25 @@ fn main() {
                     Library::open()?.save(&s.draft, s.parent.as_deref())
                 })
                 .add_blocking("history", |(): ()| Library::open()?.history())
+                .add_blocking("explain", |s: Explain| {
+                    studio_formats::explain(&s.draft, &s.id)
+                })
+                .add_blocking("checkRoster", |s: Roster| {
+                    studio_formats::check_roster(&s.draft, &s.roster, &s.selected)
+                })
+                .add_blocking("validate", |d: Draft| {
+                    studio_formats::eligible(&d).map(|ids| ids.len())
+                })
+                .add_blocking("exportProject", |id: String| {
+                    Library::open()?.export_project(&id)
+                })
+                .add_blocking("importProject", |s: String| {
+                    Library::open()?.import_project(&s)
+                })
+                .add_blocking("community", |(): ()| studio_exchange::community())
+                .add_blocking("exportDocument", |request: Export| {
+                    compute(|| export(request))
+                })
                 .add_blocking("importPvpoke", |settings: String| import_pvpoke(&settings))
                 .add_blocking("exportPvpoke", |d: Draft| export_pvpoke(&d))
         })

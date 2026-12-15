@@ -7,15 +7,25 @@ PvPRank Studio is an open-source desktop project from HYRMedia. It uses [Effect 
 Local analysis does not require an account. Organizers will be able to publish approved formats to [PvPRank](https://pvprank.win).
 
 ## Development status
-Version 1.0 is in development. The documents describe the complete release target.
-Follow the [roadmap](ROADMAP.md) for outstanding work. There is no official release yet.
+Version 0.1.0 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
+The [roadmap](ROADMAP.md) lists the work that remains for version 1.0.
 
 The development build supports custom rules, local revisions, and one-on-one battles.
 You can compare rankings, inspect matchups, and test changes to the rules.
 The **Meta** view simulates changes in the field. The **Balance** view uses equal weights.
 Team battles, tournament observations, and direct publication to PvPRank are still in development.
 
-## Run the desktop application
+## Use a development package
+
+Check the SHA-256 digest before installation. Keep the examples with the CLI.
+
+| Platform | Installation |
+| --- | --- |
+| macOS on Apple Silicon or Intel | Extract the universal ZIP. Drag **PvPRank Studio** to Applications. The ZIP also contains the CLI. |
+| Windows x64 | Open the MSI. Start **PvPRank Studio** from the Start menu. The MSI is unsigned. The CLI has a separate ZIP. |
+| Linux x64 or ARM64 | Select the AppImage for your processor. Give it execute permission and run it. Use `APPIMAGE_EXTRACT_AND_RUN=1` if FUSE is unavailable. The CLI has a separate tar archive. |
+
+## Build the desktop application
 
 Install Node.js 24 or later, npm, Rustup, and the native build tools for your platform.
 On macOS, install the Xcode command line tools. On Windows, install the Visual C++ build tools.
@@ -49,25 +59,28 @@ target/release/pvprank-studio optimize examples/willpower.json
 target/release/pvprank-studio export-pvpoke examples/charm.json > cup.json
 target/release/pvprank-studio import-pvpoke cup.json --save
 target/release/pvprank-studio history
+target/release/pvprank-studio explain examples/roster.json gardevoir
+target/release/pvprank-studio check-roster examples/roster.json --roster umbreon,malamar,murkrow,hypno,machamp,medicham --selected hypno,machamp,medicham
+target/release/pvprank-studio export rulesheet examples/roster.json > rules.md
 ```
 
 Use `analyze --matrix` to include every raw rating. Each axis follows the order of `report.rows`.
 Use `history ID` to write one saved draft. Use `-` for an input file to read JSON from standard input.
 Each analysis includes the engine revision, data digest, method, and draft.
-The two [example drafts](examples) specify all the input fields.
+The [example drafts](examples) include basic, move, and roster rules.
 
 ### Current limits
 
 - A type match on either type is sufficient. An empty list permits all types.
   A base ID ban also matches its Shadow and XS forms. An exact ID exception takes priority over exclusions.
-- Quick analysis uses level 50, default IVs, no initial energy, and zero to two equal shields.
+- Quick analysis uses the selected level cap (default 50), default IVs, no initial energy, and zero to two equal shields.
   Form pressure and hard counters describe one scenario. They cannot establish team balance.
 - The forecast starts with equal weights. It retains all rounds, including an unresolved run.
   The [analysis method](ANALYSIS.md) explains each measure. Studio withholds the total health score.
 - The optimizer tests up to two high-pressure bans, the first ban removal, Shadow and Mega changes,
   and changes to the allowed types. It samples up to 48 outside forms to find a possible counter.
   It ranks the full revised field for each distinct candidate. It does not search every possible edit.
-- PvPoke exchange supports level 50 Custom Rankings settings with default movesets enabled,
+- PvPoke exchange supports Custom Rankings settings with default movesets enabled,
   the low performer filter disabled, and at most 100 move overrides. Export requires one shield.
   Unsupported rules cause an error. Different game data and default movesets can change rankings on the website.
 

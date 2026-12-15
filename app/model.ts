@@ -8,7 +8,8 @@ export const Draft = S.Struct({
   name: S.String, cp: S.Number, shields: S.Number,
   types: strings, excludedTypes: strings, bans: strings, exceptions: strings,
   shadows: S.Boolean, megas: S.Boolean,
-  moves: S.Array(MoveSet)
+  moves: S.Array(MoveSet), levelCap: S.optionalKey(S.Number),
+  advanced: S.optionalKey(S.Record(S.String, S.Unknown))
 })
 export type Draft = typeof Draft.Type
 
@@ -33,12 +34,29 @@ export const Suggestions = S.Array(S.Struct({
   id: S.String, action: S.String, draft: Draft,
   improvesAll: S.Boolean, hardPairs: S.Number, pairs: S.Number, pressure: S.Number, cycleExposure: S.NullOr(S.Number)
 }))
-const Revision = S.Struct({ id: S.String, draft: Draft })
+const Saved = S.Struct({ id: S.String, draft: Draft })
+export const Revision = S.Struct({ ...Saved.fields, parent: S.NullOr(S.String), created: S.String })
 export const Revisions = S.Array(Revision)
+export const Community = S.Array(S.Struct({
+  id: S.String, author: S.String, source: S.String, snapshot: S.String, draft: Draft
+}))
+export const DocumentKind = S.Literals(["rankings", "matrix", "rulesheet", "report", "search", "licenses"])
+export const ExportKind = S.Literals([...DocumentKind.literals, "project", "pvpoke"])
+const LibraryTab = S.Literals(["Local", "Community", "Export"])
+const ToolTab = S.Literals(["Eligibility", "Roster", "Advanced"])
+const ToolFields = S.Struct({
+  form: S.String, roster: S.String, selected: S.String, level: S.String, json: S.String
+})
+const tools = {
+  form: "gardevoir", roster: "", selected: "", level: "50", json: ""
+}
+const Result = S.Struct({ title: S.String, lines: strings, ok: S.Boolean })
 const Run = S.Struct({ draft: Draft, report: Report, time: S.String })
 export type Run = typeof Run.Type
 const Editor = S.Struct({ ...Draft.fields, bans: S.String, exceptions: S.String })
 export type Editor = typeof Editor.Type
+const UndoStep = S.Struct({ editor: Editor, project: S.optionalKey(S.NullOr(Saved)) })
+export type UndoStep = typeof UndoStep.Type
 
 export const willpower: Draft = {
   name: "Willpower Cup", cp: 1500, shields: 1, types: ["dark", "psychic", "fighting"],
@@ -48,7 +66,7 @@ export const willpower: Draft = {
 export const edit = (draft: Draft): Editor => ({
   ...draft, bans: draft.bans.join(", "), exceptions: draft.exceptions.join(", ")
 })
-const ids = (text: string) => text.split(",").map(id => id.trim().toLowerCase()).filter(Boolean)
+export const ids = (text: string) => text.split(",").map(id => id.trim().toLowerCase()).filter(Boolean)
 export const inputs = (editor: Editor): Draft => ({
   ...editor, name: editor.name.trim(), bans: ids(editor.bans), exceptions: ids(editor.exceptions)
 })
@@ -76,11 +94,14 @@ const MatchFilter = S.Literals(["All", "Losses", "Wins", "Flips"])
 const TypeFilter = S.Literals(["types", "excludedTypes"])
 const Job = S.Literals(["analyze", "optimize"])
 export const Model = S.Struct({
-  editor: Editor, past: S.Array(Editor), future: S.Array(Editor), saved: S.NullOr(Revision),
+  editor: Editor, past: S.Array(UndoStep), future: S.Array(UndoStep), saved: S.NullOr(Saved),
   version: S.Number, job: S.NullOr(Job), error: S.String,
   run: S.NullOr(Run), baseline: S.NullOr(Run), locked: S.Boolean,
   suggestions: S.NullOr(Suggestions),
-  library: S.Literals(["closed", "loading", "open"]), revisions: Revisions, libraryError: S.String,
+  library: S.NullOr(LibraryTab), revisions: S.NullOr(Revisions), libraryError: S.String,
+  community: S.NullOr(Community), communityError: S.String, libraryQuery: S.String,
+  exchanging: S.Boolean, preview: S.String,
+  tool: S.NullOr(ToolTab), fields: ToolFields, checking: S.Boolean, result: S.NullOr(Result),
   saving: S.Boolean, saveError: S.String, exchange: S.String, editingMoves: S.NullOr(MoveSet),
   round: S.Number, page: S.Number, matchPage: S.Number,
   tab: Tab, typeFilter: TypeFilter, query: S.String, selected: S.String,
@@ -91,12 +112,17 @@ export type Model = typeof Model.Type
 
 export const Msg = UiSchema.TaggedEnum({
   ChooseMoves: { moves: S.NullOr(MoveSet) },
-  Import: {}, Export: {}, Exchanged: { message: S.String },
+  Import: { project: S.Boolean }, Export: { kind: ExportKind }, Exchanged: { message: S.String },
+  Preview: { text: S.String }, SaveSearch: {},
+  LibraryTab: { tab: LibraryTab }, LibrarySearch: { text: S.String },
+  CommunityLoaded: { cups: Community }, CommunityFailed: { message: S.String },
+  Tools: {}, ToolTab: { tab: ToolTab }, ToolFields: { fields: ToolFields },
+  CheckRules: {}, Checked: { result: Result }, Applied: { editor: Editor, count: S.Number },
   Edit: { editor: Editor }, Undo: {}, Redo: {},
   Run: {}, Ranked: { version: S.Number, report: Report, time: S.String },
   Optimize: {}, Optimized: { version: S.Number, suggestions: Suggestions },
   Failed: { version: S.Number, message: S.String },
-  Save: {}, Saved: { revision: Revision }, SaveFailed: { message: S.String },
+  Save: {}, Saved: { revision: Saved }, SaveFailed: { message: S.String },
   History: {}, Listed: { revisions: Revisions }, ListFailed: { message: S.String },
   Open: { draft: Draft, id: S.NullOr(S.String) }, Close: {},
   Pin: {}, Unpin: {},
@@ -113,7 +139,9 @@ export const searchField = Renderer.ref<RuneNode>("rank-search")
 export const initial: Model = {
   editor: edit(willpower), past: [], future: [], saved: null,
   version: 0, job: "analyze", error: "", run: null, baseline: null, locked: false,
-  suggestions: null, library: "closed", revisions: [], libraryError: "", saving: false, saveError: "", exchange: "", editingMoves: null,
+  suggestions: null, library: null, revisions: null, libraryError: "", community: null, communityError: "",
+  libraryQuery: "", saving: false, saveError: "", exchange: "", exchanging: false, preview: "", editingMoves: null,
+  tool: null, fields: tools, checking: false, result: null,
   round: 1, page: 0, matchPage: 0,
   tab: "Rankings", typeFilter: "types", query: "", selected: "",
   matchQuery: "", matchFilter: "All", opponent: "",

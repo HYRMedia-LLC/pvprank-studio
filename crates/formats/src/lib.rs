@@ -1,20 +1,28 @@
+mod eligibility;
 mod pvpoke;
+mod roster;
 
 use pvpoke_rust::{
     damage::Type,
-    gamemaster::{Cup, GameMaster, OverrideEntry, Scenario},
+    gamemaster::{Cup, GameMaster, OverrideEntry, PokemonData, Scenario},
     ranker::{self, Config},
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::LazyLock};
 
+pub use eligibility::{Explanation, Filter, explain};
 pub use pvpoke::{export_pvpoke, import_pvpoke};
+pub use roster::{Limit, PointRule, RosterCheck, TeamRules, check_roster};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Draft {
     pub name: String,
     pub cp: i32,
+    #[serde(default = "default_cap", skip_serializing_if = "is_default_cap")]
+    pub level_cap: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub advanced: Option<Advanced>,
     pub shields: i32,
     pub types: Vec<String>,
     pub excluded_types: Vec<String>,
@@ -33,11 +41,32 @@ pub struct MoveOverride {
     pub charged: Vec<String>,
 }
 
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Advanced {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub eligibility: Option<Filter>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub roster: Option<TeamRules>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub selected: Option<TeamRules>,
+}
+
+fn default_cap() -> i32 {
+    50
+}
+
+fn is_default_cap(cap: &i32) -> bool {
+    *cap == default_cap()
+}
+
 impl Default for Draft {
     fn default() -> Self {
         Self {
             name: "Willpower Cup".into(),
             cp: 1500,
+            level_cap: default_cap(),
+            advanced: None,
             shields: 1,
             types: ["dark", "psychic", "fighting"].map(String::from).into(),
             excluded_types: vec![],
@@ -60,6 +89,22 @@ fn unique<'a>(label: &str, values: impl IntoIterator<Item = &'a String>) -> Resu
     Ok(())
 }
 
+fn form<'a>(gm: &'a GameMaster, id: &str) -> Result<&'a PokemonData, String> {
+    gm.pokemon_by_id(id)
+        .filter(|p| p.species_id == id)
+        .ok_or_else(|| format!("Unknown form '{id}'."))
+}
+
+fn validate_type(name: &str) -> Result<(), String> {
+    if !Type::ALL
+        .iter()
+        .any(|t| *t != Type::None && t.as_str() == name)
+    {
+        return Err(format!("Unknown type '{name}'."));
+    }
+    Ok(())
+}
+
 impl Draft {
     fn validate(&self, gm: &GameMaster) -> Result<(), String> {
         if self.name.trim().is_empty() {
@@ -68,32 +113,41 @@ impl Draft {
         if !matches!(self.cp, 500 | 1500 | 2500 | 10000) {
             return Err("Select a CP limit of 500, 1500, 2500 or 10000.".into());
         }
+        if !(1..=50).contains(&self.level_cap) {
+            return Err("Select a levelCap between 1 and 50.".into());
+        }
+        if let Some(advanced) = &self.advanced {
+            if let Some(rule) = &advanced.eligibility {
+                rule.validate(gm, 0)
+                    .map_err(|e| format!("advanced.eligibility. {e}"))?;
+            }
+            if let Some(rules) = &advanced.roster {
+                rules
+                    .validate(gm, 6)
+                    .map_err(|e| format!("advanced.roster. {e}"))?;
+            }
+            if let Some(rules) = &advanced.selected {
+                rules
+                    .validate(gm, 3)
+                    .map_err(|e| format!("advanced.selected. {e}"))?;
+            }
+        }
         if !(0..=2).contains(&self.shields) {
             return Err("Select 0, 1 or 2 shields.".into());
         }
         unique("allowed type", &self.types)?;
         unique("excluded type", &self.excluded_types)?;
         for name in self.types.iter().chain(&self.excluded_types) {
-            if !Type::ALL
-                .iter()
-                .any(|t| *t != Type::None && t.as_str() == name)
-            {
-                return Err(format!("Unknown type '{name}'."));
-            }
+            validate_type(name)?;
         }
         unique("ban", &self.bans)?;
         unique("exception", &self.exceptions)?;
-        let form = |id: &str| {
-            gm.pokemon_by_id(id)
-                .filter(|p| p.species_id == id)
-                .ok_or_else(|| format!("Unknown form '{id}'."))
-        };
         for id in self.bans.iter().chain(&self.exceptions) {
-            form(id)?;
+            form(gm, id)?;
         }
         unique("move override", self.moves.iter().map(|m| &m.id))?;
         for m in &self.moves {
-            let p = form(&m.id)?;
+            let p = form(gm, &m.id)?;
             if !p.fast_moves.contains(&m.fast) {
                 return Err(format!("{} cannot use '{}' as a fast move.", m.id, m.fast));
             }
@@ -127,6 +181,7 @@ pub fn setup(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
         include: include.into_iter().map(Into::into).collect(),
         exclude: exclude.into_iter().map(Into::into).collect(),
         include_low_stat_product: true,
+        level_cap: Some(f64::from(draft.level_cap)),
         ..Cup::default()
     };
     let overrides = draft
@@ -145,6 +200,7 @@ pub fn setup(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
         .collect();
     let mut config = ranker::custom_config(cup, draft.cp, Some(vec![]), overrides);
     config.exclude_low = Some(false);
+    config.species = eligibility::species(gm, draft)?;
     config.scenarios = Some(vec![Scenario {
         shields: [draft.shields; 2],
         ..ranker::page_scenario()

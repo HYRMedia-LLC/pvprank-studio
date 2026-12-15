@@ -14,6 +14,7 @@ This document specifies the 1.0 design. The [roadmap](ROADMAP.md) identifies the
 | `crates/analysis` | Scenario plans, field models, results, diagnostics, and score explanations | Formats and the engine |
 | `crates/optimizer` | Search, rule changes, objective comparisons, and candidate evidence | Formats and analysis |
 | `crates/library` | SQLite transactions, project history, immutable snapshots, and cache eviction | Versioned records |
+| `crates/exchange` | Community formats, CSV, Markdown, search previews, and license notices | Formats and analysis |
 | Integration adapters | PvPRank publication, usage data, optional AI, and extension permissions | Public service contracts |
 | [pvpoke-rust](https://github.com/HYRMedia-LLC/pvpoke-rust) | Combat mechanics, action selection, full team battle state, and scenario rankings | Its own public dependencies |
 

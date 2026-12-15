@@ -1,0 +1,23 @@
+{
+  "name": "Willpower Six",
+  "cp": 1500,
+  "levelCap": 40,
+  "shields": 1,
+  "types": ["dark", "psychic", "fighting"],
+  "excludedTypes": [],
+  "bans": ["gardevoir", "zorua", "zoroark"],
+  "exceptions": [],
+  "shadows": true,
+  "megas": false,
+  "moves": [],
+  "advanced": {
+    "eligibility": { "not": { "tag": "legendary" } },
+    "roster": {
+      "budget": 6,
+      "points": [{ "filter": { "type": "dark" }, "cost": 2 }]
+    },
+    "selected": {
+      "limits": [{ "filter": { "type": "psychic" }, "min": 1 }]
+    }
+  }
+}

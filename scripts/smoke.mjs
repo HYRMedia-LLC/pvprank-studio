@@ -86,6 +86,40 @@ try {
   ], 5.2)
   reopened.has("Complete", "Highest pressure", "Counter cycles",
     charm.report.cycleCount.toLocaleString("en-US"), (100 * charm.report.cycleExposure).toFixed(2) + "%")
+  const advanced = "examples/roster.json"
+  const id = cli(["save", advanced, "--parent", first.id])
+  const archive = run(bin("pvprank-studio"), ["export-project", id])
+  const projectPath = join(home, "studio.project.json")
+  writeFileSync(projectPath, archive)
+  assert.equal(JSON.parse(archive).project.revisions.length, 3)
+  const clean = { ...env, PVPRANK_STUDIO_HOME: join(home, "clean") }
+  const imported = JSON.parse(run(bin("pvprank-studio"), ["import-project", "-"], { env: clean, input: archive }))
+  assert.deepEqual(imported.draft, read(advanced))
+  assert.deepEqual(JSON.parse(run(bin("pvprank-studio"), ["history", imported.id], { env: clean })), read(advanced))
+  assert.throws(() => cli(["import-project", "-"], archive.replace("Willpower Six", "Changed cup")), /checksum|digest/i)
+  assert.equal(cli(["history"]).length, 3)
+  assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /advanced rules/)
+  assert.match(run(bin("pvprank-studio"), ["export", "rulesheet", advanced]), /Level limit 40/)
+  assert.equal(cli(["community", "mountain"]).name, "Mountain Cup")
+  const eligibility = render("explanation", [click(1.6, "rule-tools"), click(2, "explain")], 2.8)
+  eligibility.has("Gardevoir (gardevoir)  ·  Excluded", "The ban on gardevoir covers gardevoir.")
+  const roster = render("roster", [
+    click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.3, "example-rules"),
+    click(2.6, "apply-rules"), click(3.2, "tools-tabs/segment1"), click(3.5, "example-roster"), click(3.8, "check-roster")
+  ], 4.5)
+  roster.has("Illegal roster  ·  Points 6")
+  const copy = join(home, "roundtrip.json")
+  const document = render("project", [
+    click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },
+    click(3.5, "history"), click(4, "library-tabs/segment2"), click(4.4, "export-project"),
+    { t: 5.2, type: "file-dialog", path: copy }
+  ], 6.4)
+  document.has("Saved Studio project.")
+  const exported = read(copy).project
+  assert.notEqual(exported.active, id)
+  assert.deepEqual(exported.revisions.find(r => r.id === exported.active).draft, read(advanced))
+  assert.equal(exported.revisions.length, 3)
+  assert.equal(exported.revisions[2].parent, exported.revisions[0].id)
   const forecast = render("meta", [click(1.6, "tabs/segment4"), click(2, "last")], 2.6)
   forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
   const estimate = cli(["optimize", original])

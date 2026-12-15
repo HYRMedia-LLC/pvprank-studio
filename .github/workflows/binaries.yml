@@ -78,7 +78,7 @@ jobs:
           exe=""
           if [ "$RUNNER_OS" = Windows ]; then exe=".exe"; fi
           npm run package -- --runner "target/release/studio-desktop$exe"
-          cp "target/release/pvprank-studio$exe" LICENSE data/LICENSE-pvpoke.txt data/SOURCE.json README.md dist/cli/
+          cp "target/release/pvprank-studio$exe" LICENSE data/LICENSE-pvpoke.txt data/SOURCE.json README.md PROJECTS.md dist/cli/
           cp -R examples dist/cli/
           if [ "$RUNNER_OS" = Windows ]; then
             pkg="$base.msi"

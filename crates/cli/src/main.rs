@@ -9,7 +9,7 @@ use std::{
 };
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
 use studio_formats::{Draft, export_pvpoke, import_pvpoke};
-use studio_library::Library;
+use studio_library::{Library, MAX_PROJECT_BYTES};
 
 #[derive(Parser)]
 #[command(
@@ -42,6 +42,28 @@ enum Operation {
     },
     /// Write PvPoke settings for a compatible Studio draft.
     ExportPvpoke { file: PathBuf },
+    /// Explain whether a form ID can enter the cup.
+    Explain { file: PathBuf, id: String },
+    /// Check six comma-separated form IDs and an optional selection of three.
+    CheckRoster {
+        file: PathBuf,
+        #[arg(long, value_delimiter = ',', required = true)]
+        roster: Vec<String>,
+        #[arg(long, value_delimiter = ',')]
+        selected: Vec<String>,
+    },
+    /// List bundled cups, or write the draft for one cup ID.
+    Community { id: Option<String> },
+    /// Write CSV, Markdown, a search preview or license notices.
+    Export {
+        #[arg(value_parser = ["rankings", "matrix", "rulesheet", "report", "search", "licenses"])]
+        kind: String,
+        file: PathBuf,
+    },
+    /// Write the project with this revision selected, including all branches.
+    ExportProject { id: String },
+    /// Verify and copy a portable project into the library.
+    ImportProject { file: PathBuf },
     /// Add a draft to desktop history, optionally as a branch.
     Save {
         file: PathBuf,
@@ -53,15 +75,27 @@ enum Operation {
 }
 
 fn read(path: &Path) -> Result<String, String> {
-    if path == Path::new("-") {
-        let mut value = String::new();
-        io::stdin()
-            .read_to_string(&mut value)
-            .map_err(|e| e.to_string())?;
-        Ok(value)
+    let input: Box<dyn Read> = if path == Path::new("-") {
+        Box::new(io::stdin())
     } else {
-        fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))
+        Box::new(fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?)
+    };
+    let mut text = String::new();
+    input
+        .take(MAX_PROJECT_BYTES as u64 + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if text.len() > MAX_PROJECT_BYTES {
+        return Err(format!("Input exceeds {MAX_PROJECT_BYTES} bytes."));
     }
+    Ok(text)
+}
+
+fn write_text(text: &str) -> Result<(), String> {
+    io::stdout()
+        .lock()
+        .write_all(text.as_bytes())
+        .map_err(|e| e.to_string())
 }
 
 fn draft(path: &Path) -> Result<Draft, String> {
@@ -128,6 +162,36 @@ fn run(command: Operation) -> Result<(), String> {
         Operation::ExportPvpoke { file } => {
             let json = export_pvpoke(&draft(&file)?)?;
             writeln!(io::stdout().lock(), "{json}").map_err(|e| e.to_string())
+        }
+        Operation::Explain { file, id } => write(&studio_formats::explain(&draft(&file)?, &id)?),
+        Operation::CheckRoster {
+            file,
+            roster,
+            selected,
+        } => write(&studio_formats::check_roster(
+            &draft(&file)?,
+            &roster,
+            &selected,
+        )?),
+        Operation::Community { id } => {
+            let cups = studio_exchange::community()?;
+            if let Some(id) = id {
+                let cup = cups
+                    .iter()
+                    .find(|c| c.id == id)
+                    .ok_or_else(|| format!("Unknown cup {id}."))?;
+                write(&cup.draft)
+            } else {
+                write(&cups)
+            }
+        }
+        Operation::Export { kind, file } => {
+            write_text(&studio_exchange::export(&draft(&file)?, &kind, None)?)
+        }
+        Operation::ExportProject { id } => write_text(&Library::open()?.export_project(&id)?),
+        Operation::ImportProject { file } => {
+            let text = read(&file)?;
+            write(&Library::open()?.import_project(&text)?)
         }
         Operation::Save { file, parent } => {
             write(&Library::open()?.save(&draft(&file)?, parent.as_deref())?)

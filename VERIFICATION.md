@@ -57,6 +57,21 @@ Change one expected count in a disposable copy. The check must detect the change
 
 ## B. Protect a project
 
+Run the development checks above. The [rule tests](crates/formats/tests), [archive tests](crates/library/src/project/tests.rs),
+[exchange tests](crates/exchange/tests), and [native replay](scripts/smoke.mjs) cover the following cases.
+The replay uses [Willpower Six](examples/roster.json) for the portable copy.
+
+For Windows and Linux packages, run [Native binaries](.github/workflows/binaries.yml) on the release commit.
+The [installation test](scripts/test-package.mjs) runs the CLI and checks the packaged desktop tree.
+It installs and removes the Windows MSI on a disposable runner. It runs each AppImage with extraction enabled.
+
+On macOS, install Xcode, the Rust targets for both Mac architectures, and the App Store Connect CLI.
+Run `npm ci`. Set `APPLE_SIGN_IDENTITY` to the Developer ID Application identity.
+Set `ASC_PROFILE` to the local notarization profile. Run `scripts/package-macos.sh` to sign both binaries,
+submit the ZIP to Apple, attach the ticket, and verify a fresh extraction. Keep the submission record with the build evidence.
+
+### Project checks
+
 - Import a cup with a type exception, a Shadow ban, and a level limit. Check the reason for every changed form.
 - Test nested conditions, regional forms, ordered point costs, faction membership, and a limit on selected Pokémon.
 - Reject a roster of six eligible forms when their combination breaks a rule. Identify the members and rule.
