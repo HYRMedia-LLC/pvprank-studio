@@ -1,0 +1,163 @@
+mod published;
+pub use published::{Published, import_published, published};
+mod community;
+mod csv;
+
+pub use community::{Community, community};
+use std::{collections::BTreeSet, fmt::Write};
+use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
+use studio_formats::{Draft, eligible, snapshot};
+
+pub fn export(draft: &Draft, kind: &str, revision: Option<&str>) -> Result<String, String> {
+    let revision = revision.unwrap_or("unsaved");
+    if !revision.starts_with(|c: char| c.is_ascii_alphanumeric())
+        || revision.len() > 128
+        || !revision
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"._-".contains(&c))
+    {
+        return Err("Invalid revision ID.".into());
+    }
+    let level = draft.level_cap;
+    match kind {
+        "rankings" => csv::render(draft, revision, &analyze(draft)?, csv::Kind::Rankings),
+        "matrix" => csv::render(draft, revision, &analyze(draft)?, csv::Kind::Matrix),
+        "search" => search(draft),
+        "licenses" => Ok(concat!(
+            "PvPRank Studio\n\n",
+            include_str!("../../../LICENSE"),
+            "\nPvPoke game data\n\n",
+            include_str!("../../../data/LICENSE-pvpoke.txt"),
+            "\nSource\n",
+            include_str!("../../../data/SOURCE.json")
+        )
+        .into()),
+        "rulesheet" | "report" => {
+            let (title, count, details) = if kind == "report" {
+                let report = analyze(draft)?;
+                ("Balance report", report.rows.len(), summary(draft, &report))
+            } else {
+                ("Tournament rules", eligible(draft)?.len(), String::new())
+            };
+            let name = draft.name.split_whitespace().collect::<Vec<_>>().join(" ");
+            let name = name.chars().fold(String::new(), |mut output, c| {
+                if c.is_ascii_punctuation() {
+                    output.push('\\');
+                }
+                output.push(c);
+                output
+            });
+            let json = serde_json::to_string_pretty(draft).map_err(|e| e.to_string())?;
+            let restrictions = restrictions(draft);
+            Ok(format!(
+                "# {title} for {name}\n\nRevision {revision}  \nSnapshot SHA-256 `{DATA_SHA256}`  \nEngine `{ENGINE}`\n\n\
+                ## Eligibility\n\nCP limit {}. Level limit {level}. {count} eligible forms.\n\n{restrictions}\n\n\
+                {details}## Complete Studio rules and simulation settings\n\n\
+                Apply the advanced eligibility and team rules below when present. Move overrides affect the simulation only.\n\n\
+                ```json\n{json}\n```\n",
+                draft.cp
+            ))
+        }
+        _ => Err("Choose rankings, matrix, rulesheet, report, search or licenses.".into()),
+    }
+}
+
+fn restrictions(draft: &Draft) -> String {
+    let mut text = String::new();
+    for (label, values) in [
+        ("Allowed types", &draft.types),
+        ("Excluded types", &draft.excluded_types),
+        ("Bans", &draft.bans),
+        ("Exceptions", &draft.exceptions),
+    ] {
+        if !values.is_empty() {
+            writeln!(text, "- {label} include {}.", values.join(", ")).unwrap();
+        }
+    }
+    let status = |enabled| if enabled { "on" } else { "off" };
+    write!(
+        text,
+        "- Shadow forms are {}. Mega forms are {}.",
+        status(draft.shadows),
+        status(draft.megas)
+    )
+    .unwrap();
+    text
+}
+
+fn summary(draft: &Draft, report: &Report) -> String {
+    let mut text = format!(
+        "## Quick analysis ({METHOD})\n\n\
+        The simulation uses default IVs and zero starting energy. Each side starts with {}. It selects moves automatically unless an override applies.\n\n\
+        The field contains all eligible forms. Of {} distinct pairs, {} have a winning battle rating of at least 700 points. \
+        The field has {} counter cycles. In {} cycles, each win reaches 700 points.\n\n\
+        ## Lead rankings\n\nRank | Form ID | Moves | Rating in points | Wins\n---: | --- | --- | ---: | ---:\n",
+        match draft.shields {
+            0 => "no shields",
+            1 => "one shield",
+            _ => "two shields",
+        },
+        report.pairs,
+        report.hard_pairs,
+        report.cycle_count,
+        report.hard_cycles
+    );
+    for (i, row) in report.rows.iter().take(10).enumerate() {
+        writeln!(
+            text,
+            "{} | `{}` | {} | {} | {}",
+            i + 1,
+            row.id,
+            row.moves.join(", "),
+            row.rating,
+            row.wins
+        )
+        .unwrap();
+    }
+    text.push_str("\n## Limitations\n\nThese results cover one scenario of individual battles. Pair counts exclude mirrors. They do not predict team performance or tournament use. A counter cycle alone does not establish a balance problem.\n\n");
+    text
+}
+
+fn search(draft: &Draft) -> Result<String, String> {
+    let level = draft.level_cap;
+    let gm = snapshot()?;
+    let mut dex = BTreeSet::new();
+    for id in eligible(draft)? {
+        let form = gm
+            .pokemon_by_id(&id)
+            .ok_or_else(|| format!("Unknown eligible form {id}."))?;
+        dex.insert(form.dex);
+    }
+    if dex.is_empty() {
+        return Err("No eligible forms to search for.".into());
+    }
+    let mut numbers = dex.into_iter().peekable();
+    let mut terms = Vec::new();
+    while let Some(first) = numbers.next() {
+        let mut last = first;
+        while numbers.next_if_eq(&(last + 1)).is_some() {
+            last += 1;
+        }
+        terms.push(if first == last {
+            first.to_string()
+        } else {
+            format!("{first}-{last}")
+        });
+    }
+    let mut text = format!(
+        "cp-{}&{}\n\nWarning. Copy only the first line into Pokémon GO. This search checks CP and Pokédex numbers. It can include ineligible forms of the same species.\n\n\
+        Check the level limit of {level} and these rules in Studio. Check roster restrictions on the rulesheet.\n{}\n",
+        draft.cp,
+        terms.join(","),
+        restrictions(draft)
+    );
+    if let Some(rules) = &draft.advanced {
+        let advanced = serde_json::to_string(rules).map_err(|e| e.to_string())?;
+        writeln!(
+            text,
+            "The search cannot check these advanced rules.\n{advanced}"
+        )
+        .unwrap();
+    }
+    Ok(text)
+}

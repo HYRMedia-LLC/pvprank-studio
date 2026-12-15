@@ -12,7 +12,7 @@ export const count = (value: number) => String(value).replace(/\B(?=(\d{3})+(?!\
 export const ratio = (part: number, total = 1) => total > 0 ? (100 * part / total).toFixed(1) + "%" : "N/A"
 export const cap = (cp: number) => cp === 10000 ? "Master" : count(cp) + " CP"
 export const scenario = (draft: Draft) =>
-  `${cap(draft.cp)}  ·  ${draft.shields} shield${draft.shields === 1 ? "" : "s"} each  ·  0 energy`
+  `${cap(draft.cp)}${draft.levelCap ? "  ·  Level " + draft.levelCap : ""}  ·  ${draft.shields} shield${draft.shields === 1 ? "" : "s"} each  ·  0 energy`
 export const filter = (text: string) => {
   const query = text.trim().toLowerCase().replaceAll("_", " ")
   return (row: Entry) => [row.name, row.id, ...row.types, ...row.moves]

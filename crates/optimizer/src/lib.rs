@@ -26,7 +26,8 @@ fn outside_counter(
     }
     let mut open = draft.clone();
     open.types.clear();
-    open.exceptions.retain(|id| id == threat);
+    // Keep the exceptions that admitted the target. The field check below
+    // removes all existing members from the outside candidates.
     let outside: Vec<_> = eligible(&open)?
         .into_iter()
         .filter(|id| !field.contains(id.as_str()))
@@ -62,13 +63,13 @@ fn candidates(draft: &Draft, report: &Report) -> Result<Vec<(String, String, Dra
     for threat in report
         .threats
         .iter()
-        .filter(|t| !draft.exceptions.contains(&t.id))
+        .filter(|t| !draft.is_exception(&t.id))
         .take(2)
     {
         let mut trial = draft.clone();
         trial.bans.push(threat.id.clone());
         let shadow = format!("{}_shadow", threat.id);
-        let note = if field.contains(shadow.as_str()) && !draft.exceptions.contains(&shadow) {
+        let note = if field.contains(shadow.as_str()) && !draft.is_exception(&shadow) {
             " and its Shadow form"
         } else {
             ""
@@ -162,6 +163,23 @@ pub fn optimize(draft: &Draft) -> Result<Vec<Trial>, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_pvprank_base_exception_keeps_the_shadow_threat_in_counter_trials() {
+        let draft = studio_formats::import_pvprank(r#"{
+            "league":1500,"levelCap":50,"allowedTypes":["ice"],"bannedTypes":["fighting"],
+            "allowedSpecies":["primeape"],"bannedSpecies":[],"shadowAllowed":true,"megaAllowed":false
+        }"#).unwrap();
+        let report = analyze(&draft).unwrap();
+        assert_eq!(report.threats[0].id, "primeape_shadow");
+        let edits = candidates(&draft, &report).unwrap();
+        assert!(edits.iter().any(|(id, _, _)| id == "exception"));
+        assert!(
+            !edits
+                .iter()
+                .any(|(id, _, _)| id.starts_with("ban-primeape"))
+        );
+    }
+
     #[test]
     fn an_exception_is_measured_against_the_full_field() {
         let draft = Draft::default();

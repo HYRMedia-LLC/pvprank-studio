@@ -26,12 +26,15 @@ Publication requires the service contract. The release requires all paths.
 | J | B, G | Test game data changes, AI assistance, and sandboxed extensions without compromising offline use. |
 | K | A through J | Verify installers, updates, public documentation, accessibility, privacy, and recovery. |
 
-## Work to complete
+## Milestone status
+
+The [project guide](PROJECTS.md) describes milestone B. The [verification plan](VERIFICATION.md#b-protect-a-project)
+links to the checks. The archive stores the inputs for the current analysis. Later milestones add saved experiments and results.
 
 - [x] **A.** Pin the native dependencies. Integrate the Rust engine. Test a local change in both clients. See the [native replay](scripts/smoke.mjs) and [engine cases](crates/analysis/tests/willpower.rs).
-- [ ] **B.** Add the project library, SQLite history, branches, local snapshots, and portable archives.
-- [ ] **B.** Implement nested filters, form exceptions, roster limits, factions, points, and eligibility explanations.
-- [ ] **B.** Support PvPoke exchange, community formats, CSV, rulesheets, reports, and search strings.
+- [x] **B.** Add the project library, SQLite history, branches, local snapshots, and portable archives.
+- [x] **B.** Implement nested filters, form exceptions, roster limits, factions, points, and eligibility explanations.
+- [x] **B.** Support PvPoke exchange, community formats, CSV, rulesheets, reports, and search strings.
 - [ ] **C.** Complete the team battle lifecycle in the public engine. Verify it independently.
 - [ ] **D.** Add full rankings, the matchup matrix, the inspector, sensitivity tests, and scenario comparisons.
 - [ ] **D.** Bound concurrent work. Test progress, pause, resume, cancellation, caches, and memory limits.

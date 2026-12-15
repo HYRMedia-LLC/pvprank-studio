@@ -83,7 +83,13 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
 pub fn evaluate(draft: &Draft, subset: Option<Vec<String>>) -> Result<Report, String> {
     let gm = snapshot()?;
     let mut config = setup(gm, draft)?;
-    config.species = subset;
+    if let Some(mut ids) = subset {
+        if let Some(allowed) = config.species.take() {
+            let allowed: HashSet<_> = allowed.into_iter().collect();
+            ids.retain(|id| allowed.contains(id));
+        }
+        config.species = Some(ids);
+    }
     let result =
         ranker::run(gm, &config, RunOptions { matrix: true }).map_err(|e| e.to_string())?;
     let scenario = result

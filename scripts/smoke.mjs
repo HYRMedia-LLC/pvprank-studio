@@ -14,22 +14,67 @@ const read = path => JSON.parse(readFileSync(path, "utf8"))
 const ext = process.platform === "win32" ? ".exe" : ""
 const bin = name => resolve(process.env.CARGO_TARGET_DIR || "target", "release", name + ext)
 const cli = (args, input) => JSON.parse(run(bin("pvprank-studio"), args, { input }))
-const click = (t, key) => ({ t, type: "click", key, wait: 4 })
+const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
+const awaitField = (t, count) => ({ t, type: "move", key: "field-" + count, wait_s: 90 })
 const bundle = join(home, "app.js")
 
-function render(name, events, at) {
+function render(name, events, at, { size = "1360x880", scale = 1, theme = "light" } = {}) {
   const path = join(home, name)
-  writeFileSync(path + ".events", JSON.stringify(events))
-  run(bin("studio-desktop"), ["--size", "1360x880", "--theme", "light", bundle,
-    "--", "--scale", "1", "--realtime", "--script", path + ".events", "--at", String(at),
+  writeFileSync(path + ".events", JSON.stringify([awaitField(0.5, 334), ...events]))
+  run(bin("studio-desktop"), ["--size", size, "--theme", theme, bundle,
+    "--", "--scale", String(scale), ...(process.platform === "darwin" ? ["--chrome"] : []), "--realtime", "--script", path + ".events", "--at", String(at),
     "--tree", path + ".json", "--snap", path + ".png"])
   const tree = read(path + ".json")
   const strings = new Set(tree.elements.map(e => e.text).filter(Boolean))
   assert.deepEqual(tree.warnings, [])
+  const element = key => tree.elements.find(e => e.key === key)
+  const toggle = element("sidebar-toggle")
+  if (process.platform === "darwin") {
+    assert(toggle.rect[0] >= 84, name + " puts the sidebar button under the macOS window controls")
+  }
   return {
+    element,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean)
   }
+}
+
+// Click the displayed area, including the parts that used to ignore a press.
+function edge(t, element, right = false) {
+  const [x, y, w, h] = element.rect
+  return { t, type: "click", x: x + (right ? w - 5 : 5), y: y + h / 2 }
+}
+
+function checkTargets(before) {
+  assert(!before.element("hide-details"))
+  const sidebar = before.element("sidebar-toggle")
+  const hidden = render("hidden", [edge(1.5, sidebar)], 2.4)
+  assert.equal(hidden.element("sidebar-toggle").expanded, false)
+  const compact = render("compact", [
+    edge(1.5, before.element("row-annihilape"), true),
+    { t: 2.3, type: "resize", dw: -280, dh: -140, dur: 0.2 }
+  ], 3.4, { theme: "dark", scale: 2 })
+  compact.has("#3", "Low Kick", "Matchups")
+  assert.equal(compact.element("sidebar-toggle").expanded, false)
+  const first = before.element("row-murkrow_shadow")
+  const [x, y, width, height] = first.rect
+  assert(first.focusable && first.role === "button" && height >= 44)
+  const scrolled = render("scroll", [
+    { t: 1.5, type: "wheel", x: x + width / 2, y: y + height / 2, dy: -3 * height },
+    edge(2.3, first)
+  ], 3.1)
+  scrolled.has("#4", "Metang", "Matchups")
+  const keyboard = render("keyboard", [
+    click(1.5, "row-annihilape"), { t: 2.3, type: "key", name: "Tab" }, { t: 2.6, type: "key", name: "Enter" }
+  ], 3.2)
+  keyboard.has("#4", "Metang", "Matchups")
+  const restored = render("restored", [
+    click(1.5, "row-murkrow_shadow"), click(2.3, "hide-details"),
+    click(3.1, "edit-types"), { t: 3.6, type: "key", name: "Escape" }
+  ], 4.2, { size: "1080x740" })
+  assert(restored.element("sidebar-toggle").expanded)
+  assert(!restored.element("hide-details"))
+  assert(restored.element("edit-types").focused)
 }
 
 function checkRankings(view, report) {
@@ -68,11 +113,34 @@ try {
 
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)
-  before.has("162  /  837")
+  checkTargets(before)
+  const format = resolve("examples/pvprank.json")
+  const nightfall = cli(["import-pvprank", format])
+  assert.deepEqual(cli(["import-pvprank", "-"], readFileSync(format)), nightfall)
+  const choosePvprank = [click(1.5, "history"), click(1.9, "library-tabs/segment2"), click(2.3, "import-pvprank")]
+  const openFormat = [...choosePvprank, { t: 2.7, type: "file-dialog", path: format }]
+  const preview = render("format-preview", openFormat, 3.5, { size: "1080x740" })
+  preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "League stat product minimum applies",
+    "Ghost picks   1 to 3  ·  Ghost", "Team budget   8 points  ·  Default cost 1", "Cost 2.5   Machamp")
+  const copyView = render("local-copy", [
+    ...openFormat, click(3.4, "open-pvprank"), click(4, "run"), awaitField(4.5, 160)
+  ], 5.5)
+  copyView.has("Nightfall Cup", "160", "12,720", "Complete")
+  const scores = join(home, "scores.json")
+  writeFileSync(scores, '[{"rank":1}]')
+  const failedImport = render("scores", [...choosePvprank, { t: 2.7, type: "file-dialog", path: scores }], 3.5)
+  failedImport.has("Willpower Cup")
+  assert(!failedImport.element("open-pvprank"))
+  assert(failedImport.element("import-pvprank"))
+  assert.equal(cli(["history"]).length, 0)
+  const evidence = render("matchup", [
+    edge(1.5, before.element("row-murkrow_shadow"), true), click(2.4, "match-raichu_alolan")
+  ], 3)
+  evidence.has("162  /  837", "vs. Raichu (Alolan)")
   assert.throws(() => checkRankings(before, { ...base.report, pairs: base.report.pairs + 1 }), /lacks/)
   const changed = render("charm", [
-    click(1.6, "save"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
-    click(2.6, "run"), click(4.2, "save"), click(4.6, "rank-gardevoir_shadow")
+    click(1.6, "save"), click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
+    click(2.6, "run"), awaitField(3, 336), click(4.2, "save"), click(4.6, "row-gardevoir_shadow")
   ], 5.3)
   checkRankings(changed, charm.report)
   changed.has("Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
@@ -82,24 +150,60 @@ try {
   assert.deepEqual(latest.draft, { ...charm.draft, name: base.draft.name })
   assert.deepEqual(cli(["analyze", "-", "--matrix"], JSON.stringify(latest.draft)).report, charm.report)
   const reopened = render("reopened", [
-    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), click(4.3, "tabs/segment1")
+    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), awaitField(3, 336), click(4.3, "tabs/segment1")
   ], 5.2)
   reopened.has("Complete", "Highest pressure", "Counter cycles",
     charm.report.cycleCount.toLocaleString("en-US"), (100 * charm.report.cycleExposure).toFixed(2) + "%")
+  const advanced = "examples/roster.json"
+  const id = cli(["save", advanced, "--parent", first.id])
+  const archive = run(bin("pvprank-studio"), ["export-project", id])
+  const projectPath = join(home, "studio.project.json")
+  writeFileSync(projectPath, archive)
+  assert.equal(JSON.parse(archive).project.revisions.length, 3)
+  const clean = { ...env, PVPRANK_STUDIO_HOME: join(home, "clean") }
+  const imported = JSON.parse(run(bin("pvprank-studio"), ["import-project", "-"], { env: clean, input: archive }))
+  assert.deepEqual(imported.draft, read(advanced))
+  assert.deepEqual(JSON.parse(run(bin("pvprank-studio"), ["history", imported.id], { env: clean })), read(advanced))
+  assert.throws(() => cli(["import-project", "-"], archive.replace("Willpower Six", "Changed cup")), /checksum|digest/i)
+  assert.equal(cli(["history"]).length, 3)
+  assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /advanced rules/)
+  assert.match(run(bin("pvprank-studio"), ["export", "rulesheet", advanced]), /Level limit 40/)
+  assert.equal(cli(["community", "mountain"]).name, "Mountain Cup")
+  const eligibility = render("explanation", [click(1.6, "rule-tools"), click(2, "explain")], 2.8)
+  eligibility.has("Gardevoir (gardevoir)  ·  Excluded", "The ban on gardevoir covers gardevoir.")
+  const roster = render("roster", [
+    click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.3, "example-rules"),
+    click(2.6, "apply-rules"), click(3.2, "tools-tabs/segment1"), click(3.5, "example-roster"), click(3.8, "check-roster")
+  ], 4.5)
+  roster.has("Illegal roster  ·  Points 6")
+  const copy = join(home, "roundtrip.json")
+  const document = render("project", [
+    click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },
+    click(3.5, "history"), click(4, "library-tabs/segment3"), click(4.4, "export-project"),
+    { t: 5.2, type: "file-dialog", path: copy }
+  ], 6.4)
+  document.has("Saved Studio project.")
+  const exported = read(copy).project
+  assert.notEqual(exported.active, id)
+  assert.deepEqual(exported.revisions.find(r => r.id === exported.active).draft, read(advanced))
+  assert.equal(exported.revisions.length, 3)
+  assert.equal(exported.revisions[2].parent, exported.revisions[0].id)
   const forecast = render("meta", [click(1.6, "tabs/segment4"), click(2, "last")], 2.6)
   forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
   const estimate = cli(["optimize", original])
   const experiments = render("experiments", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"), click(6, "try-0")
-  ], 7)
+    click(1.6, "tabs/segment2"), click(2.1, "optimize"), click(3, "try-0")
+  ], 4)
   experiments.has("Out of date", "Undo")
   assert(estimate.trials.some(t => t.id === "exception"))
   const open = { ...base.draft, name: "Untitled cup", types: [], bans: [] }
   const unrestricted = cli(["analyze", "-"], JSON.stringify(open)).report
   assert.equal(unrestricted.rows.length, 1509)
   const full = render("open", [
-    click(1.6, "history"), click(2, "new"), click(2.4, "run")
-  ], 18)
+    click(1.6, "history"), click(2, "new"), click(2.4, "run"), awaitField(3, 1509),
+    click(5.1, "search"), { t: 5.5, type: "type", text: "murkrow", every: 0.15 },
+    click(7.3, "row-murkrow_shadow"), click(8, "match-bastiodon_shadow"), click(8.6, "search/action")
+  ], 9.3)
   checkRankings(full, unrestricted)
   full.has("75  /  924")
   console.log("Desktop rankings, revisions, balance, forecast, rule trials, CLI replay, open cup and PvPoke exchange passed.")

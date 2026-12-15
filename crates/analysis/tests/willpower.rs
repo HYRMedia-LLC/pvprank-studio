@@ -68,3 +68,16 @@ fn shield_changes_break_a_cycle_but_leave_another_intact() {
         }
     }
 }
+
+#[test]
+fn ranking_and_shortlists_both_respect_nested_rules() {
+    let draft = Draft {
+        advanced: Some(serde_json::from_str(r#"{"eligibility":{"or":[{"form":"medicham"},{"form":"umbreon"},{"form":"malamar"}]}}"#).unwrap()),
+        ..Draft::default()
+    };
+    assert_eq!(analyze(&draft).unwrap().rows.len(), 3);
+    let shortlist = ["medicham", "umbreon", "murkrow"].map(String::from);
+    let report = studio_analysis::evaluate(&draft, Some(shortlist.to_vec())).unwrap();
+    assert_eq!(report.rows.len(), 2);
+    assert!(report.rows.iter().all(|row| row.id != "murkrow"));
+}

@@ -1,0 +1,280 @@
+use super::{
+    Draft, Filter, GameMaster, Type, eligibility::build, eligible, snapshot, unique, validate_type,
+};
+use pvpoke_rust::pokemon::Pokemon;
+use serde::{Deserialize, Serialize};
+use serde_json::Number;
+
+// Keep whole costs as JSON integers so existing project digests stay valid.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(try_from = "f64", into = "Number")]
+pub struct PointValue(pub(super) f64);
+
+impl TryFrom<f64> for PointValue {
+    type Error = &'static str;
+    fn try_from(value: f64) -> Result<Self, Self::Error> {
+        if (0.0..=f64::from(u32::MAX)).contains(&value) {
+            Ok(Self(value))
+        } else {
+            Err("Use nonnegative point values within the supported range.")
+        }
+    }
+}
+
+impl From<PointValue> for Number {
+    fn from(value: PointValue) -> Self {
+        if value.0.fract() == 0.0 {
+            Self::from(value.0 as u32)
+        } else {
+            Self::from_f64(value.0).expect("validated point value")
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields, default)]
+pub struct TeamRules {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub budget: Option<PointValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub floor: Option<PointValue>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub unique_dex: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub faction_names: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub points: Vec<PointRule>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub limits: Vec<Limit>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub factions: Vec<Vec<String>>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub no_shared_types: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PointRule {
+    pub filter: Filter,
+    pub cost: PointValue,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Limit {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    pub filter: Filter,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub max: Option<u8>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct RosterCheck {
+    pub legal: bool,
+    pub points: f64,
+    pub violations: Vec<String>,
+}
+
+impl TeamRules {
+    pub(super) fn validate(&self, gm: &GameMaster, size: u8) -> Result<(), String> {
+        if !self.faction_names.is_empty() && self.faction_names.len() != self.factions.len() {
+            return Err("Enter a name for each faction.".into());
+        }
+        for (i, point) in self.points.iter().enumerate() {
+            point
+                .filter
+                .validate(gm, 0)
+                .map_err(|e| format!("points[{i}]. {e}"))?;
+        }
+        for (i, limit) in self.limits.iter().enumerate() {
+            limit
+                .filter
+                .validate(gm, 0)
+                .map_err(|e| format!("limits[{i}]. {e}"))?;
+            if limit.min.is_none() && limit.max.is_none()
+                || limit.min.unwrap_or(0) > limit.max.unwrap_or(size)
+                || limit.max.is_some_and(|max| max > size)
+            {
+                return Err(format!(
+                    "limits[{i}] requires a minimum or maximum between 0 and {size}, in order."
+                ));
+            }
+        }
+        for (i, faction) in self.factions.iter().enumerate() {
+            if faction.is_empty() {
+                return Err(format!("factions[{i}] needs at least one type."));
+            }
+            unique("faction type", faction)?;
+            for name in faction {
+                validate_type(name).map_err(|e| format!("factions[{i}]. {e}"))?;
+            }
+        }
+        Ok(())
+    }
+
+    fn check(
+        &self,
+        gm: &GameMaster,
+        label: &str,
+        members: &[Pokemon<'_>],
+        violations: &mut Vec<String>,
+    ) -> f64 {
+        if self.unique_dex {
+            let mut seen = std::collections::HashSet::new();
+            for p in members {
+                if p.data.dex > 0 && !seen.insert(p.data.dex) {
+                    violations.push(format!(
+                        "{label} has more than one form of Pokédex number {}.",
+                        p.data.dex
+                    ));
+                }
+            }
+        }
+        let ids = members
+            .iter()
+            .map(|p| p.species_id.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        let floor = self.floor.unwrap_or_default().0;
+        let points: f64 = members
+            .iter()
+            .map(|p| {
+                self.points
+                    .iter()
+                    .find(|rule| rule.filter.matches(gm, p))
+                    .map_or(floor, |rule| rule.cost.0)
+            })
+            .sum();
+        if let Some(PointValue(budget)) = self.budget
+            && points - budget > 8.0 * f64::EPSILON * points
+        {
+            violations.push(format!(
+                "{label} ({ids}) costs {points} points. The budget is {budget}."
+            ));
+        }
+        for limit in &self.limits {
+            let matching: Vec<_> = members
+                .iter()
+                .filter(|p| limit.filter.matches(gm, p))
+                .map(|p| p.species_id.as_str())
+                .collect();
+            let count = matching.len();
+            let min = usize::from(limit.min.unwrap_or(0));
+            let max = limit.max.map_or(members.len(), usize::from);
+            if count < min || count > max {
+                let filter = limit.name.clone().unwrap_or_else(|| {
+                    serde_json::to_string(&limit.filter).expect("filters contain only JSON values")
+                });
+                let affected = if matching.is_empty() {
+                    ids.clone()
+                } else {
+                    matching.join(", ")
+                };
+                violations.push(format!("{label} ({affected}) has {count} matches for {filter}. The limit is {min} to {max}."));
+            }
+        }
+        if self.no_shared_types {
+            for (i, p) in members.iter().enumerate() {
+                for other in &members[..i] {
+                    for t in p.data.types {
+                        if t != Type::None && other.data.types.contains(&t) {
+                            violations.push(format!(
+                                "{label} forbids shared types. {} and {} share {}.",
+                                other.species_id,
+                                p.species_id,
+                                t.as_str()
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        if !self.factions.is_empty()
+            && !self.factions.iter().any(|faction| {
+                members.iter().all(|p| {
+                    p.data
+                        .types
+                        .iter()
+                        .any(|t| faction.iter().any(|name| name == t.as_str()))
+                })
+            })
+        {
+            violations.push(format!(
+                "{label} ({ids}) must fit one faction. The options are {}.",
+                self.factions
+                    .iter()
+                    .enumerate()
+                    .map(|(i, f)| match self.faction_names.get(i) {
+                        Some(name) => format!("{name} ({})", f.join("/")),
+                        None => f.join("/"),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" or ")
+            ));
+        }
+        points
+    }
+}
+
+pub fn check_roster(
+    draft: &Draft,
+    roster: &[String],
+    selected: &[String],
+) -> Result<RosterCheck, String> {
+    let gm = snapshot()?;
+    let pool = eligible(draft)?;
+    let mut result = RosterCheck::default();
+    let violations = &mut result.violations;
+    if roster.len() != 6 {
+        violations.push("Enter exactly six forms for the roster.".into());
+    }
+    if let Err(e) = unique("roster", roster) {
+        violations.push(e);
+    }
+    for id in roster {
+        if !pool.contains(id) {
+            violations.push(format!("{id} is not eligible for the cup."));
+        }
+    }
+    let valid_roster = violations.is_empty();
+    let advanced = draft.advanced.as_ref();
+    if valid_roster && let Some(rules) = advanced.and_then(|a| a.roster.as_ref()) {
+        let team = roster
+            .iter()
+            .map(|id| build(gm, draft, id))
+            .collect::<Result<Vec<_>, _>>()?;
+        result.points = rules.check(gm, "Roster", &team, violations);
+    }
+
+    if !selected.is_empty() {
+        let before = violations.len();
+        if selected.len() != 3 {
+            violations.push("Select exactly three forms or leave the selection empty.".into());
+        }
+        if let Err(e) = unique("selection", selected) {
+            violations.push(e);
+        }
+        for id in selected {
+            if !roster.contains(id) {
+                violations.push(format!(
+                    "The selected form {id} is missing from the roster."
+                ));
+            }
+        }
+        if valid_roster
+            && violations.len() == before
+            && let Some(rules) = advanced.and_then(|a| a.selected.as_ref())
+        {
+            let team = selected
+                .iter()
+                .map(|id| build(gm, draft, id))
+                .collect::<Result<Vec<_>, _>>()?;
+            rules.check(gm, "Selected team", &team, violations);
+        }
+    }
+    result.legal = violations.is_empty();
+    Ok(result)
+}

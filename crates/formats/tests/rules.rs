@@ -95,7 +95,7 @@ fn open_cup_exception_keeps_unrelated_forms() {
 fn settings_reject_unsupported_or_ambiguous_rules() {
     for bad in [
         CUSTOM.replace("1500", "1800"),
-        CUSTOM.replace("Cap\":50", "Cap\":40"),
+        CUSTOM.replace("Cap\":50", "Cap\":51"),
         CUSTOM.replace("Movesets\":1", "Movesets\":0"),
         CUSTOM.replace("Pokemon\":0", "Pokemon\":1"),
         CUSTOM.replace("\"dark\"", "\"dragonfruit\""),
@@ -165,4 +165,16 @@ fn local_scenarios_keep_symmetric_shields_and_zero_energy() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn level_cap_survives_exchange_and_applies_to_the_arena() {
+    let draft = import_pvpoke(&CUSTOM.replace("Cap\":50", "Cap\":40")).unwrap();
+    assert_eq!(
+        setup(snapshot().unwrap(), &draft).unwrap().cup.level_cap,
+        Some(40.0)
+    );
+    let imported = import_pvpoke(&export_pvpoke(&draft).unwrap()).unwrap();
+    assert_eq!(draft, imported);
+    assert_eq!(ids(&draft), ids(&imported));
 }

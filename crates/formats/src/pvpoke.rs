@@ -110,14 +110,14 @@ pub(super) fn filters(draft: &Draft) -> (Vec<Rule>, Vec<Rule>) {
 pub fn import_pvpoke(json: &str) -> Result<Draft, String> {
     let s: Settings =
         serde_json::from_str(json).map_err(|e| format!("Invalid PvPoke settings. {e}"))?;
+    if s.level_cap.is_some_and(|cap| cap > 50) {
+        return Err("Use a PvPoke level cap of 50 or less.".into());
+    }
     if s.overrides.len() > MAX_OVERRIDES {
         return Err("PvPoke accepts at most 100 move overrides.".into());
     }
     if s.name != CUSTOM_CUP {
         return Err("Use settings from PvPoke Custom Rankings.".into());
-    }
-    if s.level_cap.is_some_and(|cap| cap != 50) {
-        return Err("Studio supports only level 50.".into());
     }
     if s.use_default_movesets.is_some_and(|mode| mode != 1) {
         return Err("Studio requires Force mode. Enable Use League Default Movesets.".into());
@@ -128,6 +128,8 @@ pub fn import_pvpoke(json: &str) -> Result<Draft, String> {
     let mut draft = Draft {
         name: s.title,
         cp: s.league,
+        level_cap: s.level_cap.unwrap_or_else(super::default_cap),
+        advanced: None,
         shields: 1,
         types: vec![],
         excluded_types: vec![],
@@ -184,6 +186,33 @@ pub fn import_pvpoke(json: &str) -> Result<Draft, String> {
 
 pub fn export_pvpoke(draft: &Draft) -> Result<String, String> {
     draft.validate(snapshot()?)?;
+    if draft.level_cap > 50 {
+        return Err("PvPoke settings require a level cap of 50 or less.".into());
+    }
+    if let Some(rules) = &draft.advanced {
+        let mut groups = vec![];
+        if rules.stat_product_floor {
+            groups.push("stat product floor");
+        }
+        if draft.expand_exceptions() && !draft.exceptions.is_empty() {
+            groups.push("Shadow and XS exceptions");
+        }
+        if rules.eligibility.is_some() {
+            groups.push("nested eligibility");
+        }
+        if rules.roster.is_some() {
+            groups.push("roster rules");
+        }
+        if rules.selected.is_some() {
+            groups.push("selected team rules");
+        }
+        if !groups.is_empty() {
+            return Err(format!(
+                "PvPoke settings would omit {}. Export a Studio project instead.",
+                groups.join(", ")
+            ));
+        }
+    }
     if draft.moves.len() > MAX_OVERRIDES {
         return Err("PvPoke accepts at most 100 move overrides.".into());
     }
@@ -195,7 +224,7 @@ pub fn export_pvpoke(draft: &Draft) -> Result<String, String> {
         name: CUSTOM_CUP.into(),
         title: draft.name.clone(),
         league: draft.cp,
-        level_cap: Some(50),
+        level_cap: Some(draft.level_cap),
         include,
         exclude,
         overrides: draft

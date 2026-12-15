@@ -1,0 +1,252 @@
+use super::{Draft, GameMaster, PokemonData, Type, form, snapshot, validate_type};
+use pvpoke_rust::pokemon::{Arena, Pokemon};
+use serde::{Deserialize, Serialize};
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Filter {
+    And(Vec<Filter>),
+    Or(Vec<Filter>),
+    Not(Box<Filter>),
+    Type(String),
+    TypeCount(u8),
+    Form(String),
+    BaseForm(String),
+    Species(String),
+    Family(String),
+    Tag(String),
+    Move(String),
+    MoveType(String),
+    Dex([i32; 2]),
+    Generation(u8),
+    Stage(i32),
+    Xl(bool),
+    Cost(i32),
+    Distance(i32),
+}
+
+pub(super) fn base_form(id: &str) -> String {
+    id.replacen("_shadow", "", 1).replacen("_xs", "", 1)
+}
+
+impl Filter {
+    pub(super) fn validate(&self, gm: &GameMaster, depth: usize) -> Result<(), String> {
+        if depth > 16 {
+            return Err("Limit filter nesting to 16 levels.".into());
+        }
+        match self {
+            Self::And(children) | Self::Or(children) => {
+                if children.is_empty() {
+                    return Err("Enter at least one condition per group.".into());
+                }
+                for (i, child) in children.iter().enumerate() {
+                    child
+                        .validate(gm, depth + 1)
+                        .map_err(|e| format!("Condition {i}. {e}"))?;
+                }
+            }
+            Self::Not(child) => child.validate(gm, depth + 1)?,
+            Self::Type(name) | Self::MoveType(name) => validate_type(name)?,
+            Self::TypeCount(n) if !(1..=2).contains(n) => {
+                return Err("Use typeCount 1 or 2.".into());
+            }
+            Self::Form(id) | Self::BaseForm(id) | Self::Species(id) | Self::Family(id) => {
+                form(gm, id)?;
+            }
+            Self::Tag(tag) if !gm.pokemon.iter().any(|p| p.has_tag(tag)) => {
+                return Err(format!("Unknown tag '{tag}'."));
+            }
+            Self::Move(id) if gm.move_data(id).is_none() => {
+                return Err(format!("Unknown move '{id}'."));
+            }
+            Self::Dex([min, max]) if *min < 1 || max < min => {
+                return Err("Enter a positive, ordered dex range.".into());
+            }
+            Self::Generation(n) if !(1..=9).contains(n) => {
+                return Err("Use generation 1 to 9.".into());
+            }
+            Self::Stage(n) if !(0..=3).contains(n) => return Err("Use stage 0 to 3.".into()),
+            Self::Cost(n) | Self::Distance(n) if *n < 0 => {
+                return Err("Use a nonnegative cost or distance.".into());
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    pub(super) fn matches(&self, gm: &GameMaster, p: &Pokemon<'_>) -> bool {
+        let data = p.data;
+        match self {
+            Self::And(children) => children.iter().all(|f| f.matches(gm, p)),
+            Self::Or(children) => children.iter().any(|f| f.matches(gm, p)),
+            Self::Not(child) => !child.matches(gm, p),
+            Self::Type(name) => data.types.iter().any(|t| t.as_str() == name),
+            Self::TypeCount(count) => *count == if data.types[1] == Type::None { 1 } else { 2 },
+            Self::Form(id) => *id == data.species_id,
+            Self::BaseForm(id) => *id == data.species_id || *id == base_form(&data.species_id),
+            Self::Species(id) => gm
+                .pokemon_by_id(id)
+                .is_some_and(|other| other.dex == data.dex),
+            Self::Family(id) => gm.pokemon_by_id(id).is_some_and(|other| {
+                other.dex == data.dex
+                    || other
+                        .family
+                        .as_ref()
+                        .zip(data.family.as_ref())
+                        .is_some_and(|(a, b)| a.id == b.id)
+            }),
+            Self::Tag(tag) => data.has_tag(tag),
+            Self::Move(id) => p.knows_move(id),
+            Self::MoveType(name) => p.knows_move_type(name),
+            Self::Dex([min, max]) => (*min..=*max).contains(&data.dex),
+            Self::Generation(n) => {
+                let previous = [151, 251, 386, 493, 649, 721, 807, 905]
+                    .partition_point(|last| *last < data.dex);
+                usize::from(*n) == previous + 1
+            }
+            Self::Stage(stage) => data.evolution_stage() == *stage,
+            Self::Xl(xl) => (p.level > 40.0) == *xl,
+            Self::Cost(cost) => data.third_move_cost == Some(*cost),
+            Self::Distance(distance) => data.buddy_distance == *distance,
+        }
+    }
+}
+
+pub(super) fn build<'a>(
+    gm: &'a GameMaster,
+    draft: &Draft,
+    id: &str,
+) -> Result<Pokemon<'a>, String> {
+    let arena = Arena::new(draft.cp, f64::from(draft.level_cap));
+    let mut p = Pokemon::new(gm, id, 0, &arena).map_err(|e| e.to_string())?;
+    p.initialize_at_cp(&arena).map_err(|e| e.to_string())?;
+    Ok(p)
+}
+
+fn minimum_level(data: &PokemonData) -> f64 {
+    data.level_floor
+        .unwrap_or(1.0)
+        .max(if data.has_tag("shadow") { 8.0 } else { 1.0 })
+}
+
+pub(super) fn species(gm: &GameMaster, draft: &Draft) -> Result<Option<Vec<String>>, String> {
+    let rule = draft.advanced.as_ref().and_then(|a| a.eligibility.as_ref());
+    if rule.is_none() && draft.level_cap == super::default_cap() {
+        return Ok(None);
+    }
+    let mut ids = vec![];
+    for data in &gm.pokemon {
+        if !data.released || minimum_level(data) > f64::from(draft.level_cap) {
+            continue;
+        }
+        let id = &data.species_id;
+        if let Some(rule) = rule
+            && !draft.is_exception(id)
+            && !rule.matches(gm, &build(gm, draft, id)?)
+        {
+            continue;
+        }
+        ids.push(id.clone());
+    }
+    Ok(Some(ids))
+}
+
+#[derive(Debug, Serialize)]
+pub struct Explanation {
+    pub id: String,
+    pub name: String,
+    pub eligible: bool,
+    pub reasons: Vec<String>,
+}
+
+pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
+    let gm = snapshot()?;
+    let data = form(gm, id)?;
+    let eligible = super::eligible(draft)?.contains(&data.species_id);
+    let mut relaxed = draft.clone();
+    let below_floor = !eligible
+        && relaxed
+            .advanced
+            .as_mut()
+            .is_some_and(|a| std::mem::take(&mut a.stat_product_floor))
+        && super::eligible(&relaxed)?.contains(&data.species_id);
+    let mut reasons = vec![];
+    if !data.released {
+        reasons.push("This form is unavailable in the game data.".into());
+    } else if minimum_level(data) > f64::from(draft.level_cap) {
+        reasons.push(format!(
+            "The minimum level {} exceeds the level cap {}.",
+            minimum_level(data),
+            draft.level_cap
+        ));
+    } else if draft.cp < 2500 && gm.great_league_ineligible.contains(&data.species_id) {
+        reasons.push(format!("This form is unavailable at {} CP.", draft.cp));
+    } else if data.has_tag("duplicateeuic") || data.has_tag("duplicate1500") {
+        reasons.push("The engine excludes this duplicate form in custom cups.".into());
+    } else if draft.cp == 500 && data.has_tag("shadow") && build(gm, draft, id)?.level < 8.0 {
+        reasons.push("This Shadow form would need a level below 8 at 500 CP.".into());
+    } else if below_floor {
+        reasons.push("This form is below the league stat product floor.".into());
+    } else if draft.is_exception(id) && eligible {
+        reasons.push(format!(
+            "The named exception for {id} overrides the cup filters."
+        ));
+    } else {
+        if let Some(ban) = draft
+            .bans
+            .iter()
+            .find(|ban| **ban == id || **ban == base_form(id))
+        {
+            reasons.push(format!("The ban on {ban} covers {id}."));
+        }
+        if !draft.shadows && data.has_tag("shadow") {
+            reasons.push("The cup excludes Shadow forms.".into());
+        }
+        if !draft.megas && data.has_tag("mega") {
+            reasons.push("The cup excludes Mega forms.".into());
+        }
+        let has_type = |name: &&String| data.types.iter().any(|t| t.as_str() == *name);
+        for name in draft.excluded_types.iter().filter(has_type) {
+            reasons.push(format!("The cup excludes the {name} type."));
+        }
+        if !draft.types.is_empty() && draft.types.iter().find(has_type).is_none() {
+            reasons.push(format!(
+                "This form has none of the allowed types ({}).",
+                draft.types.join(", ")
+            ));
+        }
+        if let Some(rule) = draft.advanced.as_ref().and_then(|a| a.eligibility.as_ref()) {
+            let matches = rule.matches(gm, &build(gm, draft, id)?);
+            let result = if matches { "matches" } else { "fails" };
+            reasons.push(format!(
+                "This form {result} the advanced filter {}.",
+                serde_json::to_string(rule).map_err(|e| e.to_string())?
+            ));
+        }
+        if eligible {
+            let types = data
+                .types
+                .iter()
+                .filter(|t| **t != Type::None)
+                .map(|t| t.as_str())
+                .collect::<Vec<_>>()
+                .join("/");
+            reasons.push(format!(
+                "The cup permits this {types} form at {} CP and level cap {}.",
+                draft.cp, draft.level_cap
+            ));
+        }
+    }
+    if reasons.is_empty() {
+        reasons.push(format!(
+            "The engine excludes this form at {} CP and level cap {}.",
+            draft.cp, draft.level_cap
+        ));
+    }
+    Ok(Explanation {
+        id: id.to_owned(),
+        name: data.species_name.clone(),
+        eligible,
+        reasons,
+    })
+}

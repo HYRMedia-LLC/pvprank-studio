@@ -1,14 +1,18 @@
+mod project;
+
 use directories::ProjectDirs;
+pub use project::MAX_PROJECT_BYTES;
 use rusqlite::{Connection, params};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{env, fs, path::PathBuf};
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD};
 use studio_formats::{Draft, setup, snapshot};
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[derive(Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Revision {
     pub id: String,
+    #[serde(deserialize_with = "Deserialize::deserialize")]
     pub parent: Option<String>,
     pub draft: Draft,
     pub created: String,
@@ -42,27 +46,32 @@ impl Library {
         let schema: i64 = db
             .pragma_query_value(None, "user_version", |r| r.get(0))
             .map_err(error)?;
-        match schema {
-            0 => db
-                .execute_batch(
-                    "BEGIN IMMEDIATE;
-                CREATE TABLE IF NOT EXISTS revision (
+        if !(0..=2).contains(&schema) {
+            return Err(format!(
+                "Library version {schema} is unsupported. Open it with a newer Studio build."
+            ));
+        }
+        if schema < 2 {
+            let tx = db.unchecked_transaction().map_err(error)?;
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS revision (
                     id INTEGER PRIMARY KEY,
                     parent INTEGER REFERENCES revision(id),
                     draft TEXT NOT NULL,
                     created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     digest TEXT NOT NULL, engine TEXT NOT NULL, method TEXT NOT NULL
                 );
-                PRAGMA user_version = 1;
-                COMMIT;",
-                )
-                .map_err(error)?,
-            1 => {}
-            _ => {
-                return Err(format!(
-                    "Library version {schema} is unsupported. Open it with a newer Studio build."
-                ));
-            }
+                CREATE INDEX IF NOT EXISTS revision_parent ON revision(parent);
+                CREATE TABLE IF NOT EXISTS snapshot (digest TEXT PRIMARY KEY, data TEXT NOT NULL);
+                PRAGMA user_version = 2;",
+            )
+            .map_err(error)?;
+            tx.execute(
+                "INSERT OR IGNORE INTO snapshot(digest,data) VALUES (?1,?2)",
+                params![DATA_SHA256, project::GAME_MASTER],
+            )
+            .map_err(error)?;
+            tx.commit().map_err(error)?;
         }
         Ok(Self(db))
     }
@@ -70,18 +79,36 @@ impl Library {
     pub fn save(&self, draft: &Draft, parent: Option<&str>) -> Result<String, String> {
         setup(snapshot()?, draft)?;
         let json = serde_json::to_string(draft).map_err(error)?;
-        self.0
+        let parent = parent.map(parse_id).transpose()?;
+        let tx = self.0.unchecked_transaction().map_err(error)?;
+        if let Some(id) = parent {
+            project::check_capacity(&tx, id)?;
+        }
+        let saved = tx
             .execute(
-                "INSERT INTO revision(parent,draft,digest,engine,method) VALUES (?1,?2,?3,?4,?5)",
+                "INSERT INTO revision(parent,draft,digest,engine,method)
+                 SELECT ?1,?2,?3,?4,?5 WHERE ?1 IS NULL OR EXISTS (
+                    SELECT 1 FROM revision WHERE id = ?1 AND digest = ?3
+                 )",
                 params![parent, json, DATA_SHA256, ENGINE, METHOD],
             )
             .map_err(error)?;
-        Ok(self.0.last_insert_rowid().to_string())
+        if saved == 0 {
+            return Err("Select an existing parent revision on the current snapshot.".into());
+        }
+        let id = tx.last_insert_rowid();
+        tx.commit().map_err(error)?;
+        Ok(id.to_string())
     }
 
     pub fn history(&self) -> Result<Vec<Revision>, String> {
-        let mut stmt=self.0.prepare("SELECT id,parent,draft,created,digest,engine,method FROM revision ORDER BY id DESC").map_err(error)?;
-        let mut rows = stmt.query([]).map_err(error)?;
+        let mut stmt = self.0.prepare(
+            "SELECT id,parent,draft,created,digest,engine,method FROM revision ORDER BY id DESC",
+        ).map_err(error)?;
+        Self::revisions(stmt.query([]).map_err(error)?)
+    }
+
+    fn revisions(mut rows: rusqlite::Rows<'_>) -> Result<Vec<Revision>, String> {
         let mut result = Vec::new();
         while let Some(row) = rows.next().map_err(error)? {
             let json: String = row.get(2).map_err(error)?;
@@ -100,6 +127,13 @@ impl Library {
         }
         Ok(result)
     }
+}
+
+fn parse_id(id: &str) -> Result<i64, String> {
+    id.parse::<i64>()
+        .ok()
+        .filter(|n| *n > 0 && n.to_string() == id)
+        .ok_or_else(|| "Invalid revision ID.".to_owned())
 }
 
 #[cfg(test)]

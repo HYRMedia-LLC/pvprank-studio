@@ -1,0 +1,157 @@
+use serde_json::{Value, json};
+use studio_formats::{Draft, check_roster, eligible, explain, export_pvpoke, import_pvprank};
+
+const FORMAT: &str = include_str!("../../../examples/pvprank.json");
+
+fn rules() -> Value {
+    serde_json::from_str::<Value>(FORMAT).unwrap()["rules"].take()
+}
+
+fn import(value: Value) -> Draft {
+    import_pvprank(&value.to_string()).unwrap()
+}
+
+#[test]
+fn format_rules_and_ranking_set_metadata_import_the_same_rules() {
+    let draft = import_pvprank(FORMAT).unwrap();
+    assert_eq!(
+        draft,
+        import(json!({"formatName":"Nightfall Cup","rules":rules(),"scores":[1,2]}))
+    );
+    let raw = import(rules());
+    assert_eq!(
+        draft,
+        Draft {
+            name: draft.name.clone(),
+            ..raw
+        }
+    );
+    assert_eq!(draft.level_cap, 51);
+    assert_eq!(draft.excluded_types, ["fairy"]);
+    assert_eq!(draft.bans, ["umbreon"]);
+    assert_eq!(draft.exceptions, ["machamp"]);
+    assert!(export_pvpoke(&draft).is_err());
+    let edited: Draft = serde_json::from_str(&serde_json::to_string(&draft).unwrap()).unwrap();
+    assert_eq!(draft, edited);
+    let ids = eligible(&draft).unwrap();
+    assert_eq!(ids.len(), 160);
+    assert!(ids.contains(&"machamp_shadow".into()));
+    assert!(!ids.contains(&"umbreon".into()));
+    assert!(explain(&draft, "machamp_shadow").unwrap().reasons[0].contains("exception"));
+    assert!(
+        !explain(
+            &Draft {
+                shadows: false,
+                ..draft.clone()
+            },
+            "machamp_shadow"
+        )
+        .unwrap()
+        .eligible
+    );
+    let mut low = rules();
+    low["includeLowStatProduct"] = json!(true);
+    let all = eligible(&import(low)).unwrap();
+    let excluded = all.iter().find(|id| !ids.contains(id)).unwrap();
+    assert!(explain(&draft, excluded).unwrap().reasons[0].contains("stat product floor"));
+}
+
+#[test]
+fn roster_uses_first_matching_price_floor_limits_and_distinct_dex_numbers() {
+    let mut data = rules();
+    data["teamRules"]["points"]["costs"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"points":9,"pool":{"kind":"types","values":["fighting"]}}));
+    let mut roster = [
+        "machamp_shadow",
+        "murkrow",
+        "malamar",
+        "drapion",
+        "annihilape",
+        "sableye",
+    ]
+    .map(String::from);
+    let result = check_roster(&import(data), &roster, &[]).unwrap();
+    assert_eq!(result.points, 15.5);
+    assert!(result.violations[0].contains("budget"));
+    let draft = import(rules());
+    let result = check_roster(&draft, &roster, &[]).unwrap();
+    assert!(result.legal);
+    assert_eq!(result.points, 7.5);
+    roster[4] = "machamp".into();
+    roster[5] = "pangoro".into();
+    let errors = check_roster(&draft, &roster, &[])
+        .unwrap()
+        .violations
+        .join(" ");
+    for text in ["budget", "Ghost picks", "Pokédex"] {
+        assert!(errors.contains(text), "{errors}");
+    }
+}
+
+#[test]
+fn team_defaults_factions_and_type_overlap_survive_import() {
+    let mut data = rules();
+    data["teamRules"] =
+        json!({"uniqueTypes":true,"factions":[{"name":"Ice team","types":["ice"]}]});
+    let draft = import(data);
+    assert_eq!(
+        draft
+            .advanced
+            .as_ref()
+            .unwrap()
+            .roster
+            .as_ref()
+            .unwrap()
+            .limits[0]
+            .max,
+        Some(1)
+    );
+    let roster = [
+        "machamp_shadow",
+        "murkrow",
+        "malamar",
+        "drapion",
+        "annihilape",
+        "sableye",
+    ]
+    .map(String::from);
+    let errors = check_roster(&draft, &roster, &[])
+        .unwrap()
+        .violations
+        .join(" ");
+    assert!(errors.contains("Ice team") && errors.contains("shared types"));
+}
+
+#[test]
+fn unsupported_or_partial_input_fails_without_discarding_rules() {
+    for (key, value) in [
+        ("allowedSpecies", json!(["missing"])),
+        ("allowedSpecies", json!(["umbreon"])),
+        ("bannedTypes", json!(["dark"])),
+        ("league", json!(1234)),
+        ("levelCap", json!(52)),
+        ("teamRules", json!({"maxMegas":7})),
+        ("teamRules", json!({"maxShadows":2})),
+        (
+            "teamRules",
+            json!({"points":{"floor":-1,"budget":4,"costs":[]}}),
+        ),
+        (
+            "teamRules",
+            json!({"limits":[{"name":"Empty","max":1,"pool":{"kind":"types","values":[]}}]}),
+        ),
+        ("newRule", json!(true)),
+    ] {
+        let mut data = rules();
+        data[key] = value;
+        assert!(import_pvprank(&data.to_string()).is_err(), "{data}");
+    }
+    assert!(
+        import_pvprank("[{}]")
+            .unwrap_err()
+            .contains("rankings list")
+    );
+    assert!(import_pvprank("{}").is_err());
+}

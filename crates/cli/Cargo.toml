@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 studio-formats.workspace = true
+studio-exchange.workspace = true
 serde.workspace = true
 studio-analysis.workspace = true
 serde_json.workspace = true

@@ -1,0 +1,212 @@
+use serde_json::{Value, json};
+use studio_formats::{Draft, check_roster, eligible, explain, export_pvpoke};
+
+fn rules(advanced: Value) -> Draft {
+    Draft {
+        advanced: Some(serde_json::from_value(advanced).unwrap()),
+        ..Draft::default()
+    }
+}
+
+#[test]
+fn original_drafts_keep_their_serialized_shape() {
+    let original = serde_json::to_value(Draft::default()).unwrap();
+    assert!(original.get("levelCap").is_none());
+    assert!(original.get("advanced").is_none());
+    assert_eq!(
+        serde_json::from_value::<Draft>(original).unwrap().level_cap,
+        50
+    );
+}
+
+#[test]
+fn nested_regional_rules_and_exact_exceptions_respect_availability() {
+    let mut draft = rules(json!({"eligibility":{"and":[
+        {"species":"rattata"},
+        {"or":[{"tag":"alolan"},{"tag":"galarian"}]},
+        {"not":{"tag":"shadow"}}
+    ]}}));
+    draft.exceptions = vec!["gardevoir_shadow".into(), "ditto".into()];
+    assert_eq!(
+        eligible(&draft).unwrap(),
+        ["gardevoir_shadow", "rattata_alolan"]
+    );
+    for (id, allowed, reason) in [
+        ("rattata_alolan", true, "alolan"),
+        ("rattata_alolan_shadow", false, "shadow"),
+        ("gardevoir", false, "ban"),
+        ("gardevoir_shadow", true, "exception"),
+        ("ditto", false, "unavailable"),
+    ] {
+        let explanation = explain(&draft, id).unwrap();
+        assert_eq!(explanation.eligible, allowed, "{explanation:?}");
+        assert!(
+            explanation.reasons.join(" ").contains(reason),
+            "{explanation:?}"
+        );
+    }
+    assert!(explain(&draft, "gardevoir_xl").is_err());
+}
+
+#[test]
+fn move_family_investment_and_origin_filters_match_the_default_build() {
+    let mut draft = rules(json!({"eligibility":{"and":[
+        {"family":"meditite"},{"generation":3},{"dex":[308,308]},{"stage":3},
+        {"typeCount":2},{"type":"fighting"},{"type":"psychic"},{"move":"COUNTER"},
+        {"moveType":"ice"},{"distance":3},{"cost":50000},{"xl":true},
+        {"not":{"tag":"shadow"}}
+    ]}}));
+    assert_eq!(eligible(&draft).unwrap(), ["medicham"]);
+    draft.level_cap = 40;
+    assert!(eligible(&draft).unwrap().is_empty());
+    draft.level_cap = 10;
+    draft.exceptions.push("larvesta".into());
+    let reason = explain(&draft, "larvesta").unwrap();
+    assert!(!reason.eligible);
+    assert!(reason.reasons.join(" ").contains("minimum level"));
+}
+
+fn six() -> [String; 6] {
+    [
+        "umbreon", "malamar", "murkrow", "hypno", "machamp", "medicham",
+    ]
+    .map(String::from)
+}
+
+#[test]
+fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
+    let mut draft = rules(json!({
+        "roster":{"budget":5,"points":[
+            {"filter":{"form":"umbreon"},"cost":1},
+            {"filter":{"type":"dark"},"cost":2}
+        ],"factions":[["dark"],["dark","fighting","psychic"]]},
+        "selected":{"limits":[{"filter":{"type":"dark"},"max":1},{"filter":{"type":"fighting"},"min":1}]}
+    }));
+    let roster = six();
+    for pick in [&roster[..0], &roster[3..]] {
+        let result = check_roster(&draft, &roster, pick).unwrap();
+        assert!(result.legal, "{result:?}");
+        assert_eq!(result.points, 5.0);
+    }
+    let result = check_roster(&draft, &roster, &roster[..3]).unwrap();
+    assert!(!result.legal);
+    assert_eq!(result.violations.len(), 2);
+    assert!(result.violations[0].contains("umbreon, malamar, murkrow"));
+    assert!(result.violations[1].contains("fighting"));
+    draft
+        .advanced
+        .as_mut()
+        .unwrap()
+        .roster
+        .as_mut()
+        .unwrap()
+        .points
+        .reverse();
+    let result = check_roster(&draft, &roster, &[]).unwrap();
+    assert!(!result.legal);
+    assert_eq!(result.points, 6.0);
+    assert!(result.violations[0].contains("budget"));
+    let warning = export_pvpoke(&draft).unwrap_err();
+    assert!(warning.contains("roster") && warning.contains("selected"));
+}
+
+#[test]
+fn a_bad_selection_does_not_hide_roster_points_or_violations() {
+    let mut draft: Draft =
+        serde_json::from_str(include_str!("../../../examples/roster.json")).unwrap();
+    let roster = six();
+    let missing = ["hypno", "machamp", "missing"].map(String::from);
+    let duplicate = ["hypno", "hypno", "machamp"].map(String::from);
+    for selected in [&missing[..], &duplicate, &roster[..2]] {
+        let check = check_roster(&draft, &roster, selected).unwrap();
+        assert!(!check.legal);
+        assert_eq!(check.points, 6.0);
+        assert_eq!(check.violations.len(), 1);
+    }
+    draft
+        .advanced
+        .as_mut()
+        .unwrap()
+        .roster
+        .as_mut()
+        .unwrap()
+        .budget = Some(5.0.try_into().unwrap());
+    let check = check_roster(&draft, &roster, &missing).unwrap();
+    assert_eq!(check.points, 6.0);
+    assert!(check.violations.iter().any(|v| v.contains("budget")));
+    assert!(check.violations.iter().any(|v| v.contains("missing")));
+}
+
+#[test]
+fn six_eligible_forms_can_break_faction_and_shared_type_rules() {
+    let draft = rules(
+        json!({"roster":{"factions":[["dark","psychic"],["fighting"]],"noSharedTypes":true}}),
+    );
+    let roster = six();
+    assert!(check_roster(&Draft::default(), &roster, &[]).unwrap().legal);
+    let result = check_roster(&draft, &roster, &[]).unwrap();
+    assert!(!result.legal);
+    assert!(
+        result
+            .violations
+            .iter()
+            .any(|s| s.contains("umbreon and malamar share dark"))
+    );
+    assert!(
+        result
+            .violations
+            .iter()
+            .any(|s| s.contains("one faction") && s.contains("machamp"))
+    );
+}
+
+#[test]
+fn invalid_teams_are_not_legal_without_custom_restrictions() {
+    let draft = Draft::default();
+    let roster = six();
+    for pick in [
+        vec!["malamar"; 3],
+        vec!["malamar", "hypno", "gardevoir"],
+        vec!["hypno"],
+    ] {
+        assert!(
+            !check_roster(
+                &draft,
+                &roster,
+                &pick.into_iter().map(String::from).collect::<Vec<_>>()
+            )
+            .unwrap()
+            .legal
+        );
+    }
+    assert!(!check_roster(&draft, &roster[..5], &[]).unwrap().legal);
+    let mut wrong = roster;
+    for id in ["malamar", "gardevoir", "unknown"] {
+        wrong[0] = id.into();
+        assert!(!check_roster(&draft, &wrong, &[]).unwrap().legal);
+    }
+}
+
+#[test]
+fn unknown_or_ambiguous_rules_fail_before_ranking() {
+    for invalid in [
+        json!({"eligibility":{"or":[]}}),
+        json!({"eligibility":{"form":"not_real"}}),
+        json!({"eligibility":{"move":"UNKNOWN_MOVE"}}),
+        json!({"eligibility":{"tag":"not_real"}}),
+        json!({"eligibility":{"dex":[20,3]}}),
+        json!({"roster":{"factions":[["none"]]}}),
+        json!({"roster":{"points":[{"filter":{"type":"bad"},"cost":1}]}}),
+        json!({"selected":{"limits":[{"filter":{"type":"dark"},"max":4}]}}),
+    ] {
+        assert!(eligible(&rules(invalid)).is_err());
+    }
+    for invalid in [
+        json!({"eligibility":{"unknown":[]}}),
+        json!({"eligibility":{"type":"dark","tag":"shadow"}}),
+        json!({"roster":{"budget":1,"extra":true}}),
+        json!({"roster":{"points":[{"filter":{"type":"dark"},"cost":-1}]}}),
+    ] {
+        assert!(serde_json::from_value::<studio_formats::Advanced>(invalid).is_err());
+    }
+}
