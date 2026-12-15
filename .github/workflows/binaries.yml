@@ -74,7 +74,7 @@ jobs:
           set -euo pipefail
           version="$(node -p "require('./package.json').version")"
           base="PvPRank-Studio-v$version-$PLATFORM"
-          mkdir -p dist/binaries dist/cli
+          mkdir -p dist/binaries dist/cli dist/extracted
           exe=""
           if [ "$RUNNER_OS" = Windows ]; then exe=".exe"; fi
           npm run package -- --runner "target/release/studio-desktop$exe"
@@ -83,14 +83,17 @@ jobs:
           if [ "$RUNNER_OS" = Windows ]; then
             pkg="$base.msi"
             mv dist/*.msi "dist/binaries/$pkg"
-            tar -a -cf "dist/binaries/$base-cli.zip" -C dist/cli .
+            python -m zipfile -c "dist/binaries/$base-cli.zip" dist/cli/*
+            python -m zipfile -e "dist/binaries/$base-cli.zip" dist/extracted
           else
             pkg="$base.AppImage"
             mv dist/*.AppImage "dist/binaries/$pkg"
             chmod +x "dist/binaries/$pkg"
             tar -czf "dist/binaries/$base-cli.tar.gz" -C dist/cli .
+            tar -xzf "dist/binaries/$base-cli.tar.gz" -C dist/extracted
           fi
-          node scripts/test-package.mjs "dist/binaries/$pkg" "dist/cli/pvprank-studio$exe"
+          diff -r dist/cli dist/extracted
+          node scripts/test-package.mjs "dist/binaries/$pkg" "dist/extracted/pvprank-studio$exe"
           cd dist/binaries
           sha256sum "$base"* > "$base.sha256"
           sha256sum -c "$base.sha256"
