@@ -37,7 +37,14 @@ mv "$work/pvprank-studio" "$stage/cli/"
 cp -R README.md PROJECTS.md LICENSE data/LICENSE-pvpoke.txt data/SOURCE.json examples "$stage/"
 codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$stage/cli/pvprank-studio"
 codesign --verify --strict "$stage/cli/pvprank-studio"
-node scripts/test-package.mjs "$stage/$app" "$stage/cli/pvprank-studio"
+check_package() {
+  local app_path="$1/$app" cli_path="$1/cli/pvprank-studio"
+  node scripts/test-package.mjs "$app_path" "$cli_path"
+  if [[ "$(uname -m)" == arm64 ]]; then
+    node scripts/test-package.mjs "$app_path" "$cli_path" --intel
+  fi
+}
+check_package "$stage"
 
 ditto -c -k --sequesterRsrc "$stage" "$work/$base.zip"
 asc --profile "$ASC_PROFILE" notarization submit --file "$work/$base.zip" --wait --timeout 1h --output json | tee "$work/submission.json"
@@ -52,6 +59,6 @@ for path in "$app/Contents/MacOS/pvprank-studio" cli/pvprank-studio; do
   lipo "$work/check/$path" -verify_arch arm64
   lipo "$work/check/$path" -verify_arch x86_64
 done
-node scripts/test-package.mjs "$work/check/$app" "$work/check/cli/pvprank-studio"
+check_package "$work/check"
 mv "$work/distribution.zip" "$out/$base.zip"
 (cd "$out" && shasum -a 256 "$base.zip" > "$base.sha256")

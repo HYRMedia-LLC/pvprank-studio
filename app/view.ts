@@ -42,7 +42,7 @@ function workspace(h: H, model: Model) {
       fill: "#e45a4714", color: "danger", pad: 10, radius: 6, role: "alert", selectable: true, lines: 4, help: alert
     }).children(alert) : null,
     stale ? note(h, "Out of date  ·  Showing " + run.draft.name + "  ·  " + scenario(run.draft), { color: "warning", weight: "medium" }) : null,
-    report ? h.row.style({ ...center, gap: 12, py: 4 }).children(
+    report ? h.row.key("field-" + report.rows.length).style({ ...center, gap: 12, py: 4 }).children(
       metric(h, "Eligible forms", count(report.rows.length)),
       metric(h, "Matchups", count(report.pairs), "Distinct pairs, excluding mirror matches."),
       metric(h, "Hard pairs", ratio(report.hardPairs, report.pairs), "The winner has a raw rating of 700 or more."),

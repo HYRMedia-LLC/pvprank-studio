@@ -66,6 +66,7 @@ The [installation test](scripts/test-package.mjs) runs the CLI and checks the pa
 It installs and removes the Windows MSI on a disposable runner. It runs each AppImage with extraction enabled.
 
 On macOS, install Xcode, the Rust targets for both Mac architectures, and the App Store Connect CLI.
+On Apple Silicon, install Rosetta to test the Intel app and CLI before submission and after extraction.
 Run `npm ci`. Set `APPLE_SIGN_IDENTITY` to the Developer ID Application identity.
 Set `ASC_PROFILE` to the local notarization profile. Run `scripts/package-macos.sh` to sign both binaries,
 submit the ZIP to Apple, attach the ticket, and verify a fresh extraction. Keep the submission record with the build evidence.

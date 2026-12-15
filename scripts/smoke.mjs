@@ -14,12 +14,13 @@ const read = path => JSON.parse(readFileSync(path, "utf8"))
 const ext = process.platform === "win32" ? ".exe" : ""
 const bin = name => resolve(process.env.CARGO_TARGET_DIR || "target", "release", name + ext)
 const cli = (args, input) => JSON.parse(run(bin("pvprank-studio"), args, { input }))
-const click = (t, key) => ({ t, type: "click", key, wait: 4 })
+const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
+const awaitField = (t, count) => ({ t, type: "move", key: "field-" + count, wait_s: 90 })
 const bundle = join(home, "app.js")
 
 function render(name, events, at) {
   const path = join(home, name)
-  writeFileSync(path + ".events", JSON.stringify(events))
+  writeFileSync(path + ".events", JSON.stringify([awaitField(0.5, 334), ...events]))
   run(bin("studio-desktop"), ["--size", "1360x880", "--theme", "light", bundle,
     "--", "--scale", "1", "--realtime", "--script", path + ".events", "--at", String(at),
     "--tree", path + ".json", "--snap", path + ".png"])
@@ -72,7 +73,7 @@ try {
   assert.throws(() => checkRankings(before, { ...base.report, pairs: base.report.pairs + 1 }), /lacks/)
   const changed = render("charm", [
     click(1.6, "save"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
-    click(2.6, "run"), click(4.2, "save"), click(4.6, "rank-gardevoir_shadow")
+    click(2.6, "run"), awaitField(3, 336), click(4.2, "save"), click(4.6, "rank-gardevoir_shadow")
   ], 5.3)
   checkRankings(changed, charm.report)
   changed.has("Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
@@ -82,7 +83,7 @@ try {
   assert.deepEqual(latest.draft, { ...charm.draft, name: base.draft.name })
   assert.deepEqual(cli(["analyze", "-", "--matrix"], JSON.stringify(latest.draft)).report, charm.report)
   const reopened = render("reopened", [
-    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), click(4.3, "tabs/segment1")
+    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), awaitField(3, 336), click(4.3, "tabs/segment1")
   ], 5.2)
   reopened.has("Complete", "Highest pressure", "Counter cycles",
     charm.report.cycleCount.toLocaleString("en-US"), (100 * charm.report.cycleExposure).toFixed(2) + "%")
@@ -124,16 +125,16 @@ try {
   forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
   const estimate = cli(["optimize", original])
   const experiments = render("experiments", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"), click(6, "try-0")
-  ], 7)
+    click(1.6, "tabs/segment2"), click(2.1, "optimize"), click(3, "try-0")
+  ], 4)
   experiments.has("Out of date", "Undo")
   assert(estimate.trials.some(t => t.id === "exception"))
   const open = { ...base.draft, name: "Untitled cup", types: [], bans: [] }
   const unrestricted = cli(["analyze", "-"], JSON.stringify(open)).report
   assert.equal(unrestricted.rows.length, 1509)
   const full = render("open", [
-    click(1.6, "history"), click(2, "new"), click(2.4, "run")
-  ], 18)
+    click(1.6, "history"), click(2, "new"), click(2.4, "run"), awaitField(3, 1509)
+  ], 4)
   checkRankings(full, unrestricted)
   full.has("75  /  924")
   console.log("Desktop rankings, revisions, balance, forecast, rule trials, CLI replay, open cup and PvPoke exchange passed.")

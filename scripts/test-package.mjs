@@ -8,7 +8,13 @@ const [packagePath, cliPath] = process.argv.slice(2).map(p => resolve(p))
 assert(packagePath && cliPath, "Pass the desktop package and the CLI executable.")
 const home = mkdtempSync(join(tmpdir(), "studio-installed-"))
 const env = { ...process.env, PVPRANK_STUDIO_HOME: home, RUNE_DIRS_ROOT: home, APPIMAGE_EXTRACT_AND_RUN: "1" }
-const run = (exe, args) => execFileSync(exe, args, { cwd: home, env, encoding: "utf8", timeout: 180_000, maxBuffer: 8 * 1024 * 1024 })
+const intel = process.platform === "darwin" && process.argv[4] === "--intel"
+const run = (exe, args) => {
+  const options = { cwd: home, env, encoding: "utf8", timeout: 180_000, maxBuffer: 8 * 1024 * 1024 }
+  return intel && exe !== "codesign"
+    ? execFileSync("/usr/bin/arch", ["-x86_64", exe, ...args], options)
+    : execFileSync(exe, args, options)
+}
 const version = JSON.parse(readFileSync("package.json", "utf8")).version
 assert.equal(run(cliPath, ["--version"]).trim(), "pvprank-studio " + version)
 const sample = resolve("examples/willpower.json")
@@ -45,7 +51,7 @@ try {
   for (const text of ["Willpower Cup", "334", "55,611", "Murkrow (Shadow)", "Complete", "Rule tools"]) {
     assert(visible.has(text), "Installed app lacks " + text)
   }
-  console.log("Verified " + version + " on " + process.platform + " " + process.arch + " with 334 forms and 55,611 matchups.")
+  console.log("Verified " + version + " on " + process.platform + " " + (intel ? "x64" : process.arch) + " with 334 forms and 55,611 matchups.")
 } finally {
   if (installed) {
     run("msiexec", ["/x", packagePath, "/qn", "/norestart", "/l*v", join(home, "uninstall.log")])
