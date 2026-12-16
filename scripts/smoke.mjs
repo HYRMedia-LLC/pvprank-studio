@@ -179,7 +179,8 @@ try {
     click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.3, "example-rules"),
     click(2.6, "apply-rules"), click(3.2, "tools-tabs/segment1"), click(3.5, "example-roster"), click(3.8, "check-roster")
   ], 4.5)
-  roster.has("Illegal roster  ·  Points 6")
+  roster.has("Illegal roster  ·  Points 6",
+    "The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape.")
   const copy = join(home, "roundtrip.json")
   const document = render("project", [
     click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },

@@ -78,6 +78,37 @@ pub struct RosterCheck {
     pub violations: Vec<String>,
 }
 
+fn type_limit_message(
+    label: &str,
+    name: &str,
+    min: usize,
+    max: usize,
+    members: &[Pokemon<'_>],
+    matching: &[&str],
+) -> String {
+    let mut kind = name.to_owned();
+    kind[..1].make_ascii_uppercase();
+    let requirement = match (min, max) {
+        (0, 0) => "no".to_owned(),
+        _ if min == max => format!("exactly {min}"),
+        (0, _) => format!("at most {max}"),
+        _ if max == members.len() => format!("at least {min}"),
+        _ => format!("{min} to {max}"),
+    };
+    let details = if matching.is_empty() {
+        let names = members
+            .iter()
+            .map(|p| p.data.species_name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ");
+        format!("No matches among {names}.")
+    } else {
+        format!("Found {} ({}).", matching.len(), matching.join(", "))
+    };
+    let group = label.to_ascii_lowercase();
+    format!("The {group} must include {requirement} {kind}-type Pokémon. {details}")
+}
+
 impl TeamRules {
     pub(super) fn validate(&self, gm: &GameMaster, size: u8) -> Result<(), String> {
         if !self.faction_names.is_empty() && self.faction_names.len() != self.factions.len() {
@@ -165,6 +196,12 @@ impl TeamRules {
             let min = usize::from(limit.min.unwrap_or(0));
             let max = limit.max.map_or(members.len(), usize::from);
             if count < min || count > max {
+                if let (None, Filter::Type(name)) = (&limit.name, &limit.filter) {
+                    violations.push(type_limit_message(
+                        label, name, min, max, members, &matching,
+                    ));
+                    continue;
+                }
                 let filter = limit.name.clone().unwrap_or_else(|| {
                     serde_json::to_string(&limit.filter).expect("filters contain only JSON values")
                 });
