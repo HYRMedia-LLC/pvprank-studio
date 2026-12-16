@@ -1,4 +1,4 @@
-import { type H, type Model, type Run, Msg, sidebarVisible } from "./model.ts"
+import { type H, type Model, type Run, Msg, baseline, sidebarVisible } from "./model.ts"
 import { center, count, filter, heading, label, line, note, rankChange, title, typeName } from "./display.ts"
 import { pageSize, pages } from "./rankings.ts"
 
@@ -16,7 +16,7 @@ export function inspector(h: H, model: Model) {
   if (!entry || !run) return pane.children(
     close, note(h, "Select a Pokémon to see its moves and matchups.")
   )
-  const before = model.baseline?.report.rows.findIndex(row => row.id === entry.id)
+  const before = baseline(model)?.report.rows.findIndex(row => row.id === entry.id)
   const moves = entry.moves.map(title)
   const override = model.editor.moves.find(m => m.id === entry.id)
   const selected = override ?? {
@@ -63,7 +63,7 @@ const rating = (matrix: readonly string[], a: number, b: number) =>
 function matchups(h: H, model: Model, run: Run, index: number) {
   const { rows, base36Rows } = run.report
   const subject = rows[index]!
-  const base = model.baseline?.report
+  const base = baseline(model)?.report
   const old = new Map(base?.rows.map((row, i) => [row.id, i]))
   const oldIndex = old.get(subject.id)
   const matches = filter(model.matchQuery)

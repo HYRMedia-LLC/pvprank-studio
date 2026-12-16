@@ -203,10 +203,10 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       if (model.version !== version) return model
       const draft = inputs(model.editor)
       const { run } = model
-      const baseline = model.locked || !run || same(run.draft, draft) ? model.baseline : run
+      const previous = run && !same(run.draft, draft) ? run : model.previous
       const selected = report.rows.find(row => row.id === model.selected) ?? report.rows[0]
       return {
-        ...model, suggestions, progress: null, stopping: false, round: 1, page: 0, matchPage: 0, job: null, run: { draft, report, time }, baseline, selected: selected?.id ?? "",
+        ...model, suggestions, progress: null, stopping: false, round: 1, page: 0, matchPage: 0, job: null, run: { draft, report, time }, previous, selected: selected?.id ?? "",
         opponent: "", matchQuery: "", matchFilter: "All" as const
       }
     },
@@ -257,8 +257,12 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       typeFilter: "types" as const, ruleSection: null, saved: id ? { draft, id } : null
     }),
     Close: ({ model }) => model.checking || model.exchanging ? model : { ...model, library: null, tool: null },
-    Pin: ({ model }) => ({ ...model, baseline: model.run, locked: true }),
-    Unpin: ({ model }) => ({ ...model, locked: false }),
+    Pin: ({ model }) => ({ ...model, pinned: model.run }),
+    Unpin: ({ model }) => ({
+      ...model, pinned: null,
+      ...(model.matchFilter === "Flips" && !model.previous?.report.rows.some(row => row.id === model.selected)
+        ? { matchFilter: "All" as const, matchPage: 0 } : {})
+    }),
     PickTab: ($, { tab }) => {
       const { editor, version, publication: p } = $.model
       if (tab !== "Publish" || p.busy || p.proposal) return $.evolve({ tab, page: 0 })

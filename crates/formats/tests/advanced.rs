@@ -74,6 +74,43 @@ fn six() -> [String; 6] {
 }
 
 #[test]
+fn willpower_example_explains_the_missing_type_in_the_selected_three() {
+    let draft = rules(json!({
+        "eligibility": {"not": {"tag": "legendary"}},
+        "roster": {
+            "budget": 6,
+            "points": [{"filter": {"type": "dark"}, "cost": 2}],
+            "limits": [{"filter": {"tag": "shadow"}, "max": 1}]
+        },
+        "selected": {"limits": [{"filter": {"type": "psychic"}, "min": 1}]}
+    }));
+    let roster = [
+        "murkrow_shadow",
+        "murkrow",
+        "annihilape",
+        "metang",
+        "morpeko_full_belly",
+        "deoxys_defense",
+    ]
+    .map(String::from);
+    let result = check_roster(&draft, &roster, &roster[..3]).unwrap();
+    assert!(!result.legal);
+    assert_eq!(result.points, 6.0);
+    assert_eq!(
+        result.violations,
+        [
+            "The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."
+        ]
+    );
+
+    let corrected = ["murkrow_shadow", "murkrow", "metang"].map(String::from);
+    let result = check_roster(&draft, &roster, &corrected).unwrap();
+    assert!(result.legal, "{result:?}");
+    assert_eq!(result.points, 6.0);
+    assert!(result.violations.is_empty());
+}
+
+#[test]
 fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
     let mut draft = rules(json!({
         "roster":{"budget":5,"points":[
@@ -91,8 +128,11 @@ fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
     let result = check_roster(&draft, &roster, &roster[..3]).unwrap();
     assert!(!result.legal);
     assert_eq!(result.violations.len(), 2);
-    assert!(result.violations[0].contains("umbreon, malamar, murkrow"));
-    assert!(result.violations[1].contains("fighting"));
+    assert_eq!(
+        result.violations[0],
+        "The selected team must include at most 1 Dark-type Pokémon. Found 3 (Umbreon, Malamar, Murkrow)."
+    );
+    assert!(result.violations[1].contains("at least 1 Fighting-type Pokémon"));
     draft
         .advanced
         .as_mut()
