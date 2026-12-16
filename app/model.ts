@@ -141,7 +141,7 @@ const Job = S.Literals(["analyze", "optimize"])
 export const Model = S.Struct({
   editor: Editor, past: S.Array(UndoStep), future: S.Array(UndoStep), saved: S.NullOr(Saved),
   version: S.Number, job: S.NullOr(Job), error: S.String,
-  run: S.NullOr(Run), baseline: S.NullOr(Run), locked: S.Boolean,
+  run: S.NullOr(Run), previous: S.NullOr(Run), pinned: S.NullOr(Run),
   updates: Updates, publication: Publication, suggestions: S.NullOr(Suggestions),
   progress: S.NullOr(Progress), stopping: S.Boolean, trialLimit: S.Number,
   library: S.NullOr(LibraryTab), revisions: S.NullOr(Revisions), libraryError: S.String,
@@ -197,7 +197,7 @@ export const searchField = Renderer.ref<RuneNode>("rank-search")
 
 export const initial: Model = {
   editor: edit(willpower), past: [], future: [], saved: null,
-  version: 0, job: "analyze", error: "", run: null, baseline: null, locked: false,
+  version: 0, job: "analyze", error: "", run: null, previous: null, pinned: null,
   progress: null, stopping: false, trialLimit: 10,
   updates: { open: false, previews: true, offer: null, percent: 0, message: "", stage: "idle" },
   publication: disconnected, suggestions: null, library: null, revisions: null, libraryError: "", community: null, communityError: "",
@@ -209,6 +209,8 @@ export const initial: Model = {
   matchQuery: "", matchFilter: "All", opponent: "",
   width: 1360, mac: true, sidebar: { width: 304, open: true }, inspector: { width: 348, open: false }
 }
+
+export const baseline = (model: Model) => model.pinned ?? model.previous
 
 export const fitsBothPanes = (model: Model) =>
   model.width >= model.sidebar.width + model.inspector.width + 580

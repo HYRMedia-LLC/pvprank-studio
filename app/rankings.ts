@@ -1,5 +1,5 @@
 import { defineRuneContainer, type ColorProp } from "@just-be/effect-rune"
-import { type H, type Model, type Run, Msg, searchField, sidebarVisible } from "./model.ts"
+import { type H, type Model, type Run, Msg, baseline, searchField, sidebarVisible } from "./model.ts"
 import { center, count, filter, heading, label, line, note, rankChange, ratio, scenario, small, typeName } from "./display.ts"
 
 const TableRow = defineRuneContainer<{ selected: boolean, enabled: boolean }, null>("TableRow")
@@ -20,7 +20,8 @@ export function pages(h: H, total: number, page: number, matches = false) {
 }
 
 export function rankings(h: H, model: Model, run: Run, compare = false) {
-  const base = model.baseline?.report.rows ?? []
+  const reference = baseline(model)
+  const base = reference?.report.rows ?? []
   const before = new Map(base.map((row, i) => [row.id, i]))
   const now = run.report.rows
   const current = new Set(now.map(row => row.id))
@@ -42,7 +43,7 @@ export function rankings(h: H, model: Model, run: Run, compare = false) {
   const value = (n: string, w: number, color: ColorProp = "text") =>
     h.text.style({ w, textAlign: "end", font: "mono", size: 13, color }).children(n)
   const layout = { ...center, px: 12, gap: 14 }
-  const showChange = !!model.baseline
+  const showChange = !!reference
   const width = model.width - (sidebarVisible(model) ? model.sidebar.width : 0) - (model.inspector.open ? model.inspector.width : 0)
   const separateTypes = width >= 860
   return h.col.style({ grow: 1, minH: 0, gap: 10, w: "full" }).children(
@@ -98,7 +99,7 @@ export function rankings(h: H, model: Model, run: Run, compare = false) {
 }
 
 export function compare(h: H, model: Model, run: Run) {
-  const base = model.baseline
+  const base = baseline(model)
   const summary = (name: string, item: Run) => {
     const { draft, report } = item
     return h.col.style({ gap: 4, w: "49%", shrink: true }).children(
@@ -111,11 +112,11 @@ export function compare(h: H, model: Model, run: Run) {
   return h.col.style({ grow: 1, minH: 0, w: "full", gap: 12 }).children(
     h.row.style(center).children(
       h.text.style(heading).children("Rank changes"), h.spacer,
-      h.kit.button.key("pin").prop("label", model.locked ? "Use recent runs" : "Pin current run")
-        .on("press", model.locked ? Msg.Unpin() : Msg.Pin())
+      h.kit.button.key("pin").prop("label", model.pinned ? "Use recent runs" : "Pin current run")
+        .on("press", model.pinned ? Msg.Unpin() : Msg.Pin())
     ),
     base ? h.row.style({ gap: 8, w: "full", pad: 12, radius: 8, fill: "layer01" }).children(
-      summary(model.locked ? "Pinned" : "Previous", base), summary("Current", run)
+      summary(model.pinned ? "Pinned" : "Previous", base), summary("Current", run)
     ) : null,
     !base ? note(h, "Change a rule and run again. Studio compares the next run with this one. Pin a run to keep it as the baseline.") :
       rankings(h, model, run, true)

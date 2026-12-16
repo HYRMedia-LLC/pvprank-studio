@@ -1,4 +1,4 @@
-import { type H, type Model, type Run, Msg, inputs, same } from "./model.ts"
+import { type H, type Model, type Run, Msg, baseline, inputs, same } from "./model.ts"
 import { center, count, heading, label, line, note, ratio, title } from "./display.ts"
 
 type Balance = Run["report"]["balance"]
@@ -74,7 +74,7 @@ export function balance(h: H, model: Model, run: Run) {
   const name = (id: string) => names.get(id) ?? title(id)
   const dominant = report.rows.filter(row => row.hardWins * 2 > report.rows.length - 1)
   const peak = report.threats[0]!
-  const base = model.baseline
+  const base = baseline(model)
   const differentShields = base && base.draft.shields !== run.draft.shields
   return h.col.key("balance").style({ w: "full", grow: 1, minH: 0, gap: 12, scroll: "y" }).children(
     h.row.style(center).children(
@@ -84,7 +84,7 @@ export function balance(h: H, model: Model, run: Run) {
     h.col.style({ w: "full", gap: 9, pad: 12, radius: 8, fill: "layer01" }).children(
       h.text.style({ ...label, size: 14 }).children(`${report.balance.met} of 3 targets met`),
       note(h, "Aim for Good or Excellent. Lower is better. Above target falls between Good and Needs review.", { lines: 3 }),
-      comparison(h, report.balance, base?.report.balance, model.locked ? "Pinned" : "Previous"),
+      comparison(h, report.balance, base?.report.balance, model.pinned ? "Pinned" : "Previous"),
       base ? note(h, `Compared with ${base.draft.name}  ·  ${count(base.report.rows.length)} → ${count(report.rows.length)} forms  ·  pp = percentage points`, { lines: 2 }) :
         note(h, "Test changes searches for rule combinations that meet all three targets.", { lines: 2 }),
       differentShields ? note(h, `Shields changed from ${base.draft.shields} to ${run.draft.shields} per side. This can change the results.`, { color: "warning", lines: 2 }) : null

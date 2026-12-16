@@ -77,6 +77,34 @@ function checkTargets(before) {
   assert(restored.element("edit-types").focused)
 }
 
+function checkComparison() {
+  const first = render("first-unpin", [click(1.5, "tabs/segment3"), click(2, "pin"), click(2.5, "pin")], 3.1)
+  first.has("Rank changes", "Pin current run")
+  assert(!first.element("row-murkrow_shadow"))
+
+  const pinned = [
+    click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
+    click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment3"), click(4.4, "pin")
+  ]
+  const restored = render("unpin", [
+    ...pinned, click(4.8, "row-gardevoir_shadow"), click(5.1, "match-filter/segment3"), click(5.5, "pin")
+  ], 6.2)
+  restored.has("Previous  ·  Willpower Cup", "335 of 335")
+  for (const id of ["gardevoir_shadow", "gardevoir"]) assert.equal(restored.row(id).at(-1), "New")
+
+  const confusion = [...pinned, click(4.8, "fast/segment1"), click(5.1, "run")]
+  const fixed = render("pinned", [
+    ...confusion, click(6.4, "gardevoir/segment1"), click(6.7, "run"), awaitField(7, 335)
+  ], 8.1)
+  fixed.has("Complete", "Pinned  ·  Willpower Cup")
+  assert.deepEqual(fixed.row("gardevoir_shadow").slice(-3), ["3", "·", "Left"])
+  const recent = render("recent", [
+    ...confusion, click(6.4, "fast/segment2"), click(6.7, "run"), click(8, "run"), click(9.3, "pin")
+  ], 10)
+  recent.has("Complete", "Previous  ·  Willpower Cup")
+  assert.deepEqual(recent.row("gardevoir_shadow").slice(-3), ["110", "3", "↑ 107"])
+}
+
 function checkRankings(view, report) {
   view.has("Complete", report.rows.length.toLocaleString("en-US"), report.pairs.toLocaleString("en-US"))
   for (const [rank, row] of report.rows.slice(0, 7).entries()) {
@@ -118,6 +146,7 @@ try {
   updates.has("Software updates", "Installed version  ·  PvPRank Studio " + read("package.json").version,
     "Include prereleases", "Check for updates", "All releases", "Check GitHub Releases for a newer version.")
   assert(!updates.element("install-update"))
+  checkComparison()
   const format = resolve("examples/pvprank.json")
   const nightfall = cli(["import-pvprank", format])
   assert.deepEqual(cli(["import-pvprank", "-"], readFileSync(format)), nightfall)
