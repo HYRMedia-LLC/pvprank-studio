@@ -15,6 +15,9 @@ Keep all approved capabilities in the 1.0 plan.
 Use Simplified Technical English for documents and plans. Open pull requests ready for review.
 Keep each change independently verifiable. Do not mark a partial milestone complete.
 
+When a change affects a user instruction, update the [public guides](site/content/guides.ts).
+Use the [Studio verification skill](.agents/skills/verify/SKILL.md) to check the affected steps and results.
+
 ## Protect the public build
 
 Use public dependencies with pinned versions. Keep the build independent of private services.

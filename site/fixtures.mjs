@@ -1,0 +1,50 @@
+import assert from "node:assert/strict"
+import { copyFileSync, readdirSync, readFileSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { guides } from "./content/guides.ts"
+
+const proof = process.env.STUDIO_PROOF
+assert(proof, "Set STUDIO_PROOF to the native replay directory.")
+const read = path => JSON.parse(readFileSync(path, "utf8"))
+const [first, second] = ["base", "charm"].map(name => read(join(proof, name + "-analysis.json")))
+assert.deepEqual(first.source, second.source)
+function preview({ draft, report }) {
+  const rows = report.rows.slice(0, 7).map(({ id, name, types, wins, rating }) => ({ id, name, types, wins, rating }))
+  return { draft, count: report.rows.length, rows }
+}
+const results = { source: first.source, banned: preview(first), allowed: preview(second) }
+const labels = readdirSync(proof).filter(file => file.endsWith(".events")).flatMap(file =>
+  read(join(proof, file.replace(".events", ".json"))).elements.map(element => element.text).filter(Boolean))
+const source = readdirSync("app").filter(file => file.endsWith(".ts"))
+  .map(file => readFileSync(join("app", file), "utf8")).join("\n")
+for (const guide of guides) {
+  for (const [, label] of JSON.stringify(guide).matchAll(/\*\*([^*]+)\*\*/g)) {
+    assert(labels.some(text => text.includes(label)) || source.includes(label), guide.slug + ": unknown Studio label " + label)
+  }
+}
+const outcomes = {
+  willpower: { baseline: ["334"], charm: ["336"], win: ["778  /  221"], flip: ["#110", "248  /  751"] },
+  import: { "local-copy": ["160", "12,720"] },
+  roster: { roster: ["Illegal roster  ·  Points 6"], legal: ["Legal roster  ·  Points 6"] },
+  optimize: { experiments: ["59.08%", "50.53%", "40.81%", "2.49%"] }
+}
+for (const [slug, captures] of Object.entries(outcomes)) {
+  const guide = guides.find(g => g.slug === "tutorials/" + slug)
+  assert(guide, "Missing tutorial: " + slug)
+  const instructions = guide.sections.flatMap(section => section.steps ?? []).join(" ").replaceAll("**", "")
+  for (const [name, values] of Object.entries(captures)) {
+    const text = read(join(proof, name + ".json")).elements.map(e => e.text)
+    for (const value of values) {
+      assert(text.includes(value), name + " no longer shows " + value)
+      const expected = value.replace("  /  ", " to ").replace("#", "rank ").split("  ·  ")[0]
+      assert(instructions.includes(expected), slug + " must explain " + expected)
+    }
+  }
+}
+const screens = ["baseline", "dark", "charm", "format-preview", "roster", "experiments"]
+if (process.argv.includes("--update")) {
+  for (const name of screens) copyFileSync(join(proof, name + ".png"), "site/public/screens/" + name + ".png")
+  writeFileSync("site/results.json", JSON.stringify(results, null, 2) + "\n")
+} else {
+  assert.deepEqual(read("site/results.json"), results, "Run the Studio replay and review the changed rankings.")
+}

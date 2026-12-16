@@ -27,6 +27,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace
-      - name: Test the native application and CLI
+      - name: Test the native application, CLI, and public guides
         if: runner.os == 'macOS'
-        run: npm test
+        env:
+          STUDIO_PROOF: ${{ runner.temp }}/studio-proof
+        run: |
+          npm test
+          node site/fixtures.mjs
+          npx playwright install chromium --only-shell
+          npm run site:check -- --release

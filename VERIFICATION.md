@@ -38,6 +38,23 @@ The test does not send a format to PvPRank.
 Use `npm run package` to build a local desktop package for the current operating system.
 An ad hoc macOS signature is for local testing only. The [release checks](#k-qualify-a-build) still apply.
 
+## Check the public guides
+
+Use the [verification skill](.agents/skills/verify/SKILL.md) and its [feature map](.agents/skills/verify/features/README.md).
+After a change to a label, a workflow, or a result, check each affected guide.
+Run the native replay with a new `STUDIO_PROOF` directory. Keep the evidence outside the public site.
+
+The macOS check runs the native replay and `node site/fixtures.mjs`. It checks the tutorial results,
+the displayed rankings, and the engine and data identities. It checks names in bold against the replay
+and the app source. Review any instruction that depends on a remote account separately.
+
+Run `npm run site:check -- --release` to check the pages, links, and package names.
+This check uses Chromium and public GitHub release metadata. It does not install the packages.
+Use the package checks below for each platform.
+
+For an approved deployment, run `npm run site:deploy` with access to the Cloudflare zone.
+Run `node site/check.mjs --live --release` to check the public site.
+
 ## A. Reproduce a format change
 
 The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/f61b7a786a82c71b96d68f84e7e2e6ab20864159)

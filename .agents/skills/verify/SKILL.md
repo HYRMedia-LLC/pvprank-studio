@@ -1,0 +1,61 @@
+---
+name: verify
+description: Check the PvPRank Studio website, downloads, and tutorials against the real Rune desktop app and Rust CLI. Use after a change to the UI, guide text, release, fixtures, or analysis results.
+---
+
+# Verify PvPRank Studio guides
+
+Read the [feature map](features/README.md). Use a separate checkout for each concurrent build. Run these commands at the repository root.
+
+## Launch
+
+Use Node.js 24 or later. For the desktop replay, use macOS and the [native build tools](../../../README.md#build-the-desktop-application). The site needs no account or database.
+
+```sh
+npm ci
+npx playwright install chromium --only-shell
+mkdir -p .proof
+export STUDIO_PROOF="$(mktemp -d "$PWD/.proof/run-XXXXXX")"
+npm run site:build
+```
+
+## Doctor
+
+Run this read-only check after the build. Check that the release badge, home page, and local package agree.
+
+```sh
+node -e 'const fs = require("node:fs"); const html = fs.readFileSync("dist/site/index.html", "utf8"); require("node:assert")(html.includes("PvPRank Studio") && html.includes("v" + require("./package.json").version + " · Development build")); console.log("Studio build ready")'
+```
+
+The driver starts Wrangler on a new loopback port. It checks the HTTP response against the built page before it prints `Ready:`. Never attach to another session.
+
+## Drive
+
+```sh
+node site/check.mjs --release
+npm test
+node site/fixtures.mjs
+```
+
+The first command drives Chromium. It checks release assets with a public GitHub request. Omit `--release` for offline checks. Record the missing check. To check an approved deployment, run `node site/check.mjs --live --release`. Neither command deploys the site.
+
+The native test creates an empty profile. It opens Willpower Cup and waits for 334 forms. It uses the real CLI, SQLite library, and desktop controls. Use only local publication fixtures. Never sign in, stage a draft, or publish a cup during verification.
+
+Compare each changed step with the actual app. The label check also searches the app source for controls outside the replay. A source match cannot prove that a control is visible. Check the order, conditions, and result in the relevant feature file. Fix stale instructions in `site/content/guides.ts`. Extend the replay when the user path changes.
+
+After a successful replay, review both CLI reports, the data and engine identities, and the screenshots. If a change is intentional, run `node site/fixtures.mjs --update` to refresh the public images and example. Review the diff. Run `node site/fixtures.mjs` and `npm run site:check -- --release` again.
+
+## Evidence
+
+Keep the run directory. It contains the Rune event files, element trees, PNG files, revision history, and raw analysis reports. The `web` or `live` directory contains the browser trace, screenshots, accessibility snapshots, and link report. Inspect the trace with `npx playwright show-trace "$STUDIO_PROOF/web/trace.zip"`. Close the trace viewer after review.
+
+Report the commit, command, exit status, entry point, observed result, and untested paths. For a saved edit, compare the CLI history with the desktop result. For a download, check the target and the received file. Never include local account data in a public artifact.
+
+## Cleanup
+
+The driver closes its own browser and Worker in a final step. The desktop test removes its temporary profile on success. On failure, inspect the printed profile. Copy any missing evidence before you remove only that profile. Stop only processes that you started. Confirm that the proof survived.
+
+```sh
+test -s "$STUDIO_PROOF/web/trace.zip" && test -s "$STUDIO_PROOF/web/links.json"
+test -s "$STUDIO_PROOF/charm.events" && test -s "$STUDIO_PROOF/charm.png"
+```
