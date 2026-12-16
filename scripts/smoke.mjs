@@ -1,11 +1,13 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { createHash } from "node:crypto"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
 const home = mkdtempSync(join(tmpdir(), "pvprank-studio-"))
+const proof = process.env.STUDIO_PROOF
+if (proof) mkdirSync(proof, { recursive: true })
 const env = { ...process.env, PVPRANK_STUDIO_HOME: home, RUNE_DIRS_ROOT: home }
 const run = (file, args, options = {}) => execFileSync(file, args, {
   env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, ...options
@@ -16,6 +18,7 @@ const bin = name => resolve(process.env.CARGO_TARGET_DIR || "target", "release",
 const cli = (args, input) => JSON.parse(run(bin("pvprank-studio"), args, { input }))
 const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
 const awaitField = (t, count) => ({ t, type: "move", key: "field-" + count, wait_s: 90 })
+const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
 const bundle = join(home, "app.js")
 
 function render(name, events, at, { size = "1360x880", scale = 1, theme = "light" } = {}) {
@@ -25,6 +28,9 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
     "--", "--scale", String(scale), ...(process.platform === "darwin" ? ["--chrome"] : []), "--realtime", "--script", path + ".events", "--at", String(at),
     "--tree", path + ".json", "--snap", path + ".png"])
   const tree = read(path + ".json")
+  if (proof) {
+    for (const ext of [".events", ".json", ".png"]) copyFileSync(path + ext, join(proof, name + ext))
+  }
   const strings = new Set(tree.elements.map(e => e.text).filter(Boolean))
   assert.deepEqual(tree.warnings, [])
   const element = key => tree.elements.find(e => e.key === key)
@@ -128,6 +134,11 @@ try {
   const revised = "examples/charm.json"
   const base = cli(["analyze", original, "--matrix"])
   const charm = cli(["analyze", revised, "--matrix"])
+  if (proof) {
+    for (const [name, result] of Object.entries({ base, charm })) {
+      writeFileSync(join(proof, name + "-analysis.json"), JSON.stringify(result))
+    }
+  }
   const digest = createHash("sha256").update(readFileSync("data/gamemaster.json")).digest("hex")
   assert.equal(base.source.dataSha256, digest)
   assert(readFileSync("Cargo.toml", "utf8").includes(base.source.engine))
@@ -146,6 +157,7 @@ try {
 
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)
+  if (proof) checkRankings(render("dark", [], 2.5, { theme: "dark" }), base.report)
   checkTargets(before)
   const updates = render("updates", [click(1.6, "updates"), click(2.2, "update-previews")], 2.8, { size: "1080x740", theme: "dark" })
   updates.has("Software updates", "Installed version  ·  PvPRank Studio " + read("package.json").version,
@@ -176,13 +188,28 @@ try {
   ], 3)
   evidence.has("162  /  837", "vs. Raichu (Alolan)")
   assert.throws(() => checkRankings(before, { ...base.report, pairs: base.report.pairs + 1 }), /lacks/)
+  const allowBoth = [
+    click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
+    click(2.6, "run"), awaitField(3, 336)
+  ]
   const changed = render("charm", [
-    click(1.6, "save"), click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
-    click(2.6, "run"), awaitField(3, 336), click(4.2, "save"), click(4.6, "row-gardevoir_shadow")
+    click(1.6, "save"), ...allowBoth, click(4.2, "save"), click(4.6, "row-gardevoir_shadow")
   ], 5.3)
   checkRankings(changed, charm.report)
   changed.has("Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
+  if (proof) {
+    const win = [...allowBoth, click(4.6, "row-gardevoir_shadow"), click(5, "opponent-search"),
+      type(5.3, "murkrow"), click(5.9, "match-murkrow_shadow")]
+    render("win", win, 6.6).has("Win", "778  /  221")
+    render("flip", [
+      ...win, click(6.2, "hide-details"), click(6.5, "tabs/segment3"), click(6.9, "fast/segment1"),
+      click(7.1, "run"), click(8, "tabs/segment3"), click(8.3, "row-gardevoir_shadow"),
+      click(8.6, "match-filter/segment3"), click(9, "opponent-search"), type(9.3, "murkrow"),
+      click(9.9, "match-murkrow_shadow")
+    ], 10.7).has("#110", "Confusion", "Loss", "Previous result  ·  Win", "248  /  751")
+  }
   const [latest, first] = cli(["history"])
+  if (proof) writeFileSync(join(proof, "history.json"), JSON.stringify([latest, first]))
   assert.equal(latest.parent, first.id)
   assert.deepEqual(first.draft, base.draft)
   assert.deepEqual(latest.draft, { ...charm.draft, name: base.draft.name })
@@ -209,12 +236,16 @@ try {
   assert.equal(cli(["community", "mountain"]).name, "Mountain Cup")
   const eligibility = render("explanation", [click(1.6, "rule-tools"), click(2, "explain")], 2.8)
   eligibility.has("Gardevoir (gardevoir)  ·  Excluded", "The ban on gardevoir covers gardevoir.")
-  const roster = render("roster", [
+  const roster = [
     click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.3, "example-rules"),
     click(2.6, "apply-rules"), click(3.2, "tools-tabs/segment1"), click(3.5, "example-roster"), click(3.8, "check-roster")
-  ], 4.5)
-  roster.has("Illegal roster  ·  Points 6",
+  ]
+  render("roster", roster, 4.5).has("Illegal roster  ·  Points 6",
     "The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape.")
+  if (proof) render("legal", [
+    ...roster, click(4.4, "selected-ids"), { t: 4.65, type: "key", name: "a", cmd: true },
+    type(4.9, "murkrow_shadow,murkrow,metang"), click(6, "check-roster")
+  ], 6.8).has("Legal roster  ·  Points 6")
   const copy = join(home, "roundtrip.json")
   const document = render("project", [
     click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },

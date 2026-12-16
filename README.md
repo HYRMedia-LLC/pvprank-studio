@@ -2,6 +2,9 @@
 
 Design a Pokémon GO PvP cup. Test who can enter, how battles change, and which rule changes improve the field.
 
+[Download Studio](https://studio.pvprank.win/download), [read the guides](https://studio.pvprank.win/docs),
+or [try the Willpower Cup tutorial](https://studio.pvprank.win/tutorials/willpower).
+
 PvPRank Studio is an open-source desktop project from HYRMedia. It uses [Effect UI](https://ui.effect.website/),
 [Rune](https://github.com/anomalyco/rune), and the [public Rust engine](https://github.com/HYRMedia-LLC/pvpoke-rust).
 Local analysis does not require an account. The optional **Publish** workspace connects to [PvPRank](https://pvprank.win).
@@ -177,6 +180,9 @@ The [reference experiment](VERIFICATION.md#a-reproduce-a-format-change) gives th
 | [Verification](VERIFICATION.md) | Reproducible checks and release criteria |
 
 ## Contribute
+
+For a website change, run `npm ci` and `npm run site:dev`. Open the local URL that Wrangler prints.
+Restart the command after an edit. See [Check the public guides](VERIFICATION.md#check-the-public-guides) before deployment.
 
 Run the [development checks](VERIFICATION.md#development-checks) before you submit a change.
 Read [the contribution guide](CONTRIBUTING.md) and [the agent instructions](AGENTS.md).

@@ -8,6 +8,7 @@ This document specifies the 1.0 design. The [roadmap](ROADMAP.md) identifies the
 | Component | Owns | Can depend on |
 | --- | --- | --- |
 | `app/` | Effect UI model, messages, commands, subscriptions, and Rune views | Typed host services |
+| `site/` | Public guides, download links, and the Willpower Cup example | Effect UI HTML renderer, shared display values, and verified local results |
 | `crates/desktop` | Native windows, host calls, files, keychain, and job events | Effect Rune, application services |
 | `crates/cli` | Command arguments, progress on stderr, and machine-readable results on stdout | Application services |
 | `crates/formats` | Rule validation, eligibility reasons, roster limits, and import fidelity | Public game data and the engine |
@@ -20,6 +21,13 @@ This document specifies the 1.0 design. The [roadmap](ROADMAP.md) identifies the
 
 Each row describes a responsibility. Introduce a package when the first caller needs it.
 Both clients call the same Rust operations. Keep scoring, legality, and battle calculations out of the view.
+
+## Public website
+
+The build renders one HTML file per route in `dist/site`. Cloudflare Workers serves the files at
+`studio.pvprank.win`. The [guide list](site/content/guides.ts) supplies the links and page contents.
+The example switches between two saved CLI results. It does not run a second battle engine.
+The [verification skill](.agents/skills/verify/SKILL.md) checks the guides against the desktop app and CLI.
 
 ## Native host
 

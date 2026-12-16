@@ -10,7 +10,11 @@
     "dev": "effect-rune run app/main.ts --watch",
     "check": "tsc --noEmit",
     "test": "node scripts/smoke.mjs",
-    "package": "effect-rune package app/main.ts"
+    "package": "effect-rune package app/main.ts",
+    "site:build": "tsc -p site && node site/build.ts",
+    "site:dev": "npm run site:build && wrangler dev --local",
+    "site:check": "npm run site:build && node site/check.mjs",
+    "site:deploy": "npm run site:check -- --release && wrangler deploy"
   },
   "effectRune": {
     "title": "PvPRank Studio",
@@ -26,6 +30,9 @@
     "effect": "4.2.0"
   },
   "devDependencies": {
-    "typescript": "5.9.3"
+    "@types/node": "24.19.5",
+    "playwright": "1.66.0",
+    "typescript": "5.9.3",
+    "wrangler": "4.173.1"
   }
 }

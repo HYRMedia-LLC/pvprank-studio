@@ -1,0 +1,436 @@
+import pkg from "../../package.json" with { type: "json" }
+
+export type Guide = {
+  slug: string
+  title: string
+  summary: string
+  sections: {
+    title: string
+    text?: string
+    steps?: string[]
+    code?: string
+    note?: string
+    image?: "charm" | "format-preview" | "roster" | "experiments" | "baseline" | "unpin"
+    alt?: string
+  }[]
+}
+
+export const guides: Guide[] = [
+  {
+    slug: "docs/install",
+    title: "Install and update Studio",
+    summary: "Check your download, open Willpower Cup, and update the desktop app.",
+    sections: [
+      {
+        title: "Check the package",
+        text: "Studio " + pkg.version + " is a development build. Get the [desktop package and checksums](/download) for your computer. Replace `FILE` with the path to the package.",
+        steps: [
+          "On macOS, run `shasum -a 256 \"FILE\"`. On Windows, run `Get-FileHash -LiteralPath 'FILE' -Algorithm SHA256` in PowerShell. On Linux, run `sha256sum \"FILE\"`.",
+          "Compare the result with the SHA-256 checksum for that filename. If the values differ, stop and download the package again."
+        ]
+      },
+      {
+        title: "Install on macOS",
+        text: "The universal ZIP works on Apple Silicon and Intel Macs. Extract the ZIP. Drag **PvPRank Studio** to the Applications folder. Open the app there."
+      },
+      {
+        title: "Install on Windows",
+        text: "The x64 MSI is unsigned. Open the verified MSI and follow the installer prompts. Start **PvPRank Studio** from the Start menu."
+      },
+      {
+        title: "Run on Linux",
+        text: "Choose the x64 or ARM64 AppImage for your processor. In the download folder, replace `FILE.AppImage` with the filename.",
+        code: "chmod +x \"FILE.AppImage\"\n\"./FILE.AppImage\"",
+        note: "If FUSE is unavailable, run `APPIMAGE_EXTRACT_AND_RUN=1 \"./FILE.AppImage\"`."
+      },
+      {
+        title: "Check the first run",
+        text: "Studio opens Willpower Cup and runs the rankings on your computer. Wait for **Complete** and 334 eligible forms. You can [test the Gardevoir ban](/tutorials/willpower) offline without an account.",
+        image: "baseline",
+        alt: "Willpower Cup with the original rules and 334 eligible forms in Rankings."
+      },
+      {
+        title: "Update the app",
+        text: "If you have Studio 0.2.0 or earlier, install the new package manually. In Studio 0.3.0 and later, you can check GitHub for updates from the app.",
+        steps: [
+          "Save your revision. Select **Updates** in the status bar. Keep **Include prereleases** selected to get development builds.",
+          "Select **Check for updates**. If an update is available, read **Release notes**.",
+          "Wait for active tasks to finish. Select **Download and install**. Keep Studio open during the download.",
+          "On Windows, follow the installer prompts. On macOS and Linux, quit Studio after installation. Reopen the app. On Linux, use the same AppImage path.",
+          "Select **Updates** to check the installed version. Open **Formats & history** to find your saved revision."
+        ],
+        note: "If no signed update is available for your platform, check the release notes for a package. Update the [CLI](/docs/cli) separately."
+      }
+    ]
+  },
+  {
+    slug: "docs/rules",
+    title: "Set cup rules",
+    summary: "Choose who can enter the cup and check why a specific form qualifies.",
+    sections: [
+      {
+        title: "Choose a starting format",
+        text: "Select **Formats & history** in the sidebar. In the **Cup** menu, the same command is **Formats and history**.",
+        steps: [
+          "For a blank cup, select **New format**. For a local copy of a bundled cup, open **Community** and select a cup.",
+          "In **Cup rules**, enter a **Cup name**. Set the **CP limit** to 500, 1,500, 2,500, or **Master**.",
+          "To change the default level cap of 50, open **Rule tools** and select **Advanced**. Enter a whole number from 1 to 51. Select **Apply rules**, then **Close**."
+        ]
+      },
+      {
+        title: "Set type and form restrictions",
+        steps: [
+          "Under **Eligibility**, select the type list. Under **Allow**, select the types that qualify. A match on either type is enough. An empty list permits all types.",
+          "Under **Exclude**, select any types to reject. Select **Done**.",
+          "Select the ban count. In **Bans**, enter IDs separated by commas. A base ID such as `gardevoir` also covers its Shadow and XS forms.",
+          "For a single exception, enter an exact ID such as `gardevoir_shadow` in **Exceptions**. An exception takes priority over a ban or type filter.",
+          "Select **Done**. Check **Allow Shadow** and **Allow Mega** against the rules for your cup."
+        ]
+      },
+      {
+        title: "Check a decision",
+        steps: [
+          "Open **Rule tools**. In **Eligibility**, enter an **Exact form ID**. Select **Explain** to see the decision and its reasons.",
+          "Select **Close**, then **Run rankings**. Check the eligible count before you select **Save revision**."
+        ],
+        note: "A form can qualify on its own and still break a team rule. [Check a roster of six](/tutorials/roster) before you share the rules."
+      },
+      {
+        title: "Combine filters",
+        text: "In **Rule tools**, select **Advanced**. The example below requires a Dark type and excludes Shadow forms. It replaces the contents of **Advanced rules (JSON)**. Save any rules you want to keep first.",
+        code: '{\n  "eligibility": {\n    "and": [{"type": "dark"}, {"not": {"tag": "shadow"}}]\n  }\n}',
+        note: "Select **Apply rules** before you check a form. A move filter checks what a form can learn. To choose what it uses in battle, [set its moves](/docs/rankings)."
+      }
+    ]
+  },
+  {
+    slug: "docs/rankings",
+    title: "Read rankings and matchups",
+    summary: "Inspect a battle, change a moveset, and find the opponents that change the result.",
+    sections: [
+      {
+        title: "Run one scenario",
+        text: "In **Cup rules**, set **Shields per side** to 0, 1, or 2. Select **Run rankings**. Wait for **Complete**. If you see **Out of date**, the table still shows the last run.",
+        note: "Quick analysis uses default individual values, zero starting energy, and equal shields. Studio simulates one-on-one battles. Team battles and tournament observations are still in development."
+      },
+      {
+        title: "Inspect a loss",
+        steps: [
+          "In **Rankings**, search by form, type, or move. Select a row to see its moves and **Matchups**.",
+          "Select **Losses**. Choose an opponent to see **Raw ratings**. The first value belongs to the form you selected. The higher value wins. Equal values indicate a tie.",
+          "Select **Inspect opponent** to examine the other form, or **Back to matchups** to return to the list. Select **Done** to close the details."
+        ],
+        note: "The ratings can add up to 999. Read both values. For example, Shadow Murkrow loses to Alolan Raichu by 162 to 837 in the original Willpower Cup."
+      },
+      {
+        title: "Test a different moveset",
+        steps: [
+          "Open **Compare**. Select **Pin current run** to keep this result as the baseline for several tests.",
+          "In **Rankings**, select a form. Select **Choose moves** or **Edit fixed moves**.",
+          "Choose a **Fast move** and one or two charged moves. Select **Apply**, then **Run rankings**. Only this form gets the fixed moves.",
+          "Open **Compare**. Check **Before** and **Now**. Select a form present in both runs, then select **Flips** to see where the winner changed."
+        ],
+        note: "To restore move selection by the engine, select **Edit fixed moves**, then **Use automatic moves**. Run the rankings again."
+      },
+      {
+        title: "Return to recent runs",
+        text: "In **Compare**, select **Use recent runs**. **Previous** shows the last run with different inputs. **Current** shows the latest run. If you repeat a run without changes, Studio keeps the same comparison.",
+        note: "If you have only one result, change a rule or a move and select **Run rankings**. A form must appear in both runs for **Flips** to be available."
+      },
+      {
+        title: "Inspect the simulated field",
+        text: "Open **Meta**. Select **Start** to see equal weights. Use **Next** to see how the model shifts weight toward forms that beat the previous field. Select **Last** to check whether the field settled, repeated, or remained unresolved.",
+        note: "The original Willpower Cup remains unresolved after 50 rounds. These percentages describe a simulated field. [Balance](/docs/balance) gives all forms equal weight."
+      }
+    ]
+  },
+  {
+    slug: "docs/balance",
+    title: "Check cup balance",
+    summary: "Find one-sided battles, inspect counters, and compare proposed rule changes.",
+    sections: [
+      {
+        title: "Read the three targets",
+        text: "Run the rankings and open **Balance**. Lower values are better. These experimental targets give each eligible form equal weight. They cannot establish team balance."
+      },
+      {
+        title: "How often is a battle one-sided?",
+        text: "**Hard pairs** measures the share of matchups with a winning rating of at least 700. The goal is 45% or less. The count excludes battles between identical forms."
+      },
+      {
+        title: "Which form limits the field?",
+        text: "**Peak pressure** rises when a form wins often, wins decisively, and has few counters. The goal is 50% or less. Select a form under **Highest pressure** to inspect its losses. A counter must beat that form and score at least 45% of the possible points across the field."
+      },
+      {
+        title: "How severe are counter cycles?",
+        text: "In a cycle, A beats B, B beats C, and C beats A. **Cycle exposure** uses the weakest win in each cycle and zero for other groups of three. The goal is 3% or less. Select a pair under **Counter cycles** to check both ratings."
+      },
+      {
+        title: "Test an alternative",
+        steps: [
+          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of bans, exceptions, and type or form changes.",
+          "Check the edits and the number of original species that remain. Use **Show more alternatives** to inspect the next ten results.",
+          "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
+          "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
+        ],
+        note: "The search covers a subset of possible edits. **Stop search** finishes the current ranking and keeps completed tests. [Try the Willpower search](/tutorials/optimize) to see what a lower score can cost."
+      }
+    ]
+  },
+  {
+    slug: "docs/projects",
+    title: "Save and share projects",
+    summary: "Keep the original rules, test a branch, and choose an export for another organizer.",
+    sections: [
+      {
+        title: "Make a branch",
+        steps: [
+          "Select **Save revision** to keep the original draft on this computer. Open **Formats & history**. In **Local**, find the cup by name or revision ID.",
+          "Select the revision you want to change. Edit the rules. Select **Run rankings**, then **Save revision**.",
+          "Open **Formats & history** again. Check the parent ID under the new revision. To test a different idea, open the same parent and save another edit."
+        ],
+        note: "A project can hold 256 revisions across all branches. If you reach the limit, use **Save as new project** for the next edit."
+      },
+      {
+        title: "Move a project to another computer",
+        steps: [
+          "Save the draft you want the other organizer to open. Select **Formats & history**, then **Export** and **Studio project**.",
+          "Share the JSON file. It includes every saved branch, the rules, and the game data. It excludes calculated rankings, account data, and publication links.",
+          "On the other computer, select **Formats & history**, then **Import project**. Choose the file. Studio assigns new revision IDs and keeps the parent links.",
+          "Select **Run rankings** to calculate the results again."
+        ],
+        note: "Studio accepts files up to 4 MiB with the same engine, method, and game data. If a checksum fails, request an unchanged copy."
+      },
+      {
+        title: "Share only the rules or results",
+        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for the tournament rules or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. In the matrix, read the attacker row against the opponent column.",
+        note: "For **GO search**, copy only the first line into Pokémon GO. Check the warnings below it. Verify each form and roster in Studio."
+      },
+      {
+        title: "Exchange rules with other tools",
+        text: "In PvPoke Custom Rankings, set `Use League Default Movesets` to `Force`. Turn off `Exclude Low-Performing Pokemon`. Use a level cap of 50 or less and at most 100 move overrides.",
+        steps: [
+          "To import the settings into Studio, open **Formats & history**. Select **Import PvPoke JSON** and choose the settings file.",
+          "To export from Studio, use one shield per side. Open **Formats & history** and select **Export PvPoke JSON**. Studio stops if the export would omit a rule."
+        ],
+        note: "For PvPRank, follow the [Nightfall Cup import](/tutorials/import). Use a format file with rules. A rankings download contains scores only."
+      }
+    ]
+  },
+  {
+    slug: "docs/publish",
+    title: "Publish a new format",
+    summary: "Check the rules offline, then review the official PvPRank rankings before you publish.",
+    sections: [
+      {
+        title: "Prepare a local revision",
+        text: "You can stop after the local checks. Online publication requires a PvPRank Editor account and a service that supports Studio connections and private drafts.",
+        steps: [
+          "Run the rankings. Open **Publish**. Check the cup name, eligible forms, and roster limits.",
+          "If Studio lists required changes, review them before you select **Apply roster rules & rank**. This changes your local draft.",
+          "Select **Save revision locally** if shown. If the rankings are out of date, select **Run rankings**."
+        ],
+        note: "If the service is unavailable, [export a rulesheet](/docs/projects) for your event."
+      },
+      {
+        title: "Stage a private draft",
+        text: "Staging sends the cup name, eligibility rules, and roster rules to PvPRank. It uses one ranking run from your quota. Your local history, simulation settings, and rankings stay on your computer.",
+        steps: [
+          "Select **Sign in with Discord**. Enter the Studio code in the PvPRank browser window. Approve only a request you started.",
+          "Select **Check connection**. Verify the account name. Access lasts 30 minutes for one new format.",
+          "Select **Stage private draft & rank**. Use **Refresh status** to check the official run. The draft stays private during the run."
+        ]
+      },
+      {
+        title: "Review the public result",
+        text: "PvPRank chooses its own moves and battle settings. Studio blocks publication during an active ranking run or if the eligible forms differ. If the remote draft changes, review it again.",
+        steps: [
+          "Check the rank and move changes. Review any eligible forms below the Leads cutoff. Select **Preview official rankings** to inspect the official result.",
+          "Enter a **Public URL ending**. Select **Review publication**. Check the account, revision, ranking set, and URL.",
+          "Publication lets anyone view and download the format. Select **Confirm publication** only when you are ready to share it. Otherwise, select **Cancel**.",
+          "After publication, select **Open public page**. Use **Manage format on PvPRank** to change or unpublish the format."
+        ],
+        note: "**Disconnect** clears access in Studio. Your browser keeps its own session."
+      }
+    ]
+  },
+  {
+    slug: "docs/cli",
+    title: "Use the command line",
+    summary: "Repeat a desktop analysis with the bundled examples and save the evidence as JSON.",
+    sections: [
+      {
+        title: "Open the CLI folder",
+        text: "Download the [CLI package](/download) for your platform. Extract it and keep the `examples` folder beside the executable. Open a terminal in that directory. On Windows, replace `./pvprank-studio` with `.\\pvprank-studio.exe`.",
+        code: "./pvprank-studio --help",
+        note: "The CLI and desktop app share the local library. To use a separate library, set `PVPRANK_STUDIO_HOME` before you start either client."
+      },
+      {
+        title: "Reproduce the Gardevoir test",
+        text: "The first command writes a report for 334 forms. The comparison adds both Gardevoir forms with Charm. Look for `gardevoir_shadow` with a `newRank` of 3.",
+        code: "./pvprank-studio analyze examples/willpower.json --matrix > baseline.json\n./pvprank-studio compare examples/willpower.json examples/charm.json",
+        note: "Keep `source` and `draft` with the report. They identify the engine, game data, method, and inputs. Both axes of `report.matrix` follow `report.rows`."
+      },
+      {
+        title: "Check a rule and export a rulesheet",
+        text: "Use a draft as input. The first command explains the ban. The second writes a Markdown file. Use `-` in place of a file to read JSON from standard input.",
+        code: "./pvprank-studio explain examples/roster.json gardevoir\n./pvprank-studio export rulesheet examples/roster.json > rules.md"
+      },
+      {
+        title: "Import and save Nightfall Cup",
+        text: "The first command adds a local revision. The second lists saved revisions. Use `history ID` with the revision ID to print that draft.",
+        code: "./pvprank-studio import-pvprank examples/pvprank.json --save\n./pvprank-studio history"
+      },
+      {
+        title: "Test changes offline",
+        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, and the stop reason. Use `prepare-pvprank` to check the rules locally without sending a draft.",
+        code: "./pvprank-studio optimize examples/willpower.json > trials.json\n./pvprank-studio prepare-pvprank examples/willpower.json"
+      }
+    ]
+  },
+  {
+    slug: "tutorials/willpower",
+    title: "Lift the Gardevoir ban",
+    summary: "Add both Gardevoir forms to Willpower Cup and see how one move changes the winner.",
+    sections: [
+      {
+        title: "Save the original cup",
+        text: "Start with the Willpower Cup that opens in Studio. To reset the example, select **Formats & history**, then **Willpower Cup** and **Run rankings**.",
+        steps: [
+          "Wait for **Complete**. Check that the cup has 334 eligible forms, a 1,500 CP limit, and one shield per side.",
+          "Select **Save revision**. Open **Rule tools**. Enter `gardevoir` in **Exact form ID** and select **Explain**. The ban excludes Gardevoir.",
+          "Select **Close** to return to the cup."
+        ]
+      },
+      {
+        title: "Rank both forms with Charm",
+        steps: [
+          "In **Cup rules**, select **Gardevoir example**. Set **Gardevoir forms** to **Both**. Set **Gardevoir fast move** to **Charm**.",
+          "Select **Run rankings**. The field grows to 336 forms. Shadow Gardevoir ranks third and regular Gardevoir ranks seventh.",
+          "Select **Save revision**. In **Rankings**, select **Gardevoir (Shadow)**. Check that its charged moves are Synchronoise and Triple Axel."
+        ],
+        image: "charm",
+        alt: "Gardevoir (Shadow) at rank 3 with Charm, Synchronoise, and Triple Axel in a field of 336 forms."
+      },
+      {
+        title: "Compare the two fields",
+        steps: [
+          "Under **Matchups**, search for `murkrow`. Select **Murkrow (Shadow)**. Shadow Gardevoir wins by 778 to 221.",
+          "Close the details with **Done**. Open **Compare**. If a run is pinned, select **Use recent runs**.",
+          "Check that **Previous** has 334 forms and **Current** has 336 forms. Both Gardevoir rows show **New**."
+        ],
+        note: "To keep the Charm result for several tests, select **Pin current run**. Select **Use recent runs** to return to this comparison before the next step.",
+        image: "unpin",
+        alt: "Compare shows 334 forms before the change and 336 after it. Both Gardevoir forms are new."
+      },
+      {
+        title: "Reverse the matchup",
+        steps: [
+          "In **Gardevoir example**, change only the fast move to **Confusion**. Select **Run rankings**.",
+          "Open **Compare**. Shadow Gardevoir drops from rank 3 to rank 110. Select its row and open **Flips**.",
+          "Find **Murkrow (Shadow)** again. Shadow Gardevoir now loses by 248 to 751."
+        ],
+        note: "The same 336 forms qualify in both runs. [Open the saved Charm revision](/docs/projects) to test a different shield count."
+      }
+    ]
+  },
+  {
+    slug: "tutorials/import",
+    title: "Import Nightfall Cup",
+    summary: "Preview a PvPRank format file, check the roster limits, and rank a local copy.",
+    sections: [
+      {
+        title: "Get the rules",
+        text: "Save the [Nightfall Cup JSON file](/examples/pvprank.json) as `pvprank.json`. If your browser displays the JSON, save the page as a JSON file. The remaining steps work offline.",
+        steps: [
+          "In Studio, select **Formats & history**. Open **PvPRank**.",
+          "Select **Import PvPRank JSON** and choose the file. The preview shows **Nightfall Cup**. Your current draft stays open behind it."
+        ],
+        note: "If the import fails, check that the file contains rules. A rankings download cannot recreate the cup."
+      },
+      {
+        title: "Check the preview",
+        text: "Look for Dark and Ghost as the allowed types. The cup excludes Fairy types and bans Umbreon. Machamp is an exception. The roster must include one to three Ghost types. Machamp costs 2.5 of the eight available points.",
+        image: "format-preview",
+        alt: "Nightfall Cup preview with a Ghost limit, an eight-point roster budget, and a cost of 2.5 points for Machamp."
+      },
+      {
+        title: "Calculate local rankings",
+        steps: [
+          "Select **Open local copy**. The cup name changes to Nightfall Cup.",
+          "Select **Run rankings**. Wait for **Complete**. Check for 160 eligible forms and 12,720 matchups.",
+          "Select **Save revision**. Open **Formats & history** to find Nightfall Cup under **Local**."
+        ],
+        note: "For a live format, open **PvPRank** and select **Browse public formats**. You can also enter a public format link or slug and select **Preview**. Studio uses its own data and movesets. Local scores can differ from published scores."
+      }
+    ]
+  },
+  {
+    slug: "tutorials/roster",
+    title: "Fix an illegal roster",
+    summary: "Keep the same six Pokémon and point total. Change one pick to make the selected team legal.",
+    sections: [
+      {
+        title: "Load the roster rules",
+        steps: [
+          "Select **Formats & history**, then **Willpower Cup**. Select **Run rankings**. Wait for 334 eligible forms.",
+          "Open **Rule tools** and select **Advanced**. Select **Load example**. The example sets a six-point budget and requires a Psychic type in the selected three.",
+          "Select **Apply rules**. Check the new count of eligible forms. Leave the last rankings in place for this test."
+        ]
+      },
+      {
+        title: "Find the violation",
+        steps: [
+          "Open **Roster**. Select **Use top six from last run**. Studio fills both fields and selects the first three forms.",
+          "Select **Check roster**. Studio shows **Illegal roster** · **Points 6**. The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."
+        ],
+        image: "roster",
+        alt: "The roster costs six points, but the selected three have no Psychic type."
+      },
+      {
+        title: "Select Metang",
+        text: "Metang is a Psychic type on the registered roster. Replace Annihilape with Metang in the selected three.",
+        steps: [
+          "Leave **Registered roster of six** unchanged. In **Selected three (optional)**, enter `murkrow_shadow,murkrow,metang`.",
+          "Select **Check roster**. The result changes to **Legal roster** · **Points 6**. The cost stays the same.",
+          "Select **Close**, then **Run rankings** to apply the new eligibility rules to the field."
+        ],
+        note: "To check only the registered six, clear the selected three before you select **Check roster**."
+      }
+    ]
+  },
+  {
+    slug: "tutorials/optimize",
+    title: "Test a rule change",
+    summary: "Compare the best Willpower Cup result with the original field before you keep the edits.",
+    sections: [
+      {
+        title: "Record the starting values",
+        steps: [
+          "Select **Formats & history**, then **Willpower Cup**. Select **Run rankings**. Wait for 334 eligible forms.",
+          "Select **Save revision**. Open **Compare**. If a run is pinned, select **Use recent runs**.",
+          "Open **Balance**. The original cup meets none of the three targets. Hard pairs account for 59.08% of matchups."
+        ]
+      },
+      {
+        title: "Inspect the best result",
+        steps: [
+          "Open **Optimize** and select **Test changes**. Let the search finish. Studio reports that it stopped after 32 tests without a better result.",
+          "Read the first alternative. Its 11 edits include a ban on Shadow forms and a change to allow Megas.",
+          "Check the species count. The new cup has 342 eligible species, but only 160 of the original 217 remain."
+        ],
+        note: "For this result, let Studio finish every test. If you select **Stop search**, you see only the alternatives that Studio has completed."
+      },
+      {
+        title: "Decide which rules to keep",
+        steps: [
+          "Select **Try & rank** on the first alternative. Studio opens **Balance**. Wait for **Complete**.",
+          "Compare **Previous** and **Current**. Peak pressure falls to 40.81% and cycle exposure to 2.49%. Hard pairs fall to 50.53%, above the 45% target.",
+          "Open **Compare** to check which forms left. If you need to keep Shadow forms, select **Undo**, then **Run rankings**. To keep the edits instead, select **Save revision**."
+        ],
+        image: "experiments",
+        alt: "Balance compares the original cup with the revised rules. The revised cup meets two of the three targets."
+      }
+    ]
+  }
+]
