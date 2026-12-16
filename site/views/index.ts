@@ -216,6 +216,7 @@ function download(h: H) {
     h.div.class("actions").children(
       h.a.class("text-link").attr("href", "/docs/install").children("Installation guide", icon(h, "arrow")),
       h.a.class("text-link").attr("href", assets + "/SHA256SUMS").children("SHA256SUMS"),
+      h.a.class("text-link").attr("href", assets + "/SHA256SUMS.sig").children("Signature"),
       h.a.class("text-link").attr("href", `${repo}/releases/tag/${release}`).children("Release notes")
     )
   )

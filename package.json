@@ -14,7 +14,7 @@
     "site:build": "tsc -p site && node site/build.ts",
     "site:dev": "npm run site:build && wrangler dev --local",
     "site:check": "npm run site:build && node site/check.mjs",
-    "site:deploy": "npm run site:build && wrangler deploy"
+    "site:deploy": "npm run site:check -- --release && wrangler deploy"
   },
   "effectRune": {
     "title": "PvPRank Studio",

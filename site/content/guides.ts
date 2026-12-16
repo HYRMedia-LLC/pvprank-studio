@@ -1,3 +1,5 @@
+import pkg from "../../package.json" with { type: "json" }
+
 export type Guide = {
   slug: string
   title: string
@@ -8,7 +10,7 @@ export type Guide = {
     steps?: string[]
     code?: string
     note?: string
-    image?: "charm" | "format-preview" | "roster" | "experiments" | "baseline"
+    image?: "charm" | "format-preview" | "roster" | "experiments" | "baseline" | "unpin"
     alt?: string
   }[]
 }
@@ -21,7 +23,7 @@ export const guides: Guide[] = [
     sections: [
       {
         title: "Check the package",
-        text: "Studio 0.3.0 is a development build. Get the [desktop package and checksums](/download) for your computer. Replace `FILE` with the path to the package.",
+        text: "Studio " + pkg.version + " is a development build. Get the [desktop package and checksums](/download) for your computer. Replace `FILE` with the path to the package.",
         steps: [
           "On macOS, run `shasum -a 256 FILE`. On Windows, run `Get-FileHash FILE -Algorithm SHA256` in PowerShell. On Linux, run `sha256sum FILE`.",
           "Compare the result with the SHA-256 checksum for that filename. If the values differ, stop and download the package again."
@@ -49,12 +51,13 @@ export const guides: Guide[] = [
       },
       {
         title: "Update the app",
-        text: "For versions through 0.2.0, install the new package manually. In 0.3.0, Studio checks GitHub when you request an update.",
+        text: "If you have Studio 0.2.0 or earlier, install the new package manually. In Studio 0.3.0 and later, you can check GitHub for updates from the app.",
         steps: [
-          "Select **Updates** in the status bar. For stable releases only, clear **Include prereleases**.",
+          "Save your revision. Select **Updates** in the status bar. Keep **Include prereleases** selected to get development builds.",
           "Select **Check for updates**. If an update is available, read **Release notes**.",
-          "Save the current revision and wait for active tasks to finish. Select **Download and install**. Keep Studio open during the download.",
-          "On Windows, follow the installer prompts. On macOS and Linux, quit Studio after installation. Reopen the app. On Linux, use the same AppImage path."
+          "Wait for active tasks to finish. Select **Download and install**. Keep Studio open during the download.",
+          "On Windows, follow the installer prompts. On macOS and Linux, quit Studio after installation. Reopen the app. On Linux, use the same AppImage path.",
+          "Select **Updates** to check the installed version. Open **Formats & history** to find your saved revision."
         ],
         note: "If no signed update is available for your platform, check the release notes for a package. Update the [CLI](/docs/cli) separately."
       }
@@ -108,7 +111,7 @@ export const guides: Guide[] = [
       {
         title: "Run one scenario",
         text: "In **Cup rules**, set **Shields per side** to 0, 1, or 2. Select **Run rankings**. Wait for **Complete**. If you see **Out of date**, the table still shows the last run.",
-        note: "Quick analysis uses default individual values, zero starting energy, and equal shields. Studio 0.3.0 simulates one-on-one battles. Team battles and tournament observations are still in development."
+        note: "Quick analysis uses default individual values, zero starting energy, and equal shields. Studio simulates one-on-one battles. Team battles and tournament observations are still in development."
       },
       {
         title: "Inspect a loss",
@@ -127,7 +130,12 @@ export const guides: Guide[] = [
           "Choose a **Fast move** and one or two charged moves. Select **Apply**, then **Run rankings**. Only this form gets the fixed moves.",
           "Open **Compare**. Check **Before** and **Now**. Select a form present in both runs, then select **Flips** to see where the winner changed."
         ],
-        note: "To restore move selection by the engine, select **Edit fixed moves**, then **Use automatic moves**. Run the rankings again. Select **Use recent runs** in **Compare** to release the baseline."
+        note: "To restore move selection by the engine, select **Edit fixed moves**, then **Use automatic moves**. Run the rankings again."
+      },
+      {
+        title: "Return to recent runs",
+        text: "In **Compare**, select **Use recent runs**. **Previous** shows the last run with different inputs. **Current** shows the latest run. If you repeat a run without changes, Studio keeps the same comparison.",
+        note: "If you have only one result, change a rule or a move and select **Run rankings**. A form must appear in both runs for **Flips** to be available."
       },
       {
         title: "Inspect the simulated field",
@@ -191,7 +199,7 @@ export const guides: Guide[] = [
           "On the other computer, select **Formats & history**, then **Import project**. Choose the file. Studio assigns new revision IDs and keeps the parent links.",
           "Select **Run rankings** to calculate the results again."
         ],
-        note: "Studio 0.3.0 accepts files up to 4 MiB with the same engine, method, and game data. If a checksum fails, request an unchanged copy."
+        note: "Studio accepts files up to 4 MiB with the same engine, method, and game data. If a checksum fails, request an unchanged copy."
       },
       {
         title: "Share only the rules or results",
@@ -283,7 +291,7 @@ export const guides: Guide[] = [
     sections: [
       {
         title: "Save the original cup",
-        text: "Start with the Willpower Cup that opens in Studio 0.3.0. To reset the example, select **Formats & history**, then **Willpower Cup** and **Run rankings**.",
+        text: "Start with the Willpower Cup that opens in Studio. To reset the example, select **Formats & history**, then **Willpower Cup** and **Run rankings**.",
         steps: [
           "Wait for **Complete**. Check that the cup has 334 eligible forms, a 1,500 CP limit, and one shield per side.",
           "Select **Save revision**. Open **Rule tools**. Enter `gardevoir` in **Exact form ID** and select **Explain**. The ban excludes Gardevoir.",
@@ -301,10 +309,19 @@ export const guides: Guide[] = [
         alt: "Gardevoir (Shadow) at rank 3 with Charm, Synchronoise, and Triple Axel in a field of 336 forms."
       },
       {
-        title: "Reverse the matchup",
+        title: "Compare the two fields",
         steps: [
           "Under **Matchups**, search for `murkrow`. Select **Murkrow (Shadow)**. Shadow Gardevoir wins by 778 to 221.",
           "Close the details with **Done**. Open **Compare**. If a run is pinned, select **Use recent runs**.",
+          "Check that **Previous** has 334 forms and **Current** has 336 forms. Both Gardevoir rows show **New**."
+        ],
+        note: "To keep the Charm result for several tests, select **Pin current run**. Select **Use recent runs** to return to this comparison before the next step.",
+        image: "unpin",
+        alt: "Compare shows 334 forms before the change and 336 after it. Both Gardevoir forms are new."
+      },
+      {
+        title: "Reverse the matchup",
+        steps: [
           "In **Gardevoir example**, change only the fast move to **Confusion**. Select **Run rankings**.",
           "Open **Compare**. Shadow Gardevoir drops from rank 3 to rank 110. Select its row and open **Flips**.",
           "Find **Murkrow (Shadow)** again. Shadow Gardevoir now loses by 248 to 751."
@@ -361,7 +378,7 @@ export const guides: Guide[] = [
         title: "Find the violation",
         steps: [
           "Open **Roster**. Select **Use top six from last run**. Studio fills both fields and selects the first three forms.",
-          "Select **Check roster**. Studio shows **Illegal roster** and **Points 6**. Read the violation below the total."
+          "Select **Check roster**. Studio shows **Illegal roster** and **Points 6**. The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."
         ],
         image: "roster",
         alt: "The roster costs six points, but the selected three have no Psychic type."

@@ -15,7 +15,7 @@ Use the version badge, **Download Studio**, or **Download**. Select **Docs** or 
 
 Preconditions: The site build passes the doctor check. GitHub has the release.
 
-- Run `node site/check.mjs --release`. Check the links in `web/links.json` against the release. Each platform has an app and a CLI archive.
+- Run `node site/check.mjs --release`. Check the ten links in `web/links.json` against the release. Each platform has an app and a CLI archive. Check the checksum list and its signature.
 - Open **Installation guide**. Expect the checksum procedure and an unsigned Windows notice.
 - Use **Menu** and press Escape. Reopen it and select **Docs**, then **Tutorials**. Check each guide URL and the matching title.
 - Open `/docs/missing`. Expect HTTP 404. Use **Go to overview** to return home.

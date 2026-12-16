@@ -93,7 +93,7 @@ try {
   await link("Download").click()
   await checkPage("/download")
   await capture("download")
-  assert.equal(downloads.size, 9)
+  assert.equal(downloads.size, 10)
   const notes = "https://github.com/HYRMedia-LLC/pvprank-studio/releases/tag/" + version
   assert.equal(await link("Release notes").getAttribute("href"), notes)
   for (const href of downloads) assert(href.includes("/releases/download/" + version + "/"), href)

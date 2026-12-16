@@ -52,6 +52,10 @@ Run `npm run site:check -- --release` to check the pages, links, and package nam
 This check uses Chromium and public GitHub release metadata. It does not install the packages.
 Use the package checks below for each platform.
 
+Pull requests and pushes check the site against the local build. A new version can pass these checks
+before its packages are public. A published release, a manual workflow run, and the deployment command
+also check the downloads against GitHub. Publish the release before you deploy its guides.
+
 For an approved deployment, run `npm run site:deploy` with access to the Cloudflare zone.
 Run `node site/check.mjs --live --release` to check the public site.
 

@@ -23,9 +23,16 @@ for (const guide of guides) {
   }
 }
 const outcomes = {
-  willpower: { baseline: ["334"], charm: ["336"], win: ["778  /  221"], flip: ["#110", "248  /  751"] },
+  willpower: {
+    baseline: ["334"], charm: ["336"], win: ["778  /  221"], flip: ["#110", "248  /  751"],
+    unpin: ["Previous  ·  Willpower Cup", "334 forms  ·  59.1% hard", "Current  ·  Willpower Cup", "336 forms  ·  59.1% hard", "New"]
+  },
   import: { "local-copy": ["160", "12,720"] },
-  roster: { roster: ["Illegal roster  ·  Points 6"], legal: ["Legal roster  ·  Points 6"] },
+  roster: {
+    roster: ["Illegal roster  ·  Points 6",
+      "The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."],
+    legal: ["Legal roster  ·  Points 6"]
+  },
   optimize: { experiments: ["59.08%", "50.53%", "40.81%", "2.49%"] }
 }
 for (const [slug, captures] of Object.entries(outcomes)) {
@@ -41,7 +48,7 @@ for (const [slug, captures] of Object.entries(outcomes)) {
     }
   }
 }
-const screens = ["baseline", "dark", "charm", "format-preview", "roster", "experiments"]
+const screens = ["baseline", "dark", "charm", "unpin", "format-preview", "roster", "experiments"]
 if (process.argv.includes("--update")) {
   for (const name of screens) copyFileSync(join(proof, name + ".png"), "site/public/screens/" + name + ".png")
   writeFileSync("site/results.json", JSON.stringify(results, null, 2) + "\n")

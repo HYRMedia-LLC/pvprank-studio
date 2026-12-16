@@ -1,5 +1,10 @@
 name: Studio checks
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+  release:
+    types: [published]
 permissions:
   contents: read
 jobs:
@@ -35,4 +40,4 @@ jobs:
           npm test
           node site/fixtures.mjs
           npx playwright install chromium --only-shell
-          npm run site:check -- --release
+          npm run site:check -- ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && '--release' || '' }}

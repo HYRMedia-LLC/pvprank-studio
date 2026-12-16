@@ -16,6 +16,7 @@ Open **Fix an illegal roster** on the home page or in **Tutorials**. In Willpowe
 Preconditions: Keep the initial Willpower rankings for **Use top six from last run**.
 
 - Run `npm test`. Select **Load example**, **Apply rules**, **Roster**, **Use top six from last run**, and **Check roster**. Expect **Illegal roster** and six points in `roster.png`.
+- Check the message below the total. It must identify the missing Psychic type and name Murkrow (Shadow), Murkrow, and Annihilape. Compare the full message with the tutorial.
 - Change **Selected three (optional)** to `murkrow_shadow,murkrow,metang`. Check again. Expect **Legal roster** and six points in `legal.png`.
 
 ## Gotchas
