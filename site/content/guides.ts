@@ -25,7 +25,7 @@ export const guides: Guide[] = [
         title: "Check the package",
         text: "Studio " + pkg.version + " is a development build. Get the [desktop package and checksums](/download) for your computer. Replace `FILE` with the path to the package.",
         steps: [
-          "On macOS, run `shasum -a 256 FILE`. On Windows, run `Get-FileHash FILE -Algorithm SHA256` in PowerShell. On Linux, run `sha256sum FILE`.",
+          "On macOS, run `shasum -a 256 \"FILE\"`. On Windows, run `Get-FileHash -LiteralPath 'FILE' -Algorithm SHA256` in PowerShell. On Linux, run `sha256sum \"FILE\"`.",
           "Compare the result with the SHA-256 checksum for that filename. If the values differ, stop and download the package again."
         ]
       },
@@ -40,8 +40,8 @@ export const guides: Guide[] = [
       {
         title: "Run on Linux",
         text: "Choose the x64 or ARM64 AppImage for your processor. In the download folder, replace `FILE.AppImage` with the filename.",
-        code: "chmod +x FILE.AppImage\n./FILE.AppImage",
-        note: "If FUSE is unavailable, run `APPIMAGE_EXTRACT_AND_RUN=1 ./FILE.AppImage`."
+        code: "chmod +x \"FILE.AppImage\"\n\"./FILE.AppImage\"",
+        note: "If FUSE is unavailable, run `APPIMAGE_EXTRACT_AND_RUN=1 \"./FILE.AppImage\"`."
       },
       {
         title: "Check the first run",
@@ -208,7 +208,11 @@ export const guides: Guide[] = [
       },
       {
         title: "Exchange rules with other tools",
-        text: "For PvPoke Custom Rankings, open **Formats & history**. Select **Import PvPoke JSON** or **Export PvPoke JSON**. Use default movesets, disable the low performer filter, and limit move overrides to 100. Export requires one shield. Studio stops if an export would omit a rule.",
+        text: "In PvPoke Custom Rankings, set `Use League Default Movesets` to `Force`. Turn off `Exclude Low-Performing Pokemon`. Use a level cap of 50 or less and at most 100 move overrides.",
+        steps: [
+          "To import the settings into Studio, open **Formats & history**. Select **Import PvPoke JSON** and choose the settings file.",
+          "To export from Studio, use one shield per side. Open **Formats & history** and select **Export PvPoke JSON**. Studio stops if the export would omit a rule."
+        ],
         note: "For PvPRank, follow the [Nightfall Cup import](/tutorials/import). Use a format file with rules. A rankings download contains scores only."
       }
     ]
@@ -378,7 +382,7 @@ export const guides: Guide[] = [
         title: "Find the violation",
         steps: [
           "Open **Roster**. Select **Use top six from last run**. Studio fills both fields and selects the first three forms.",
-          "Select **Check roster**. Studio shows **Illegal roster** and **Points 6**. The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."
+          "Select **Check roster**. Studio shows **Illegal roster** · **Points 6**. The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."
         ],
         image: "roster",
         alt: "The roster costs six points, but the selected three have no Psychic type."
@@ -388,7 +392,7 @@ export const guides: Guide[] = [
         text: "Metang is a Psychic type on the registered roster. Replace Annihilape with Metang in the selected three.",
         steps: [
           "Leave **Registered roster of six** unchanged. In **Selected three (optional)**, enter `murkrow_shadow,murkrow,metang`.",
-          "Select **Check roster**. The result changes to **Legal roster**. The cost stays at six points.",
+          "Select **Check roster**. The result changes to **Legal roster** · **Points 6**. The cost stays the same.",
           "Select **Close**, then **Run rankings** to apply the new eligibility rules to the field."
         ],
         note: "To check only the registered six, clear the selected three before you select **Check roster**."

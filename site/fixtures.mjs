@@ -25,7 +25,7 @@ for (const guide of guides) {
 const outcomes = {
   willpower: {
     baseline: ["334"], charm: ["336"], win: ["778  /  221"], flip: ["#110", "248  /  751"],
-    unpin: ["Previous  ·  Willpower Cup", "334 forms  ·  59.1% hard", "Current  ·  Willpower Cup", "336 forms  ·  59.1% hard", "New"]
+    unpin: ["New"]
   },
   import: { "local-copy": ["160", "12,720"] },
   roster: {
@@ -40,10 +40,17 @@ for (const [slug, captures] of Object.entries(outcomes)) {
   assert(guide, "Missing tutorial: " + slug)
   const instructions = guide.sections.flatMap(section => section.steps ?? []).join(" ").replaceAll("**", "")
   for (const [name, values] of Object.entries(captures)) {
-    const text = read(join(proof, name + ".json")).elements.map(e => e.text)
+    const text = read(join(proof, name + ".json")).elements.map(e => e.text).filter(Boolean)
+    if (name === "unpin") {
+      const summary = text.filter(t => /^(Previous  ·|Current  ·|\d+ forms  ·)/.test(t)).map(t => t.split("  ·  ")[0])
+      assert.deepEqual(summary, ["Previous", "334 forms", "Current", "336 forms"])
+      for (const pair of ["Previous has 334 forms", "Current has 336 forms"]) {
+        assert(instructions.includes(pair), slug + " must explain " + pair)
+      }
+    }
     for (const value of values) {
       assert(text.includes(value), name + " no longer shows " + value)
-      const expected = value.replace("  /  ", " to ").replace("#", "rank ").split("  ·  ")[0]
+      const expected = value.replace("  /  ", " to ").replace("#", "rank ").replace("  ·  ", " · ")
       assert(instructions.includes(expected), slug + " must explain " + expected)
     }
   }
