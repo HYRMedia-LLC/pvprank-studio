@@ -6,6 +6,7 @@ import { component, RuneCommand, RuneHostFn } from "@just-be/effect-rune"
 import {
   Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, fitsBothPanes, initial, inputs, same, searchField, willpower
 } from "./model.ts"
+import { CheckUpdates, ReleaseNotes, installing, updateBusy, installBlock } from "./updates.ts"
 import { Connect, Prepare, Request, Visit, ready } from "./publish.ts"
 import { BrowsePublished, FetchFormat } from "./pvprank.ts"
 import { Browse, Export, Import, SaveSearch } from "./library.ts"
@@ -75,6 +76,25 @@ function change(model: Model, editor: Editor, crossProject = false): Model {
 export const Studio = component({ name: "Studio", model: Model, message: Msg }).make({
   init: $ => $.set(initial).run(Rank.make({ draft: willpower, version: initial.version })),
   update: {
+    Updates: ({ model }, { open }) => model.updates.stage === "installing" || model.library || model.tool || model.editingMoves ? model :
+      { ...model, updates: { ...model.updates, open } },
+    Previews: ({ model }, { include }) => updateBusy(model) ? model :
+      { ...model, updates: { ...initial.updates, open: true, previews: include } },
+    CheckUpdates: $ => {
+      const u = $.model.updates
+      if (updateBusy($.model)) return $.model
+      return $.evolve({ updates: { ...u, stage: "checking", offer: null, message: "" } })
+        .run(CheckUpdates.make({ previews: u.previews }))
+    },
+    CheckedUpdates: ({ model }, { offer }) => ({
+      ...model, updates: { ...model.updates, offer, stage: offer ? "available" : "current" }
+    }),
+    ReleaseNotes: $ => $.run(ReleaseNotes.make({ version: $.model.updates.offer?.version ?? "" })),
+    InstallUpdate: ({ model }) => model.updates.stage !== "available" || !model.updates.offer?.supported || installBlock(model)
+      ? model : { ...model, updates: { ...model.updates, stage: "installing", percent: 0 } },
+    Downloaded: ({ model }, { percent }) => ({ ...model, updates: { ...model.updates, percent } }),
+    Installed: ({ model }, { message }) => ({ ...model, updates: { ...model.updates, stage: "installed", message } }),
+    UpdateFailed: ({ model }, { message }) => ({ ...model, updates: { ...model.updates, stage: "error", message } }),
     Prepare: $ => {
       const { publication, editor, version } = $.model
       if (publication.busy) return $.model
@@ -138,7 +158,7 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     SaveSearch: $ => $.evolve({ exchanging: true, exchange: "Choose a location." })
       .run(SaveSearch.make({ text: $.model.preview })),
     Exchanged: ({ model }, { message }) => ({ ...model, exchange: message, exchanging: false }),
-    Tools: ({ model }) => model.library || model.editingMoves || model.tool ? model : {
+    Tools: ({ model }) => model.updates.open || model.library || model.editingMoves || model.tool ? model : {
       ...model, tool: "Eligibility" as const, result: null, fields: {
         ...model.fields, level: String(model.editor.levelCap ?? 50), json: JSON.stringify(model.editor.advanced ?? {}, null, 2)
       }
@@ -155,10 +175,10 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       ...(same(inputs(editor), inputs(model.editor)) ? model : change(model, editor)),
       result: applied(count), checking: false
     }),
-    Edit: ({ model }, { editor }) => change(model, editor),
+    Edit: ({ model }, { editor }) => model.updates.open ? model : change(model, editor),
     Undo: ({ model }) => {
       const target = model.past.at(-1)
-      if (!target || model.saving || model.library || model.tool) return model
+      if (!target || model.updates.open || model.saving || model.library || model.tool) return model
       const crossing = target.project !== undefined
       return {
         ...change(model, target.editor), saved: crossing ? target.project : model.saved,
@@ -167,7 +187,7 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     },
     Redo: ({ model }) => {
       const target = model.future[0]
-      if (!target || model.saving || model.library || model.tool) return model
+      if (!target || model.updates.open || model.saving || model.library || model.tool) return model
       return {
         ...change(model, target.editor, target.project !== undefined),
         saved: target.project === undefined ? model.saved : target.project, future: model.future.slice(1)
@@ -218,7 +238,7 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       .run(Save.make({ draft: inputs($.model.editor), parent: asNew ? null : $.model.saved?.id ?? null })),
     Saved: ({ model }, { revision }) => ({ ...model, saved: revision, saving: false }),
     SaveFailed: ({ model }, { message }) => ({ ...model, saving: false, saveError: message }),
-    History: $ => $.model.saving || $.model.tool || $.model.editingMoves || $.model.library ? $.model :
+    History: $ => $.model.updates.open || $.model.saving || $.model.tool || $.model.editingMoves || $.model.library ? $.model :
       $.evolve({ library: "Local", formatPreview: null, link: "", libraryError: "", revisions: null, libraryQuery: "", exchange: "", preview: "" })
         .run(History.make({})),
     Listed: ({ model }, { revisions }) => ({ ...model, revisions }),
@@ -273,6 +293,8 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     }
   },
   subscriptions: ({ model }) => [
+    model.updates.stage === "installing" && model.updates.offer !== null &&
+      Subscription.make("install-update", installing(model.updates.offer)),
     model.job === "optimize" && Subscription.make(`optimize-${model.version}`, search(inputs(model.editor), model.version))
   ],
   view

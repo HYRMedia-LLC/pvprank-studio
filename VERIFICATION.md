@@ -140,3 +140,34 @@ Check the edge ratings. Do not infer a format-wide problem from these examples.
 7. Record cold and warm durations, peak memory, progress response, and cancellation delay on the same machine.
 8. Compare the same fixture and work counts with the previous verified build. Investigate regressions before release.
 9. Publish the installer list, CLI packages, signed manifest, checksums, source revision, license notices, and known limits on GitHub Releases.
+
+
+### Sign a desktop update
+
+The release machine needs the Ed25519 private key that matches [the public key](crates/desktop/update-key.hex).
+Keep the private key outside the checkout. Store a secure backup. The default path is
+`~/.config/pvprank-studio/updates-ed25519.pem`. Set `STUDIO_UPDATE_KEY` to use a different key file.
+Do not put the key in an archive or in a build log. A public build needs only the public key.
+
+1. Check that the Rust workspace and the desktop package have the same version.
+   Use a tag of the form `vMAJOR.MINOR.PATCH`. Mark a development release as a prerelease on GitHub.
+2. Collect the eight tested packages and the four platform checksum files in `dist/v<version>`.
+   Use packages from the same source tree. Verify the build artifacts before signing.
+3. Run the following commands on the release Mac. The script checks each package against its platform checksum.
+   It writes `SHA256SUMS` and a detached signature in `SHA256SUMS.sig`. The test uses a temporary app folder.
+
+```sh
+node scripts/sign-release.mjs
+STUDIO_UPDATE_DIR="$PWD/dist/v$(node -p "require('./package.json').version")" \
+  cargo test --locked -p studio-desktop verify_macos_release -- --ignored
+```
+
+4. Upload the eight packages, `SHA256SUMS` and `SHA256SUMS.sig` to the same GitHub release.
+   Do not edit the checksum list after signing. Verify the uploaded bytes before publication.
+5. On each platform, check for the release from an older build that has the updater.
+   Check the release notes and confirm installation. Reopen Studio and verify the version and a saved project.
+   Repeat with a canceled or interrupted download. The earlier build must still work.
+
+The [updater tests](crates/desktop/src/updates/mod.rs) use local fixtures to check release selection,
+platform names, signatures, duplicate entries, truncated downloads and changed package bytes.
+The [desktop replay](scripts/smoke.mjs) opens the update panel without a network request.

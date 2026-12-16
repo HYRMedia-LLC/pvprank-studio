@@ -5,6 +5,7 @@ import { library } from "./library.ts"
 import { ruleTools } from "./tools.ts"
 import { inspector, movesEditor } from "./inspector.ts"
 import { compare, rankings } from "./rankings.ts"
+import { updates, updateLabel } from "./updates.ts"
 import { publish } from "./publish.ts"
 import { balance, meta, optimize } from "./analysis.ts"
 import { center, count, heading, line, note, scenario } from "./display.ts"
@@ -63,7 +64,8 @@ function workspace(h: H, model: Model) {
       report ? h.row.key("field-" + report.rows.length).style({ align: "center", gap: 4 }).children(
         note(h, count(report.rows.length)), note(h, "eligible forms   ·  "),
         note(h, count(report.pairs)), note(h, "matchups", { help: "Distinct pairs, excluding mirror matches." })
-      ) : null
+      ) : null,
+      h.kit.button.key("updates").prop("label", updateLabel(model)).on("press", Msg.Updates({ open: true }))
     )
   )
 }
@@ -80,19 +82,22 @@ export const view = (h: H, model: Model) =>
         .prop("inspector", { ...model.inspector, min: 320, max: 420, bare: true })
         .on("resize", change => Msg.Resize(change))
         .children(rules(h, model), workspace(h, model), inspector(h, model)),
-      library(h, model), ruleTools(h, model), movesEditor(h, model),
+      library(h, model), ruleTools(h, model), movesEditor(h, model), updates(h, model),
       h.menu.key("cup-menu").title("Cup").children(
-        h.menuItem.label("Formats and history").keys("mod+o").on("select", Msg.History()),
-        h.menuItem.label("Rule tools").on("select", Msg.Tools()),
-        h.menuItem.label("Save revision").keys("mod+s").disabled(model.saving).on("select", Msg.Save({ asNew: false })),
+        h.menuItem.label("Formats and history").keys("mod+o").disabled(model.updates.open).on("select", Msg.History()),
+        h.menuItem.label("Rule tools").disabled(model.updates.open).on("select", Msg.Tools()),
+        h.menuItem.label("Save revision").keys("mod+s").disabled(model.updates.open || model.saving).on("select", Msg.Save({ asNew: false })),
         h.menuSeparator,
-        h.menuItem.label("Run rankings").keys("mod+r").disabled(!!model.job).on("select", Msg.Run()),
-        h.menuItem.label("Find Pokémon").keys("mod+f").disabled(!model.run).on("select", Msg.Find())
+        h.menuItem.label("Run rankings").keys("mod+r").disabled(model.updates.open || !!model.job).on("select", Msg.Run()),
+        h.menuItem.label("Find Pokémon").keys("mod+f").disabled(model.updates.open || !model.run).on("select", Msg.Find())
       ),
       h.menu.key("edit-menu").title("Edit").children(
-        h.menuItem.label("Undo rule edit").keys("mod+z").disabled(!model.past.length).on("select", Msg.Undo()),
-        h.menuItem.label("Redo rule edit").keys("mod+shift+z").disabled(!model.future.length).on("select", Msg.Redo()),
+        h.menuItem.label("Undo rule edit").keys("mod+z").disabled(model.updates.open || !model.past.length).on("select", Msg.Undo()),
+        h.menuItem.label("Redo rule edit").keys("mod+shift+z").disabled(model.updates.open || !model.future.length).on("select", Msg.Redo()),
         h.menuSeparator,
         h.menuItem.role("cut"), h.menuItem.role("copy"), h.menuItem.role("paste"), h.menuItem.role("selectAll")
+      ),
+      h.menu.key("help-menu").title("Help").children(
+        h.menuItem.label("Software updates…").on("select", Msg.Updates({ open: true }))
       )
     )

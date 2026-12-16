@@ -114,6 +114,10 @@ try {
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)
   checkTargets(before)
+  const updates = render("updates", [click(1.6, "updates"), click(2.2, "update-previews")], 2.8, { size: "1080x740", theme: "dark" })
+  updates.has("Software updates", "Installed version  ·  PvPRank Studio " + read("package.json").version,
+    "Include prereleases", "Check for updates", "All releases", "Check GitHub Releases for a newer version.")
+  assert(!updates.element("install-update"))
   const format = resolve("examples/pvprank.json")
   const nightfall = cli(["import-pvprank", format])
   assert.deepEqual(cli(["import-pvprank", "-"], readFileSync(format)), nightfall)
