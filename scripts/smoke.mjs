@@ -92,14 +92,19 @@ function checkComparison() {
   restored.has("Previous  ·  Willpower Cup", "335 of 335")
   for (const id of ["gardevoir_shadow", "gardevoir"]) assert.equal(restored.row(id).at(-1), "New")
 
-  const confusion = [...pinned, click(4.8, "fast/segment1"), click(5.1, "run")]
+  // A completed run returns Compare to page one, even if the field size did not change.
+  const rerun = t => [
+    click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-true", wait_s: 5 },
+    click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-true", wait_s: 90 }
+  ]
+  const confusion = [...pinned, click(4.8, "fast/segment1"), ...rerun(5)]
   const fixed = render("pinned", [
     ...confusion, click(6.4, "gardevoir/segment1"), click(6.7, "run"), awaitField(7, 335)
   ], 8.1)
   fixed.has("Complete", "Pinned  ·  Willpower Cup")
   assert.deepEqual(fixed.row("gardevoir_shadow").slice(-3), ["3", "·", "Left"])
   const recent = render("recent", [
-    ...confusion, click(6.4, "fast/segment2"), click(6.7, "run"), click(8, "run"), click(9.3, "pin")
+    ...confusion, click(6.4, "fast/segment2"), ...rerun(6.7), ...rerun(8), click(9.3, "pin")
   ], 10)
   recent.has("Complete", "Previous  ·  Willpower Cup")
   assert.deepEqual(recent.row("gardevoir_shadow").slice(-3), ["110", "3", "↑ 107"])

@@ -95,15 +95,16 @@ fn type_limit_message(
         _ if max == members.len() => format!("at least {min}"),
         _ => format!("{min} to {max}"),
     };
+    let names = members
+        .iter()
+        .filter(|p| matching.is_empty() || matching.contains(&p.species_id.as_str()))
+        .map(|p| p.data.species_name.as_str())
+        .collect::<Vec<_>>()
+        .join(", ");
     let details = if matching.is_empty() {
-        let names = members
-            .iter()
-            .map(|p| p.data.species_name.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
         format!("No matches among {names}.")
     } else {
-        format!("Found {} ({}).", matching.len(), matching.join(", "))
+        format!("Found {} ({names}).", matching.len())
     };
     let group = label.to_ascii_lowercase();
     format!("The {group} must include {requirement} {kind}-type Pokémon. {details}")

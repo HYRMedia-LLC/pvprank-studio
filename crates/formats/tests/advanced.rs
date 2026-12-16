@@ -130,7 +130,7 @@ fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
     assert_eq!(result.violations.len(), 2);
     assert_eq!(
         result.violations[0],
-        "The selected team must include at most 1 Dark-type Pokémon. Found 3 (umbreon, malamar, murkrow)."
+        "The selected team must include at most 1 Dark-type Pokémon. Found 3 (Umbreon, Malamar, Murkrow)."
     );
     assert!(result.violations[1].contains("at least 1 Fighting-type Pokémon"));
     draft
