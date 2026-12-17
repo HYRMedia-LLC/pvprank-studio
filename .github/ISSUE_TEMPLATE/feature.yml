@@ -1,0 +1,32 @@
+name: Request a feature
+description: Studio cannot do a task that you need for cup design.
+type: Feature
+labels: [needs-triage]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Task
+      description: Describe what you must test or decide, and why Studio cannot do it now.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Result
+      description: Describe the result that you can see when the feature works.
+    validations:
+      required: true
+  - type: dropdown
+    id: roadmap
+    attributes:
+      label: Roadmap item
+      description: Find the item in [the roadmap](https://github.com/HYRMedia-LLC/pvprank-studio/blob/main/ROADMAP.md).
+      options: [Not sure, Not on the roadmap, A, B, C, D, E, F, G, H, I, J, K]
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+      description: Describe other ways that you tried.

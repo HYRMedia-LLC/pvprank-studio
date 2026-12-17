@@ -185,6 +185,7 @@ Do not put the key in an archive or in a build log. A public build needs only th
 
 1. Check that the Rust workspace and the desktop package have the same version.
    Use a tag of the form `vMAJOR.MINOR.PATCH`. Mark a development release as a prerelease on GitHub.
+   Only an admin can create a `v` tag. After you push the tag, nobody can move or delete it.
 2. Collect the eight tested packages and the four platform checksum files in `dist/v<version>`.
    Use packages from the same source tree. Verify the build artifacts before signing.
 3. Run the following commands on the release Mac. The script checks each package against its platform checksum.
