@@ -17,7 +17,7 @@ fi
 # catalog and the legacy ICNS before the final signature.
 npm run package -- --runner "$runner" --out "$work" --sign -
 rm "$resources/AppIcon.icns"
-xcrun actool app/AppIcon.icon --compile "$resources" --platform macosx --target-device mac \
+xcrun actool "$PWD/app/AppIcon.icon" --compile "$resources" --platform macosx --target-device mac \
   --minimum-deployment-target "$(plutil -extract LSMinimumSystemVersion raw "$plist")" \
   --app-icon AppIcon --output-partial-info-plist "$work/icon.plist" --output-format human-readable-text
 plutil -insert CFBundleIconName -string "$(plutil -extract CFBundleIconName raw "$work/icon.plist")" "$plist"
