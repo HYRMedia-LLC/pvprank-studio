@@ -37,14 +37,15 @@ const drift = (want, have, at) => {
 
 const repository = read("repository.json")
 const actions = read("actions.json")
-const reporting = repository.private_vulnerability_reporting
+// These features have no fields. PUT turns one on, and DELETE turns it off.
+const toggle = (name, path, enabled) => ({
+  name, path: `${base}/${path}`, want: { enabled }, apply: () => gh(enabled ? "PUT" : "DELETE", `${base}/${path}`)
+})
 const settings = [
   { name: "repository", path: base, want: repository.repository, apply: want => gh("PATCH", base, want) },
   { name: "topics", path: `${base}/topics`, want: { names: repository.topics }, apply: want => gh("PUT", `${base}/topics`, want) },
-  {
-    name: "private vulnerability reporting", path: `${base}/private-vulnerability-reporting`, want: { enabled: reporting },
-    apply: () => gh(reporting ? "PUT" : "DELETE", `${base}/private-vulnerability-reporting`)
-  },
+  toggle("private vulnerability reporting", "private-vulnerability-reporting", repository.private_vulnerability_reporting),
+  toggle("Dependabot security updates", "automated-security-fixes", repository.dependabot_security_updates),
   // The allowed actions require the "selected" policy, so the permissions come first.
   ...[
     ["actions permissions", "actions/permissions", actions.permissions],
@@ -93,7 +94,7 @@ const labelDrift = live => [
     const have = live.find(label => key(label.name) === key(want.name))
     const at = `label "${want.name}"`
     return have
-      ? { problems: drift(want, have, at), fix: () => gh("PATCH", `${base}/labels/${encodeURIComponent(have.name)}`, want) }
+      ? { problems: drift(want, have, at), fix: () => gh("PATCH", `${base}/labels/${encodeURIComponent(have.name)}`, { new_name: want.name, color: want.color, description: want.description }) }
       : { problems: [`${at}: missing`], fix: () => gh("POST", `${base}/labels`, want) }
   }),
   ...live.filter(label => !labels.some(want => key(want.name) === key(label.name))).map(label => ({
