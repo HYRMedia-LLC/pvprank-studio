@@ -67,6 +67,8 @@ try {
   await page.goto("/")
   await checkPage("/")
   await capture("overview")
+  assert(await page.getByRole("radio", { name: "Allowed" }).evaluate(el =>
+    el.parentElement.getBoundingClientRect().bottom <= innerHeight), "Rule change is below the first screen")
   for (const name of [version + " · Development build", "Download Studio", "Try it in Studio"]) {
     await link(name).click()
     assert.equal(new URL(page.url()).pathname, name === "Try it in Studio" ? "/tutorials/willpower" : "/download")
@@ -82,8 +84,9 @@ try {
     assert.match(await page.getByRole("status").textContent(), new RegExp(count + " eligible forms"))
     for (const [i, row] of rows.entries()) {
       const cells = await table.getByRole("row").nth(i + 1).locator("th,td").allTextContents()
-      assert.deepEqual([cells[0], cells[1].replace(" (new)", ""), ...cells.slice(-2)],
-        [String(i + 1), row.name, String(row.wins), String(row.rating)])
+      const added = state === "allowed" && !results.banned.rows.some(previous => previous.id === row.id)
+      assert.deepEqual([cells[0], cells[1], ...cells.slice(-2)],
+        [String(i + 1), row.name + (added ? " New" : ""), String(row.wins), String(row.rating)])
     }
     await capture(state)
   }
@@ -118,10 +121,25 @@ try {
       await page.goBack()
     }
   }
+  await page.setViewportSize({ width: 320, height: 640 })
+  await page.goto("/")
+  await checkPage("/")
+  const brand = page.locator("header .brand")
+  assert(await brand.evaluate(el => el.offsetHeight < 2 * parseFloat(getComputedStyle(el).lineHeight)), "Brand wraps on a narrow phone")
+  const banned = page.getByRole("radio", { name: "Banned" })
+  await banned.focus()
+  await page.keyboard.press("ArrowRight")
+  assert(await page.getByRole("radio", { name: "Allowed" }).isChecked())
+  const dropped = results.banned.rows.filter(row => !results.allowed.rows.some(current => current.id === row.id))
+  for (const row of dropped) assert((await page.getByRole("status").textContent()).includes(row.name))
+  await checkPage("/")
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ colorScheme: "dark" })
   await page.goto("/")
   await checkPage("/")
+  const types = page.locator("table:visible .type span")
+  assert(await types.evaluateAll(labels => labels.length > 0 && labels.every(el =>
+    el.clientWidth > 0 && el.clientWidth >= el.scrollWidth)), "Type labels are clipped on mobile")
   assert((await page.locator("picture img").evaluate(img => img.currentSrc)).endsWith("/screens/dark.png"))
   await capture("mobile")
   const menu = page.getByRole("button", { name: "Menu" })

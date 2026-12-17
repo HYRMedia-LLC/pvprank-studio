@@ -3,7 +3,7 @@ import pkg from "../../package.json" with { type: "json" }
 import { colors, title } from "../../app/display.ts"
 import { guides, type Guide } from "../content/guides.ts"
 import results from "../results.json" with { type: "json" }
-import { icon, topicIcon } from "./icons.ts"
+import { icon, topicIcon, typeMark } from "./icons.ts"
 
 type H = Html.H<never>
 const repo = "https://github.com/HYRMedia-LLC/pvprank-studio"
@@ -60,21 +60,32 @@ function footer(h: H) {
 
 function ranking(h: H, state: "banned" | "allowed") {
   const { count, rows } = results[state]
+  const dropped = results.banned.rows
+    .filter(previous => !rows.some(row => row.id === previous.id))
+    .map(row => row.name)
   return h.div.class("result").id(state).children(
-    h.p.class("count").children(`${count} eligible forms · Gardevoir ${state}`),
     h.table.attr("aria-label", `Willpower Cup rankings with Gardevoir ${state}`).children(
       h.thead(h.tr(["Rank", "Pokémon", "Type", "Wins", "Rating"].map(label => h.th.attr("scope", "col").children(label)))),
       h.tbody(rows.map((row, i) => {
-        const added = row.id === "gardevoir" || row.id === "gardevoir_shadow"
+        const added = !results.banned.rows.some(previous => previous.id === row.id)
         return h.tr.class(added && "new").children(
           h.td(String(i + 1)),
-          h.th.attr("scope", "row").children(row.name, added && h.span.class("sr-only").children(" (new)")),
+          h.th.attr("scope", "row").children(row.name, added && h.span.class("change").children(" New")),
           h.td(h.div.class("types").children(row.types.map(type =>
-            h.span.class("type").children(h.i.style({ backgroundColor: colors[type] }), title(type))
+            h.span.class("type").attr("title", title(type)).children(
+              h.i.style({ color: colors[type] }).children(typeMark(h, type)), h.span(title(type))
+            )
           ))),
           h.td(String(row.wins)), h.td(String(row.rating))
         )
       }))
+    ),
+    h.p.class("count").children(
+      `${count} eligible forms with Gardevoir ${state}. `,
+      dropped.length > 0 && h.span(
+        new Intl.ListFormat("en").format(dropped),
+        dropped.length === 1 ? " leaves the top seven." : " leave the top seven."
+      )
     )
   )
 }
@@ -82,20 +93,22 @@ function ranking(h: H, state: "banned" | "allowed") {
 function demo(h: H) {
   return h.section.class("demo wrap").children(
     h.div.class("intro").children(
-      h.p.class("eyebrow").children("Willpower Cup"),
-      h.h2("What changes if you allow Gardevoir?"),
-      h.p("The original cup bans both forms of Gardevoir. Allow them with Charm as their Fast Attack and see which Pokémon leave the top seven."),
-      h.p("Compare two saved runs at 1,500 CP with one shield on each side."),
+      h.h1("What changes if you allow Gardevoir?"),
+      h.p("The original Willpower Cup bans both forms of Gardevoir. Allow them with Charm as their Fast Attack and see which Pokémon leave the top seven."),
       h.a.class("text-link").attr("href", "/tutorials/willpower").children("Try it in Studio", icon(h, "arrow"))
     ),
     h.div.class("example").children(
       h.div.class("example-head").children(
+        h.h2("Willpower Cup"),
+        h.p("1,500 CP · One shield each")
+      ),
+      h.div.class("scenario").children(
         h.h3("Lead rankings"),
         h.span.class("sr-only").attr("role", "status"),
-        h.fieldset.class("switch").attr("hidden", "").children(
-          h.legend("Gardevoir"),
+        h.div.class("switch").attrs({ hidden: "", role: "radiogroup", "aria-labelledby": "rule" }).children(
+          h.span.id("rule").children("Gardevoir"),
           ["banned", "allowed"].map(state => h.label(
-            h.input.attrs({ type: "radio", name: "gardevoir", value: state, "aria-controls": state }).checked(state === "banned"),
+            h.input.class("sr-only").attrs({ type: "radio", name: "gardevoir", value: state, "aria-controls": state }).checked(state === "banned"),
             h.span(title(state))
           ))
         )
@@ -108,7 +121,7 @@ function demo(h: H) {
 function guideList(h: H, entries: Guide[], home = false) {
   return h.div.class("guide-list").children(entries.map(guide =>
     h.a.class("guide-row").attr("href", "/" + guide.slug).children(
-      topicIcon(h, guide.slug),
+      !home && topicIcon(h, guide.slug),
       h.div(home ? h.h3(guide.title) : h.h2(guide.title), h.p(guide.summary)),
       icon(h, "chevron")
     )
@@ -116,26 +129,26 @@ function guideList(h: H, entries: Guide[], home = false) {
 }
 
 function overview(h: H) {
-  return h.main.id("main").children(
-    h.section.class("hero wrap").children(
-      h.a.class("badge").attr("href", "/download").children(h.i, `${release} · Development build`, icon(h, "chevron")),
-      h.h1("Design a better ", h.span("PvP cup.")),
-      h.p("Build custom Pokémon GO formats, test rule changes, and compare matchups on your desktop."),
-      h.div.class("actions").children(
+  return h.main.class("overview").id("main").children(
+    h.div.class("valley").children(demo(h)),
+    h.section.class("studio wrap").children(
+      h.div.class("intro").children(
+        h.h2("Design a PvP cup"),
+        h.p("Build custom Pokémon GO formats, test rule changes, and compare matchups on your desktop."),
         h.a.class("button primary").attr("href", "/download").children(icon(h, "download"), "Download Studio"),
-        h.a.class("button secondary").attr("href", "/tutorials/willpower").children("Start tutorial", icon(h, "arrow"))
+        h.a.class("release").attr("href", "/download").children(`${release} · Development build`)
+      ),
+      h.figure.class("preview").children(
+        h.picture(
+          h.source.attrs({ media: "(prefers-color-scheme: dark)", srcset: "/screens/dark.png" }),
+          h.img.attrs({
+            src: "/screens/baseline.png", width: "1360", height: "880",
+            alt: "Willpower Cup in PvPRank Studio with the eligibility rules and lead rankings."
+          })
+        ),
+        h.figcaption("Compare two saved runs at 1,500 CP with one shield on each side. ", h.a.attr("href", "/tutorials/willpower").children("Start tutorial"))
       )
     ),
-    h.div.class("landscape").children(
-      h.picture.class("preview").children(
-        h.source.attrs({ media: "(prefers-color-scheme: dark)", srcset: "/screens/dark.png" }),
-        h.img.attrs({
-          src: "/screens/baseline.png", width: "1360", height: "880", fetchpriority: "high",
-          alt: "Willpower Cup in PvPRank Studio with the eligibility rules and lead rankings."
-        })
-      )
-    ),
-    demo(h),
     h.section.class("learn wrap").children(h.h2("Tutorials"), guideList(h, groups[1].guides, true))
   )
 }

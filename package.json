@@ -18,6 +18,7 @@
   },
   "effectRune": {
     "title": "PvPRank Studio",
+    "icon": "app/AppIcon.png",
     "appId": "win.pvprank.studio",
     "publisher": "HYRMedia LLC",
     "size": [1360, 880],

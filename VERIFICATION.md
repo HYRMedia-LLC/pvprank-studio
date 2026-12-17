@@ -38,6 +38,20 @@ The test does not send a format to PvPRank.
 Use `npm run package` to build a local desktop package for the current operating system.
 An ad hoc macOS signature is for local testing only. The [release checks](#k-qualify-a-build) still apply.
 
+### Check the desktop icon
+
+Edit [AppIcon.icon](app/AppIcon.icon) in Icon Composer. Check the shield and all three plates
+in the default, dark, and tinted previews. Export the default macOS icon at 512 × 512 pixels
+to `dist/icon.png`. Convert it to 8-bit sRGB for the static icon in Rune packages.
+
+```sh
+sips -m "/System/Library/ColorSync/Profiles/sRGB Profile.icc" dist/icon.png --out app/AppIcon.png
+```
+
+To check the layered icon on a Mac, use Xcode 26 or later. After the native test, run
+`scripts/bundle-macos.sh target/release/studio-desktop "$(mktemp -d)"`.
+Check the icon in Finder. The release build uses the same script before notarization.
+
 ## Check the public guides
 
 Use the [verification skill](.agents/skills/verify/SKILL.md) and its [feature map](.agents/skills/verify/features/README.md).
@@ -97,7 +111,7 @@ For Windows and Linux packages, run [Native binaries](.github/workflows/binaries
 The [installation test](scripts/test-package.mjs) runs the CLI and checks the packaged desktop tree.
 It installs and removes the Windows MSI on a disposable runner. It runs each AppImage with extraction enabled.
 
-On macOS, install Xcode, the Rust targets for both Mac architectures, and the App Store Connect CLI.
+On macOS, install Xcode 26 or later, the Rust targets for both Mac architectures, and the App Store Connect CLI.
 On Apple Silicon, install Rosetta to test the Intel app and CLI before submission and after extraction.
 Run `npm ci`. Set `APPLE_SIGN_IDENTITY` to the Developer ID Application identity.
 Set `ASC_PROFILE` to the local notarization profile. Run `scripts/package-macos.sh` to sign both binaries,

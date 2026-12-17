@@ -1,6 +1,48 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
-  <rect width="40" height="40" rx="11" fill="#2563eb"/>
-  <path d="M7 17l13-9 13 9v11l-13 7-13-7z" fill="#fff" opacity=".22"/>
-  <path d="M9 26V16l11-8 11 8v10l-11 6z" fill="#fff"/>
-  <path d="M12 24v-5l4-3v10zm6 3V15l2-2 2 2v12l-2 1zm6-1V16l4 3v5z" fill="#2563eb"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
+  <defs>
+    <linearGradient id="steel" x2=".2" y2="1">
+      <stop stop-color="#f8fcff"/>
+      <stop offset=".28" stop-color="#bfc9d7"/>
+      <stop offset=".53" stop-color="#7888a0"/>
+      <stop offset=".86" stop-color="#d5dce8"/>
+      <stop offset="1" stop-color="#97a3bd"/>
+    </linearGradient>
+    <linearGradient id="face" x2=".1" y2="1">
+      <stop stop-color="#616982"/>
+      <stop offset="1" stop-color="#2a3045"/>
+    </linearGradient>
+    <linearGradient id="master" x2=".2" y2="1">
+      <stop stop-color="#9c61ed"/>
+      <stop offset=".58" stop-color="#6325ba"/>
+      <stop offset="1" stop-color="#4f228f"/>
+    </linearGradient>
+    <linearGradient id="ultra" x2=".1" y2="1">
+      <stop stop-color="#555666"/>
+      <stop offset="1" stop-color="#181929"/>
+    </linearGradient>
+    <linearGradient id="great" x2=".15" y2="1">
+      <stop stop-color="#57bbff"/>
+      <stop offset="1" stop-color="#1f4dd6"/>
+    </linearGradient>
+    <linearGradient id="glint" x2="0" y2="1">
+      <stop stop-color="#fff" stop-opacity=".65"/>
+      <stop offset=".7" stop-color="#fff" stop-opacity=".06"/>
+    </linearGradient>
+    <path id="plate" stroke="url(#glint)" stroke-width="1.4" d="M43-15Q48-17 53-15L77-4Q84 0 77 4L53 15Q48 17 43 15L19 4Q12 0 19-4Z"/>
+    <path id="rim" d="M15.5 0H80.5V5Q80.5 7 77 9L53 20Q48 22 43 20L19 9Q15.5 7 15.5 5Z"/>
+  </defs>
+  <path fill="url(#steel)" stroke="#596278" stroke-width="2" d="M45 3Q48 2 51 3L87 15Q91 16 91 21V43Q91 72 51 93Q48 94.5 45 93Q5 72 5 43V21Q5 16 9 15Z"/>
+  <path fill="url(#face)" d="M46 10Q48 9.3 50 10L82 20Q84 20.7 84 23V43Q84 68 48 87Q12 68 12 43V23Q12 20.7 14 20Z"/>
+  <g transform="translate(12 61) scale(.75)">
+    <use href="#rim" fill="#ff5459"/>
+    <use href="#plate" fill="url(#great)"/>
+  </g>
+  <g transform="translate(6 45) scale(.875)">
+    <use href="#rim" fill="#ffcc39"/>
+    <use href="#plate" fill="url(#ultra)"/>
+  </g>
+  <g transform="translate(0 28)">
+    <use href="#rim" fill="#e054bb"/>
+    <use href="#plate" fill="url(#master)"/>
+  </g>
 </svg>
