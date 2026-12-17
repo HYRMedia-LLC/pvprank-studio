@@ -4,7 +4,7 @@ set -euo pipefail
 : "${ASC_PROFILE:?Set the App Store Connect profile}"
 cd "$(dirname "$0")/.."
 version="$(node -p "require('./package.json').version")"
-base="PvPRank-Studio-v$version-macos-universal"
+base="PvPRank-Studio-v$version-macos-arm64"
 out="$PWD/dist/v$version"
 work="$(mktemp -d "${TMPDIR:-/tmp}/pvprank-mac.XXXXXXXX")"
 printf 'Staging directory %s\n' "$work"
@@ -15,19 +15,14 @@ PATH="$(dirname "$(rustup which rustc)"):$PATH"
 DYLD_FALLBACK_LIBRARY_PATH="$(rustc --print sysroot)/lib${DYLD_FALLBACK_LIBRARY_PATH:+:$DYLD_FALLBACK_LIBRARY_PATH}"
 export DYLD_FALLBACK_LIBRARY_PATH
 target="${CARGO_TARGET_DIR:-$PWD/target}"
-cross="${CROSS_TARGET_DIR:-$target}"
-case "$(uname -m)" in
-  arm64) other=x86_64 ;;
-  x86_64) other=aarch64 ;;
-  *) exit 1 ;;
-esac
-build=(cargo build --release --locked -p studio-cli -p studio-desktop)
-"${build[@]}"
-CARGO_TARGET_DIR="$cross" "${build[@]}" --target "$other-apple-darwin"
+if [[ "$(uname -m)" != arm64 ]]; then
+  echo "Package Studio on a Mac with Apple Silicon." >&2
+  exit 1
+fi
+cargo build --release --locked -p studio-cli -p studio-desktop
 for name in studio-desktop pvprank-studio; do
-  lipo -create "$target/release/$name" "$cross/$other-apple-darwin/release/$name" -output "$work/$name"
-  lipo "$work/$name" -verify_arch arm64
-  lipo "$work/$name" -verify_arch x86_64
+  test "$(lipo -archs "$target/release/$name")" = arm64
+  cp "$target/release/$name" "$work/$name"
 done
 
 app="PvPRank Studio.app"
@@ -42,9 +37,6 @@ check_package() {
   test -s "$app_path/Contents/Resources/Assets.car"
   test -s "$app_path/Contents/Resources/AppIcon.icns"
   node scripts/test-package.mjs "$app_path" "$cli_path"
-  if [[ "$(uname -m)" == arm64 ]]; then
-    node scripts/test-package.mjs "$app_path" "$cli_path" --intel
-  fi
 }
 check_package "$stage"
 
@@ -67,8 +59,7 @@ xcrun stapler validate "$work/check/$app"
 spctl --assess --type execute --verbose=4 "$work/check/$app"
 codesign --verify --strict "$work/check/cli/pvprank-studio"
 for path in "$app/Contents/MacOS/pvprank-studio" cli/pvprank-studio; do
-  lipo "$work/check/$path" -verify_arch arm64
-  lipo "$work/check/$path" -verify_arch x86_64
+  test "$(lipo -archs "$work/check/$path")" = arm64
 done
 check_package "$work/check"
 mv "$work/$base.zip" "$work/$base-cli.zip" "$out/"

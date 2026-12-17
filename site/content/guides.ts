@@ -31,7 +31,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Install on macOS",
-        text: "The universal ZIP works on Apple Silicon and Intel Macs. Extract the ZIP. Drag **PvPRank Studio** to the Applications folder. Open the app there."
+        text: "Studio requires a Mac with Apple Silicon. Extract the ZIP. Drag **PvPRank Studio** to the Applications folder. Open the app there."
       },
       {
         title: "Install on Windows",

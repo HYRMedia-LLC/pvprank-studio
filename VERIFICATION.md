@@ -111,8 +111,7 @@ For Windows and Linux packages, run [Native binaries](.github/workflows/binaries
 The [installation test](scripts/test-package.mjs) runs the CLI and checks the packaged desktop tree.
 It installs and removes the Windows MSI on a disposable runner. It runs each AppImage with extraction enabled.
 
-On macOS, install Xcode 26 or later, the Rust targets for both Mac architectures, and the App Store Connect CLI.
-On Apple Silicon, install Rosetta to test the Intel app and CLI before submission and after extraction.
+Use a Mac with Apple Silicon. Install Xcode 26 or later and the App Store Connect CLI.
 Run `npm ci`. Set `APPLE_SIGN_IDENTITY` to the Developer ID Application identity.
 Set `ASC_PROFILE` to the local notarization profile. Run `scripts/package-macos.sh` to sign both binaries,
 submit them together to Apple, and attach the ticket to the app. The script then creates two ZIP files.
@@ -168,7 +167,7 @@ Check the edge ratings. Do not infer a format-wide problem from these examples.
 
 1. Build on macOS, Windows, and Linux. Install the native package and CLI in clean profiles.
 2. Verify signatures and checksums. Reject a modified package. Check macOS notarization and Windows signing.
-3. Test Apple Silicon, Intel Mac, Windows x64, and Linux x64. Advertise Linux ARM64 only after a native pass.
+3. Test Apple Silicon, Windows x64, and Linux x64. Advertise Linux ARM64 only after a native pass.
 4. Start offline. Complete the reference case. Inspect light and dark themes, keyboard focus, zoom, and accessible chart alternatives.
 5. Run concurrent experiments. Cancel one, pause the other, restart, and resume. Compare with an uninterrupted run.
 6. Test an interrupted update. Verify that the previous build can reopen its original project.

@@ -52,7 +52,7 @@ pub enum Event {
 
 fn package(version: &str, os: &str, arch: &str) -> Result<String, String> {
     let suffix = match (os, arch) {
-        ("macos", "aarch64" | "x86_64") => "macos-universal.zip",
+        ("macos", "aarch64") => "macos-arm64.zip",
         ("linux", "aarch64") => "linux-arm64.AppImage",
         ("linux", "x86_64") => "linux-x64.AppImage",
         ("windows", "x86_64") => "windows-x64.msi",
@@ -295,8 +295,7 @@ mod tests {
     #[test]
     fn exact_desktop_asset_is_required_for_each_platform() {
         for (os, arch, suffix) in [
-            ("macos", "x86_64", "macos-universal.zip"),
-            ("macos", "aarch64", "macos-universal.zip"),
+            ("macos", "aarch64", "macos-arm64.zip"),
             ("linux", "x86_64", "linux-x64.AppImage"),
             ("linux", "aarch64", "linux-arm64.AppImage"),
             ("windows", "x86_64", "windows-x64.msi"),
@@ -307,6 +306,7 @@ mod tests {
             );
         }
         assert!(package("1.2.3", "windows", "aarch64").is_err());
+        assert!(package("1.2.3", "macos", "x86_64").is_err());
         for i in 0..3 {
             let mut r = release("v9.0.0", false, false);
             r.assets.remove(i);
