@@ -13,7 +13,7 @@ studio-analysis.workspace = true
 serde_json.workspace = true
 studio-optimizer.workspace = true
 studio-library.workspace = true
-clap = { version = "4.6", features = ["derive"] }
+clap = { version = "=4.6.10", features = ["derive"] }
 
 [[bin]]
 name = "pvprank-studio"
