@@ -30,15 +30,17 @@ for name in studio-desktop pvprank-studio; do
   lipo "$work/$name" -verify_arch x86_64
 done
 
-npm run package -- --runner "$work/studio-desktop" --out "$work/pack" --sign "$APPLE_SIGN_IDENTITY"
 app="PvPRank Studio.app"
-mv "$work/pack/$app" "$stage/"
+scripts/bundle-macos.sh "$work/studio-desktop" "$stage" "$APPLE_SIGN_IDENTITY"
 mv "$work/pvprank-studio" "$stage/cli/"
 cp -R README.md PROJECTS.md LICENSE data/LICENSE-pvpoke.txt data/SOURCE.json examples "$stage/cli/"
 codesign --force --options runtime --timestamp --sign "$APPLE_SIGN_IDENTITY" "$stage/cli/pvprank-studio"
 codesign --verify --strict "$stage/cli/pvprank-studio"
 check_package() {
   local app_path="$1/$app" cli_path="$1/cli/pvprank-studio"
+  test "$(plutil -extract CFBundleIconName raw "$app_path/Contents/Info.plist")" = AppIcon
+  test -s "$app_path/Contents/Resources/Assets.car"
+  test -s "$app_path/Contents/Resources/AppIcon.icns"
   node scripts/test-package.mjs "$app_path" "$cli_path"
   if [[ "$(uname -m)" == arm64 ]]; then
     node scripts/test-package.mjs "$app_path" "$cli_path" --intel
