@@ -41,6 +41,7 @@ try {
     if (response.status() >= 400 && !response.url().endsWith("/missing")) errors.push(response.url())
   })
   const link = name => page.getByRole("link", { name, exact: true })
+  const icons = page.locator('link[rel="icon"]')
   const capture = async name => {
     await page.screenshot({ path: file(name + ".png") })
     writeFileSync(file(name + ".yml"), await page.locator("body").ariaSnapshot())
@@ -50,6 +51,8 @@ try {
     assert.equal(new URL(page.url()).pathname, path)
     assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1, path)
     assert.equal(await page.locator('link[rel="canonical"]').getAttribute("href"), origin + path)
+    assert.deepEqual(await icons.evaluateAll(links => links.map(link => link.getAttribute("href"))),
+      ["/favicon.ico", "/favicon.svg"])
     assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), "Page overflows: " + path)
     for (const href of await page.locator("a").evaluateAll(as => as.map(a => a.getAttribute("href")))) {
       if (href.startsWith("/")) links.add(href)
@@ -66,6 +69,11 @@ try {
 
   await page.goto("/")
   await checkPage("/")
+  for (const icon of await icons.all()) await icon.evaluate(link => {
+    const image = new Image()
+    image.src = link.href
+    return image.decode()
+  })
   await capture("overview")
   assert(await page.getByRole("radio", { name: "Allowed" }).evaluate(el =>
     el.parentElement.getBoundingClientRect().bottom <= innerHeight), "Rule change is below the first screen")
