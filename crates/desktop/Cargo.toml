@@ -19,7 +19,7 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea
 hex = "=0.4.3"
 ring = "=0.17.14"
 semver = "=1.0.28"
-sha2 = "=0.10.9"
+sha2 = "=0.11.3"
 tempfile = "=3.27.0"
 ureq = "=3.6.0"
 
