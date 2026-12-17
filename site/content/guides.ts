@@ -31,7 +31,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Install on macOS",
-        text: "The universal ZIP works on Apple Silicon and Intel Macs. Extract the ZIP. Drag **PvPRank Studio** to the Applications folder. Open the app there."
+        text: "Studio requires a Mac with Apple Silicon. Extract the ZIP. Drag **PvPRank Studio** to the Applications folder. Open the app there."
       },
       {
         title: "Install on Windows",
@@ -51,7 +51,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Update the app",
-        text: "If you have Studio 0.2.0 or earlier, install the new package manually. In Studio 0.3.0 and later, you can check GitHub for updates from the app.",
+        text: "If you have Studio 0.2.0 or earlier, or Studio 0.3.2 or earlier on a Mac with Apple Silicon, install the new package manually. Later releases do not support Intel Macs. In Studio 0.3.0 and later, you can check GitHub for updates from the app.",
         steps: [
           "Save your revision. Select **Updates** in the status bar. Keep **Include prereleases** selected to get development builds.",
           "Select **Check for updates**. If an update is available, read **Release notes**.",

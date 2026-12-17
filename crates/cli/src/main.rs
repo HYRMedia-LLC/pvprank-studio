@@ -1,3 +1,6 @@
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+compile_error!("Studio supports macOS on Apple Silicon only.");
+
 use clap::{Parser, Subcommand};
 use serde::Serialize;
 use serde_json::json;

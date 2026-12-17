@@ -26,7 +26,7 @@ if (process.argv[2] === "--init") {
   assert.equal(publicHex(publicKey), readFileSync(pin, "utf8").trim(), "The release key does not match Studio.")
   const packages = {
     "linux-arm64": [".AppImage", "-cli.tar.gz"], "linux-x64": [".AppImage", "-cli.tar.gz"],
-    "macos-universal": [".zip", "-cli.zip"], "windows-x64": [".msi", "-cli.zip"]
+    "macos-arm64": [".zip", "-cli.zip"], "windows-x64": [".msi", "-cli.zip"]
   }
   const lines = []
   for (const [platform, extensions] of Object.entries(packages)) {

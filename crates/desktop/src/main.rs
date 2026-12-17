@@ -1,5 +1,8 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
+#[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
+compile_error!("Studio supports macOS on Apple Silicon only.");
+
 mod controls;
 mod publication;
 mod updates;

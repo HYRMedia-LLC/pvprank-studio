@@ -31,10 +31,10 @@ jobs:
       PLATFORM: ${{ matrix.platform }}
       APPIMAGE_EXTRACT_AND_RUN: '1'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
@@ -97,7 +97,7 @@ jobs:
           cd dist/binaries
           sha256sum "$base"* > "$base.sha256"
           sha256sum -c "$base.sha256"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: pvprank-studio-${{ matrix.platform }}
           path: dist/binaries/

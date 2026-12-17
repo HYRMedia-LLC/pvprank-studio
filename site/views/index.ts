@@ -201,7 +201,7 @@ function reader(h: H, guide: Guide, group: typeof groups[number]) {
 }
 
 const packages = [
-  { os: "macOS", processors: "Apple Silicon and Intel", platform: "macos-universal", format: "zip" },
+  { os: "macOS", processors: "Apple Silicon", platform: "macos-arm64", format: "zip" },
   { os: "Windows", processors: "x64", platform: "windows-x64", format: "msi" },
   { os: "Linux", processors: "x64", platform: "linux-x64", format: "AppImage" },
   { os: "Linux", processors: "ARM64", platform: "linux-arm64", format: "AppImage" }
