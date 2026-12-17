@@ -1,0 +1,18 @@
+[
+  { "name": "area:rules", "color": "1d76db", "description": "Cup rules, eligibility, and format exchange" },
+  { "name": "area:engine", "color": "1d76db", "description": "Battle engine and simulation" },
+  { "name": "area:analysis", "color": "1d76db", "description": "Rankings, matchup matrices, and diagnostics" },
+  { "name": "area:optimizer", "color": "1d76db", "description": "Rule search and generated cups" },
+  { "name": "area:publish", "color": "1d76db", "description": "PvPRank drafts and publication" },
+  { "name": "area:desktop", "color": "1d76db", "description": "Desktop application" },
+  { "name": "area:cli", "color": "1d76db", "description": "Command line program" },
+  { "name": "area:site", "color": "1d76db", "description": "Public website and guides" },
+  { "name": "area:ci", "color": "1d76db", "description": "Workflows, packages, and releases" },
+  { "name": "area:docs", "color": "1d76db", "description": "Project documents" },
+  { "name": "needs-triage", "color": "fbca04", "description": "A maintainer has not reviewed this issue" },
+  { "name": "needs-repro", "color": "fbca04", "description": "Add the steps, inputs, and data revision that reproduce the result" },
+  { "name": "blocked", "color": "b60205", "description": "Waits on another issue or an external service" },
+  { "name": "good first issue", "color": "7057ff", "description": "Good for newcomers" },
+  { "name": "help wanted", "color": "008672", "description": "Extra attention is needed" },
+  { "name": "dependencies", "color": "0366d6", "description": "Dependency update" }
+]

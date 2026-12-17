@@ -1,0 +1,58 @@
+name: Report a ranking difference
+description: A ranking, a matchup, or a team result is different from the result you expect.
+type: Bug
+labels: [needs-triage, "area:analysis"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Studio must reproduce a result from its inputs. Give all the inputs below, or a maintainer cannot check the difference.
+        These results describe a controlled simulation. They do not predict tournament use.
+  - type: input
+    id: version
+    attributes:
+      label: Studio version
+      description: Find it in **Help → Software updates**, or run `pvprank-studio --version`.
+      placeholder: 0.3.2
+    validations:
+      required: true
+  - type: input
+    id: data
+    attributes:
+      label: Data and engine identity
+      description: Copy the `source` object from `pvprank-studio analyze` output. It contains the engine, `dataSha256`, and the method.
+    validations:
+      required: true
+  - type: textarea
+    id: rules
+    attributes:
+      label: Cup rules
+      description: Attach the project, a PvPoke export, or a link to the public format.
+    validations:
+      required: true
+  - type: textarea
+    id: settings
+    attributes:
+      label: Battle settings
+      description: Give the movesets, IVs, shields, and starting energy for each side.
+    validations:
+      required: true
+  - type: textarea
+    id: team
+    attributes:
+      label: Team settings
+      description: For a team result, give the selection policy, the battle policy, and the seed.
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result and source
+      description: Give the result you expect and where it comes from, for example a PvPoke URL.
+    validations:
+      required: true
+  - type: textarea
+    id: observed
+    attributes:
+      label: Observed result
+      description: Give the ranks, ratings, or battle outcome that Studio shows.
+    validations:
+      required: true

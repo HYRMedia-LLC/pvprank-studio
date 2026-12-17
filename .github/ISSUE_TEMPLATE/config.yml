@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/HYRMedia-LLC/pvprank-studio/security/advisories/new
+    about: Report it privately. Do not open a public issue.
+  - name: Read the Studio guides
+    url: https://studio.pvprank.win
+    about: Find the steps for each workflow before you ask a question.
