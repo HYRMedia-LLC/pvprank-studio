@@ -42,8 +42,8 @@ To move from default setup to the workflow, do these steps in this order:
 
 1. Turn off default setup:
    `gh api -X PATCH repos/HYRMedia-LLC/pvprank-studio/code-scanning/default-setup -f state=not-configured`
-2. Run the workflow on `main`: `gh workflow run codeql.yml --ref main`.
-3. Make sure that each of the three jobs uploads its results. This command must show `/language:actions`, `/language:javascript-typescript`, and `/language:rust`:
+2. Merge the pull request that adds the workflow. Its pull request run must upload results for the three languages. The push to `main` then runs the workflow on `main`.
+3. Make sure that each of the three jobs on `main` uploads its results. This command must show `/language:actions`, `/language:javascript-typescript`, and `/language:rust`:
    `gh api "repos/HYRMedia-LLC/pvprank-studio/code-scanning/analyses?ref=refs/heads/main&tool_name=CodeQL" --jq '.[] | select(.analysis_key | startswith(".github/workflows/codeql.yml")) | .category'`
 4. Apply the settings with `node scripts/github-settings.mjs`. This applies the `code_scanning` rule of the main ruleset.
 

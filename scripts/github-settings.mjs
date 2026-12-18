@@ -54,6 +54,8 @@ const settings = [
     apply: want => {
       gh("PATCH", `${base}/code-scanning/default-setup`, want)
       for (let wait = 0; wait < 30 && get(`${base}/code-scanning/default-setup`)?.state !== want.state; wait++) sleep(2000)
+      // Stop before the rulesets. The code_scanning rule needs results that default setup blocks.
+      if (get(`${base}/code-scanning/default-setup`)?.state !== want.state) throw new Error("CodeQL default setup did not change to " + want.state)
     }
   },
   // The allowed actions require the "selected" policy, so the permissions come first.
