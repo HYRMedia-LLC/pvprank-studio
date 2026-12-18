@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect"
 import * as S from "effect/Schema"
 import { component, RuneCommand, RuneHostFn } from "@just-be/effect-rune"
 import {
-  Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, fitsBothPanes, initial, inputs, same, searchField, willpower
+  Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, fitsBothPanes, gardevoirExample, initial, inputs, same, searchField, willpower
 } from "./model.ts"
 import { CheckUpdates, ReleaseNotes, installing, updateBusy, installBlock } from "./updates.ts"
 import { Connect, Prepare, Request, Visit, ready } from "./publish.ts"
@@ -65,11 +65,20 @@ function step(model: Model, crossProject: boolean): UndoStep {
   return crossProject ? { editor: model.editor, project: model.saved } : { editor: model.editor }
 }
 
-function change(model: Model, editor: Editor, crossProject = false): Model {
+function invalidate(model: Model, editor: Editor): Model {
+  const ruleSection = model.ruleSection === "gardevoir" && !gardevoirExample(inputs(editor).types)
+    ? null : model.ruleSection
   return {
     ...model, publication: { ...model.publication, proposal: null, confirming: false, error: "" },
-    editor, editingMoves: null, exchange: "", past: [...model.past.slice(-99), step(model, crossProject)], future: [],
+    editor, editingMoves: null, exchange: "", ruleSection,
     version: model.version + 1, job: null, suggestions: null, progress: null, stopping: false, error: "", saveError: ""
+  }
+}
+
+function change(model: Model, editor: Editor, crossProject = false): Model {
+  return {
+    ...invalidate(model, editor),
+    past: [...model.past.slice(-99), step(model, crossProject)], future: []
   }
 }
 
@@ -181,7 +190,7 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       if (!target || model.updates.open || model.saving || model.library || model.tool) return model
       const crossing = target.project !== undefined
       return {
-        ...change(model, target.editor), saved: crossing ? target.project : model.saved,
+        ...invalidate(model, target.editor), saved: crossing ? target.project : model.saved,
         past: model.past.slice(0, -1), future: [step(model, crossing), ...model.future]
       }
     },

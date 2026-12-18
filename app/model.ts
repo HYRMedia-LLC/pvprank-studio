@@ -79,6 +79,9 @@ export const willpower: Draft = {
   excludedTypes: [], bans: ["gardevoir", "zorua", "zoroark"], exceptions: [],
   shadows: true, megas: false, moves: []
 }
+export function gardevoirExample(types: readonly string[]) {
+  return types.length === willpower.types.length && willpower.types.every(type => types.includes(type))
+}
 export const edit = (draft: Draft): Editor => ({
   ...draft, bans: draft.bans.join(", "), exceptions: draft.exceptions.join(", ")
 })
