@@ -17,6 +17,9 @@ updates:
     labels: [dependencies]
     ignore:
       - dependency-name: "@just-be/effect-rune"
+      # CI and the scripts run on Node 24. Keep the types on the same major version.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm:
         patterns: ["*"]
