@@ -20,5 +20,6 @@
   },
   "topics": ["desktop-app", "pokemon-go", "pvp", "rust", "simulation"],
   "private_vulnerability_reporting": true,
-  "dependabot_security_updates": true
+  "dependabot_security_updates": true,
+  "codeql_default_setup": "not-configured"
 }

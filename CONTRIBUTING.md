@@ -36,3 +36,15 @@ node scripts/github-settings.mjs --check
 The check reports each live setting that differs from the files. A ruleset that is not in the files is also drift.
 Workflows can use only GitHub actions and `Swatinem/rust-cache`, pinned to a full commit SHA.
 Dependabot proposes updates each month. Update the Rune, effect-rune, and `pvpoke-rust` pins by hand.
+CodeQL default setup must stay off. While it is on, GitHub rejects the results of the [CodeQL workflow](.github/workflows/codeql.yml). The script turns default setup off, and the check reports it as drift if it is on.
+
+To move from default setup to the workflow, do these steps in this order:
+
+1. Turn off default setup:
+   `gh api -X PATCH repos/HYRMedia-LLC/pvprank-studio/code-scanning/default-setup -f state=not-configured`
+2. Run the workflow on `main`: `gh workflow run codeql.yml --ref main`.
+3. Make sure that each of the three jobs uploads its results. This command must show `/language:actions`, `/language:javascript-typescript`, and `/language:rust`:
+   `gh api "repos/HYRMedia-LLC/pvprank-studio/code-scanning/analyses?ref=refs/heads/main&tool_name=CodeQL" --jq '.[] | select(.analysis_key | startswith(".github/workflows/codeql.yml")) | .category'`
+4. Apply the settings with `node scripts/github-settings.mjs`. This applies the `code_scanning` rule of the main ruleset.
+
+If you apply the rule before the workflow uploads results, CodeQL results do not arrive, and the rule can block each pull request.
