@@ -20,7 +20,7 @@ All participants follow the [code of conduct](CODE_OF_CONDUCT.md).
 
 A pull request merges into `main` as one squashed commit. The pull request title becomes the commit title.
 Before the merge, the **Studio checks passed** check must pass, and all conversations must be resolved.
-CodeQL also scans each pull request from this repository. It does not scan a pull request from a fork.
+CodeQL scans each pull request, including a pull request from a fork. A new alert of high or higher security severity, or a new error, blocks the merge.
 A maintainer approves each workflow run for a pull request from a fork when the author or the person who started the run is outside the organization.
 
 ## Change the repository settings
