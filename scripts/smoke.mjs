@@ -16,8 +16,20 @@ const read = path => JSON.parse(readFileSync(path, "utf8"))
 const ext = process.platform === "win32" ? ".exe" : ""
 const bin = name => resolve(process.env.CARGO_TARGET_DIR || "target", "release", name + ext)
 const cli = (args, input) => JSON.parse(run(bin("pvprank-studio"), args, { input }))
+// The replay stops its clock while it waits for a key. Then it runs the frames that it owes without a pause.
+// Thus a fixed gap after a wait can give the app almost no time. Wait for a key that shows the result of the input.
 const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
 const awaitField = (t, count) => ({ t, type: "move", key: "field-" + count, wait_s: 90 })
+// The duration of a balance search changes with the speed of the computer. This limit only stops a search that does not end.
+const awaitSearch = (t, key) => ({ t, type: "move", key, wait_s: 600 })
+// Rune Kit adds this key when the inspector opens. Then the inspector slides in for 0.3 s of replay time.
+// Click an element in the inspector 0.4 s or more after this event.
+const awaitInspector = t => ({ t, type: "move", key: "inspector-pane/pane-open", wait_s: 30 })
+// A completed run returns Compare to page one, even if the field size did not change.
+const rerun = t => [
+  click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-true", wait_s: 30 },
+  click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-true", wait_s: 90 }
+]
 const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
 const bundle = join(home, "app.js")
 
@@ -93,16 +105,11 @@ function checkComparison() {
     click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment3"), click(4.4, "pin")
   ]
   const restored = render("unpin", [
-    ...pinned, click(4.8, "row-gardevoir_shadow"), click(5.1, "match-filter/segment3"), click(5.5, "pin")
+    ...pinned, click(4.8, "row-gardevoir_shadow"), awaitInspector(4.9), click(5.3, "match-filter/segment3"), click(5.7, "pin")
   ], 6.2)
   restored.has("Previous  ·  Willpower Cup", "335 of 335")
   for (const id of ["gardevoir_shadow", "gardevoir"]) assert.equal(restored.row(id).at(-1), "New")
 
-  // A completed run returns Compare to page one, even if the field size did not change.
-  const rerun = t => [
-    click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-true", wait_s: 5 },
-    click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-true", wait_s: 90 }
-  ]
   const confusion = [...pinned, click(4.8, "fast/segment1"), ...rerun(5)]
   const fixed = render("pinned", [
     ...confusion, click(6.4, "gardevoir/segment1"), click(6.7, "run"), awaitField(7, 335)
@@ -198,14 +205,17 @@ try {
   checkRankings(changed, charm.report)
   changed.has("Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
   if (proof) {
-    const win = [...allowBoth, click(4.6, "row-gardevoir_shadow"), click(5, "opponent-search"),
-      type(5.3, "murkrow"), click(5.9, "match-murkrow_shadow")]
+    const win = [...allowBoth, click(4.6, "row-gardevoir_shadow"), awaitInspector(4.7), click(5.1, "opponent-search"),
+      type(5.4, "murkrow"), click(6, "match-murkrow_shadow"), { t: 6.3, type: "move", key: "evidence", wait_s: 30 }]
     render("win", win, 6.6).has("Win", "778  /  221")
+    // Murkrow (Shadow) is also in the list of flips before the search. Paste the search as one change.
+    // The clear button then shows that Studio applied the complete search.
     render("flip", [
-      ...win, click(6.2, "hide-details"), click(6.5, "tabs/segment3"), click(6.9, "fast/segment1"),
-      click(7.1, "run"), click(8, "tabs/segment3"), click(8.3, "row-gardevoir_shadow"),
-      click(8.6, "match-filter/segment3"), click(9, "opponent-search"), type(9.3, "murkrow"),
-      click(9.9, "match-murkrow_shadow")
+      ...win, click(6.4, "hide-details"), click(6.7, "tabs/segment3"), click(7, "fast/segment1"),
+      ...rerun(7.2), click(8, "tabs/segment3"), click(8.3, "row-gardevoir_shadow"), awaitInspector(8.4),
+      click(8.8, "match-filter/segment3"), click(9.1, "opponent-search"), { t: 9.4, type: "paste", text: "murkrow" },
+      { t: 9.6, type: "move", key: "opponent-search/action", wait_s: 30 }, click(9.9, "match-murkrow_shadow"),
+      { t: 10.2, type: "move", key: "evidence", wait_s: 30 }
     ], 10.7).has("#110", "Confusion", "Loss", "Previous result  ·  Win", "248  /  751")
   }
   const [latest, first] = cli(["history"])
@@ -274,7 +284,7 @@ try {
   assert.equal(balanced.balance.met, 3)
   assert.deepEqual(balanced.trials, [])
   const experiments = render("experiments", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"), { ...click(3, "try-0"), wait_s: 120 },
+    click(1.6, "tabs/segment2"), click(2.1, "optimize"), awaitSearch(2.6, "search-outcome"), click(3, "try-0"),
     awaitField(4, trial.rows.length)
   ], 5)
   experiments.has("Complete", "Undo", "Balance", "Previous", "Peak pressure",
@@ -295,7 +305,7 @@ try {
   const after = cli(["analyze", "-"], JSON.stringify(edited)).report
   const tested = render("test-edited", [
     click(1.6, "shadows"), click(2, "tabs/segment1"), click(2.5, "test-balance"),
-    awaitField(3, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 120 }
+    awaitSearch(3, "search-outcome"), awaitField(3.5, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 30 }
   ], 5, { size: "1080x740", theme: "dark" })
   tested.has("Complete", "Rule experiments", (100 * after.cycleExposure).toFixed(2) + "%",
     "Good  ·  Goal ≤ 50%")
