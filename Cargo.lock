@@ -4077,6 +4077,7 @@ name = "studio-library"
 version = "0.3.3"
 dependencies = [
  "directories",
+ "hex",
  "rusqlite",
  "serde",
  "serde_json",
