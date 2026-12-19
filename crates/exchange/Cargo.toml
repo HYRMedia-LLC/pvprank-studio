@@ -12,8 +12,6 @@ sha2 = "=0.11.3"
 hex = "=0.4.3"
 studio-analysis.workspace = true
 studio-formats.workspace = true
+pvpoke-rust.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-
-[dev-dependencies]
-pvpoke-rust.workspace = true
