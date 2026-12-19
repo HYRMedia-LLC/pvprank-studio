@@ -76,8 +76,8 @@ Run `node site/check.mjs --live --release` to check the public site.
 
 ## A. Reproduce a format change
 
-The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/f61b7a786a82c71b96d68f84e7e2e6ab20864159)
-and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/f61b7a786a82c71b96d68f84e7e2e6ab20864159/data/SOURCE.json).
+The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/78595dbacfe1940bea340514d87663f4d7623743)
+and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/78595dbacfe1940bea340514d87663f4d7623743/data/SOURCE.json).
 The engine ranks every eligible form with the custom cup method.
 These results describe a controlled simulation. They do not predict tournament use.
 

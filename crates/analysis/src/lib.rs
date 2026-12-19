@@ -16,7 +16,9 @@ use std::collections::{HashMap, HashSet};
 use studio_formats::{Draft, setup, snapshot};
 
 pub const METHOD: &str = "quick-v1";
-pub const ENGINE: &str = "f61b7a786a82c71b96d68f84e7e2e6ab20864159";
+pub const ENGINE: &str = "78595dbacfe1940bea340514d87663f4d7623743";
+/// Engine pins with the same results for this method. Compare results before adding a pin.
+pub const ENGINES: &[&str] = &[ENGINE, "f61b7a786a82c71b96d68f84e7e2e6ab20864159"];
 pub const DATA_SHA256: &str = "68308dc5a862595c6b6a51ab4397201f2e1a1714a3c0609c6e50f1c60e4bf8e1";
 
 #[derive(Debug, Serialize)]
