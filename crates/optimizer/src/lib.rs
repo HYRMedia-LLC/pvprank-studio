@@ -1,5 +1,5 @@
 use serde::Serialize;
-use std::{cmp::Ordering, collections::HashSet};
+use std::{cmp::Ordering, collections::HashSet, panic, thread};
 use studio_analysis::{Balance, Report, analyze, evaluate};
 use studio_formats::{Draft, eligible, snapshot};
 
@@ -294,6 +294,17 @@ pub fn optimize_with_report(draft: &Draft) -> Result<(Report, Search), String> {
     optimize_until(draft, |_| true)
 }
 
+/// Rank the drafts of one step at the same time. Return the reports in input
+/// order, so the search reads them in the same sequence as a serial run.
+fn analyze_each<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Vec<Result<Report, String>> {
+    thread::scope(|scope| {
+        let runs: Vec<_> = drafts.map(|d| scope.spawn(move || analyze(d))).collect();
+        runs.into_iter()
+            .map(|run| run.join().unwrap_or_else(|e| panic::resume_unwind(e)))
+            .collect()
+    })
+}
+
 /// Report the best complete result after each ranking. Return false to stop.
 pub fn optimize_until(
     draft: &Draft,
@@ -350,11 +361,20 @@ pub fn optimize_until(
         frontier.expanded.insert(Frontier::profile(rules));
         let mut children = vec![];
         let mut improved = None;
+        let mut tests = vec![];
+        // A serial search reads the earlier reports before this error.
+        let mut failure = None;
         for (mut id, mut action, revised) in candidates(rules, choices)? {
             if edit_count(draft, &revised) != edits {
                 continue;
             }
-            let mut ids = eligible(&revised)?;
+            let mut ids = match eligible(&revised) {
+                Ok(ids) => ids,
+                Err(e) => {
+                    failure = Some(e);
+                    break;
+                }
+            };
             ids.sort();
             if ids.len() < 3 || !seen.insert(ids) {
                 continue;
@@ -364,7 +384,11 @@ pub fn optimize_until(
                 id = format!("{}+{id}", prior.id);
                 action = format!("{} → {action}", prior.action);
             }
-            let report = analyze(&revised)?;
+            tests.push((id, action, revised));
+        }
+        let reports = analyze_each(tests.iter().map(|(_, _, revised)| revised));
+        for ((id, action, revised), report) in tests.into_iter().zip(reports) {
+            let report = report?;
             let field = species(&report)?;
             let trial = Trial {
                 id,
@@ -429,6 +453,9 @@ pub fn optimize_until(
             }
         }
 
+        if let Some(e) = failure {
+            return Err(e);
+        }
         parent = frontier.next(children, &mut search, improved);
         if parent.is_none() {
             break;
@@ -471,6 +498,29 @@ mod tests {
                 ..Default::default()
             }),
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn parallel_reports_keep_the_serial_order_and_error_position() {
+        let drafts = [
+            small_field(&["murkrow_shadow", "annihilape_shadow", "greninja_shadow"]),
+            small_field(&["murkrow"]),
+            small_field(&["drapion", "guzzlord", "bulbasaur", "wigglytuff"]),
+        ];
+        let parallel = analyze_each(drafts.iter());
+        assert_eq!(parallel.len(), drafts.len());
+        assert!(parallel[1].is_err());
+        for (draft, report) in drafts.iter().zip(parallel) {
+            let serial = analyze(draft);
+            match (serial, report) {
+                (Ok(a), Ok(b)) => assert_eq!(
+                    serde_json::to_value(a).unwrap(),
+                    serde_json::to_value(b).unwrap()
+                ),
+                (Err(a), Err(b)) => assert_eq!(a, b),
+                (a, b) => panic!("serial {:?} and parallel {:?} differ", a.is_ok(), b.is_ok()),
+            }
         }
     }
 

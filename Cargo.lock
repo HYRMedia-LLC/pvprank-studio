@@ -4091,6 +4091,7 @@ name = "studio-optimizer"
 version = "0.3.3"
 dependencies = [
  "serde",
+ "serde_json",
  "studio-analysis",
  "studio-formats",
 ]

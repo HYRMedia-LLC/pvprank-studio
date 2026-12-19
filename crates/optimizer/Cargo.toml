@@ -9,3 +9,6 @@ publish.workspace = true
 studio-formats.workspace = true
 serde.workspace = true
 studio-analysis.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -173,7 +173,7 @@ export const guides: Guide[] = [
           "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
           "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
         ],
-        note: "The search covers a subset of possible edits. **Stop search** finishes the current ranking and keeps completed tests. [Try the Willpower search](/tutorials/optimize) to see what a lower score can cost."
+        note: "The search covers a subset of possible edits. **Stop search** finishes the current step and keeps completed tests. [Try the Willpower search](/tutorials/optimize) to see what a lower score can cost."
       }
     ]
   },
