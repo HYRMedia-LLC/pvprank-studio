@@ -1,5 +1,11 @@
 use serde::Serialize;
-use std::{cmp::Ordering, collections::HashSet, panic, thread};
+use std::{
+    cmp::Ordering,
+    collections::HashSet,
+    panic,
+    sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
+    thread,
+};
 use studio_analysis::{Balance, Report, analyze, evaluate};
 use studio_formats::{Draft, eligible, snapshot};
 
@@ -286,10 +292,6 @@ impl Frontier {
     }
 }
 
-pub fn optimize(draft: &Draft) -> Result<Vec<Trial>, String> {
-    optimize_with_report(draft).map(|(_, search)| search.trials)
-}
-
 pub fn optimize_with_report(draft: &Draft) -> Result<(Report, Search), String> {
     optimize_until(draft, |_| true)
 }
@@ -297,15 +299,49 @@ pub fn optimize_with_report(draft: &Draft) -> Result<(Report, Search), String> {
 /// Rank the drafts of one step at the same time. Return the reports in input
 /// order, so the search reads them in the same sequence as a serial run.
 fn analyze_each<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Vec<Result<Report, String>> {
-    thread::scope(|scope| {
-        let runs: Vec<_> = drafts.map(|d| scope.spawn(move || analyze(d))).collect();
+    let drafts: Vec<_> = drafts.collect();
+    let count = drafts.len();
+    let workers = thread::available_parallelism()
+        .map(usize::from)
+        .unwrap_or(1)
+        .min(count);
+    if workers == 0 {
+        return Vec::new();
+    }
+    let next = AtomicUsize::new(0);
+    let ranked = thread::scope(|scope| {
+        let runs: Vec<_> = (0..workers)
+            .map(|_| {
+                scope.spawn(|| {
+                    let mut local = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, AtomicOrdering::Relaxed);
+                        if i >= count {
+                            break;
+                        }
+                        local.push((i, analyze(drafts[i])));
+                    }
+                    local
+                })
+            })
+            .collect();
         runs.into_iter()
-            .map(|run| run.join().unwrap_or_else(|e| panic::resume_unwind(e)))
-            .collect()
-    })
+            .flat_map(|run| run.join().unwrap_or_else(|e| panic::resume_unwind(e)))
+            .collect::<Vec<_>>()
+    });
+    let mut reports: Vec<Option<Result<Report, String>>> = (0..count).map(|_| None).collect();
+    for (i, report) in ranked {
+        reports[i] = Some(report);
+    }
+    reports
+        .into_iter()
+        .map(|report| report.expect("each draft is ranked"))
+        .collect()
 }
 
-/// Report the best complete result after each ranking. Return false to stop.
+/// Rank each step in parallel, then report progress after each ranking in input
+/// order. Return false to stop: finish the current step, keep completed tests up
+/// to the stop, and discard the rest of that step.
 pub fn optimize_until(
     draft: &Draft,
     mut keep_going: impl FnMut(Progress) -> bool,
@@ -503,11 +539,24 @@ mod tests {
 
     #[test]
     fn parallel_reports_keep_the_serial_order_and_error_position() {
-        let drafts = [
+        let workers = thread::available_parallelism()
+            .map(usize::from)
+            .unwrap_or(1);
+        let mut drafts = vec![
             small_field(&["murkrow_shadow", "annihilape_shadow", "greninja_shadow"]),
             small_field(&["murkrow"]),
             small_field(&["drapion", "guzzlord", "bulbasaur", "wigglytuff"]),
         ];
+        let extra = [
+            ["hariyama", "latios", "hitmonlee"],
+            ["spiritomb", "swoobat", "primeape"],
+            ["malamar", "morgrem", "obstagoon"],
+            ["medicham", "pangoro", "hitmontop"],
+        ];
+        while drafts.len() <= workers {
+            drafts.push(small_field(&extra[drafts.len() % extra.len()]));
+        }
+        assert!(drafts.len() > workers);
         let parallel = analyze_each(drafts.iter());
         assert_eq!(parallel.len(), drafts.len());
         assert!(parallel[1].is_err());
