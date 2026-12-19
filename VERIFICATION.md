@@ -63,6 +63,7 @@ the displayed rankings, and the engine and data identities. It checks names in b
 and the app source. Review any instruction that depends on a remote account separately.
 
 Run `npm run site:check -- --release` to check the pages, links, and package names.
+Set `GITHUB_TOKEN` to send the GitHub release request with a token. Without the token, the request uses the hourly limit for unauthenticated requests.
 This check uses Chromium and public GitHub release metadata. It does not install the packages.
 Use the package checks below for each platform.
 

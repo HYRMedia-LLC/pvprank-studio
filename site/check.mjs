@@ -109,7 +109,9 @@ try {
   assert.equal(await link("Release notes").getAttribute("href"), notes)
   for (const href of downloads) assert(href.includes("/releases/download/" + version + "/"), href)
   if (process.argv.includes("--release")) {
-    const response = await fetch("https://api.github.com/repos/HYRMedia-LLC/pvprank-studio/releases/tags/" + version)
+    const headers = { Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }
+    if (process.env.GITHUB_TOKEN) headers.Authorization = "Bearer " + process.env.GITHUB_TOKEN
+    const response = await fetch("https://api.github.com/repos/HYRMedia-LLC/pvprank-studio/releases/tags/" + version, { headers })
     assert.equal(response.status, 200, "Cannot verify GitHub release " + version)
     const release = await response.json()
     assert.equal(release.html_url, notes)

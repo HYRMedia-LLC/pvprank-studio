@@ -42,6 +42,7 @@ jobs:
         if: runner.os == 'macOS'
         env:
           STUDIO_PROOF: ${{ runner.temp }}/studio-proof
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           npm test
           node site/fixtures.mjs
