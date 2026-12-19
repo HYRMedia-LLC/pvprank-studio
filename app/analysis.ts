@@ -141,7 +141,7 @@ export function optimize(h: H, model: Model, run: Run) {
       h.text.style(heading).children("Rule experiments"), h.spacer,
       testButton(h, model, "optimize")
     ),
-    note(h, model.stopping ? "Finishing the current ranking and keeping completed tests…" :
+    note(h, model.stopping ? "Finishing the current step and keeping completed tests…" :
       progress?.backtracks ? `Trying other combinations. Studio will stop in ${progress.remaining} more tests unless it finds a better result.` :
       model.job === "optimize" ? progress ? "Testing edits. If progress stalls, Studio will revisit earlier choices." : "Ranking the current draft…" :
       stale ? "Test changes ranks your edited cup first. It then searches for rules that meet all three targets." :
