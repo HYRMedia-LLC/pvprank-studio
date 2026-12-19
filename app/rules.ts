@@ -1,6 +1,6 @@
 import { Renderer } from "effect/ui"
 import { RuneCommand, type RuneNode } from "@just-be/effect-rune"
-import { type Editor, type H, type Model, Msg, gardevoirBan, gardevoirMove, inputs, same, sidebarVisible, willpower } from "./model.ts"
+import { type Editor, type H, type Model, Msg, gardevoirBan, gardevoirExample, gardevoirMove, inputs, same, sidebarVisible } from "./model.ts"
 import { center, colors, heading, label, line, note, title } from "./display.ts"
 
 const types = Object.keys(colors)
@@ -153,8 +153,8 @@ function overview(h: H, editor: Editor, example: boolean) {
 export function rules(h: H, model: Model) {
   const { editor, saved, saving } = model
   const draft = inputs(editor)
-  const example = draft.types.length === willpower.types.length && willpower.types.every(t => draft.types.includes(t))
-  const section = model.ruleSection === "gardevoir" && !example ? null : model.ruleSection
+  const example = gardevoirExample(draft.types)
+  const section = model.ruleSection
   const unchanged = saved && same(saved.draft, draft)
   const status = saving ? "Saving…" : unchanged ? "Saved locally  ·  " + saved.id :
     saved ? "Unsaved edits" : "Local draft"
