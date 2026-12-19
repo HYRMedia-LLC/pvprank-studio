@@ -48,3 +48,5 @@ To move from default setup to the workflow, do these steps in this order:
 4. Apply the settings with `node scripts/github-settings.mjs`. This applies the `code_scanning` rule of the main ruleset.
 
 If you apply the rule before the workflow uploads results, CodeQL results do not arrive, and the rule can block each pull request.
+
+<!-- Fork pull request check for #25. Do not merge. -->
