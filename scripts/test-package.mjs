@@ -44,7 +44,11 @@ try {
   assert(existsSync(app), "Cannot find the installed desktop app.")
   const tree = join(home, "tree.json")
   const args = ["--", "--scale", "1", "--realtime", "--at", "8", "--tree", tree, "--snap", join(home, "cup.png")]
-  run(app, args)
+  const script = join(home, "format.events")
+  const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
+  const start = [click(0.2, "start-willpower"), { t: 0.5, type: "move", key: "field-334", wait_s: 60 }]
+  writeFileSync(script, JSON.stringify(start))
+  run(app, [...args, "--script", script])
   const contents = JSON.parse(readFileSync(tree, "utf8"))
   assert(contents.elements.some(e => e.key === "row-murkrow_shadow" && e.role === "button" && e.focusable))
   assert(contents.elements.some(e => e.key === "edit-types"))
@@ -52,10 +56,8 @@ try {
   for (const text of ["Willpower Cup", "334", "55,611", "Murkrow (Shadow)", "Complete", "Rule tools", "Updates"]) {
     assert(visible.has(text), "Installed app lacks " + text)
   }
-  const script = join(home, "format.events")
-  const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
   writeFileSync(script, JSON.stringify([
-    { t: 0.5, type: "move", key: "field-334", wait_s: 60 },
+    ...start,
     click(1.5, "history"), click(2, "library-tabs/segment2"), click(2.6, "import-pvprank"),
     { t: 3.2, type: "file-dialog", path: resolve("examples/pvprank.json") },
     click(4, "open-pvprank"), click(4.8, "run"),

@@ -55,7 +55,7 @@ for (const [slug, captures] of Object.entries(outcomes)) {
     }
   }
 }
-const screens = ["baseline", "dark", "charm", "unpin", "format-preview", "roster", "experiments"]
+const screens = ["setup", "baseline", "dark", "charm", "unpin", "format-preview", "roster", "experiments"]
 if (process.argv.includes("--update")) {
   for (const name of screens) copyFileSync(join(proof, name + ".png"), "site/public/screens/" + name + ".png")
   writeFileSync("site/results.json", JSON.stringify(results, null, 2) + "\n")

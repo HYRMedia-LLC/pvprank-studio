@@ -11,11 +11,11 @@ An organizer can compare the original ban with two eligible Gardevoir forms.
 
 ## How to get to it (user POV)
 
-Open **Start tutorial**, **Try it in Studio**, or **Lift the Gardevoir ban** under **Tutorials**. Studio starts with Willpower Cup. To reset it, use **Formats & history**, then **Willpower Cup**.
+Open **Start tutorial**, **Try it in Studio**, or **Lift the Gardevoir ban** under **Tutorials**. In Studio, select **Willpower Cup** under **Examples**. Select it again to reset the cup.
 
 ## Driving it with Playwright and Rune
 
-Preconditions: Use the default cup with one shield and zero energy.
+Preconditions: Use the Willpower Cup example with one shield and zero energy.
 
 - Run `node site/check.mjs`. Select **Allowed** and then **Banned**. Expect 336 forms and then 334. Compare the two table captures.
 - Run `npm test`. In **Gardevoir example**, select **Both** and **Charm**. Run the rankings. Check ranks 3 and 7 in `charm.png`. The second entry in `history.json` must be the parent of the first.
