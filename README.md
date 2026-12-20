@@ -82,8 +82,9 @@ Studio returns to earlier choices and tests other combinations. It keeps the bes
 The search stops when all three targets are met or no options remain.
 After the first return to an earlier choice, 32 consecutive tests without improvement also stop the search.
 Each improvement resets this count. There is no fixed limit on the number of edits.
-You can see the best values during the search. Select **Stop search** to finish the current ranking
-and review the completed tests. Use **Previous**, **Next**, or the alternative menu to compare results.
+You can see the best values during the search. Select **Stop search** to finish the current step,
+keep the completed tests up to the stop, and discard the rest of that step.
+Use **Previous**, **Next**, or the alternative menu to compare results.
 Check the [search results](OPTIMIZATION.md#quick-search) and the number of original species that remain.
 Select **Try & rank** to apply the selected edits, calculate the rankings and compare the results in **Balance**.
 The change column uses percentage points. **Compare** shows individual ranks. **Undo** restores the previous rules.

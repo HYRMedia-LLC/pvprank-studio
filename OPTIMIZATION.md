@@ -33,7 +33,7 @@ This sum only sets the search order. It is not a measure of format health.
    This limit applies to tests across paths. There is no fixed edit limit.
 
 Studio shows the number of completed tests, the number of choices revisited and the best result from all paths.
-Studio ranks the edits of one step at the same time. It reads the results in a fixed order, so the result is the same as a serial search.
+Studio ranks the edits in a fixed order. The engine can run independent battles in parallel within each ranking.
 Select **Stop search** to keep the completed tests. Studio finishes the rankings of the current step first.
 It keeps the tests up to the stop and discards the rest of the step.
 If you change the draft during a search, Studio discards the results for the old rules.
