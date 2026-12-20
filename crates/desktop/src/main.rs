@@ -116,6 +116,8 @@ fn main() {
     let runner = Runner::from_args()
         .registry(controls::registry)
         .host_functions(|h| {
+            #[cfg(target_os = "macos")]
+            let h = h.add_blocking("restartStudio", |(): ()| updates::restart());
             h.add_blocking("appearance", appearance::select)
             .add_blocking("pokemon", |(): ()| {
                 let gm = studio_formats::snapshot()?;

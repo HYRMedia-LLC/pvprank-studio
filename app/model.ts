@@ -180,7 +180,7 @@ export const Msg = UiSchema.TaggedEnum({
   SpeciesQuery: { text: S.String }, SpeciesKind: { kind: SpeciesKind },
   SpeciesIndex: { index: S.Number }, ToggleSpecies: { id: S.String },
   Updates: { open: S.Boolean }, Previews: { include: S.Boolean }, CheckUpdates: {},
-  CheckedUpdates: { offer: S.NullOr(UpdateOffer) }, ReleaseNotes: {}, InstallUpdate: {},
+  CheckedUpdates: { offer: S.NullOr(UpdateOffer) }, ReleaseNotes: {}, InstallUpdate: {}, RestartStudio: {},
   Downloaded: { percent: S.Number }, Installed: { message: S.String }, UpdateFailed: { message: S.String },
   Prepare: {}, Prepared: { proposal: Proposal, version: S.Number }, Adopt: {},
   Connect: {}, Pairing: { code: S.String }, RemoteAction: { action: PublishAction }, RemoteResult: { remote: Remote },

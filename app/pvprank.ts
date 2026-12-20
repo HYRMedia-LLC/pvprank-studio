@@ -57,11 +57,11 @@ export function teamSummary(draft: Draft) {
 function review(h: H, { draft, count: size }: NonNullable<Model["formatPreview"]>) {
   const list = (name: string, entries: readonly string[]) => entries.length
     ? note(h, name + "   " + entries.map(title).join(", "), { selectable: true, lines: Math.max(3, entries.length) }) : null
-  return h.col.style({ w: "full", gap: 12 }).children(
+  return h.col.style({ w: "full", grow: 1, minH: 0, gap: 12 }).children(
     h.text.style({ ...heading, lines: 2 }).children(draft.name),
     note(h, scenario({ ...draft, levelCap: draft.levelCap ?? 50 }) + "  ·  " + count(size) + " eligible forms"),
     line(h),
-    h.col.style({ w: "full", maxH: 280, scroll: "y", gap: 8 }).children(
+    h.col.style({ w: "full", grow: 1, minH: 0, scroll: "y", gap: 7 }).children(
       h.text.style(label).children(draft.types.length ? draft.types.map(title).join("  ·  ") : "All types"),
       list("Excluded types", draft.excludedTypes), list("Exceptions", draft.exceptions), list("Banned", draft.bans),
       note(h, (draft.shadows ? "Shadows allowed" : "No Shadows") + "  ·  " + (draft.megas ? "Megas allowed" : "No Megas")),
@@ -79,7 +79,7 @@ function review(h: H, { draft, count: size }: NonNullable<Model["formatPreview"]
 
 export function pvprankPanel(h: H, { link, exchanging, published, formatPreview }: Model) {
   if (formatPreview) return review(h, formatPreview)
-  return h.col.style({ w: "full", gap: 12 }).children(
+  return h.col.style({ w: "full", grow: 1, minH: 0, gap: 12 }).children(
     h.text.style(label).children("Public format link or slug"),
     h.row.style(center).children(
       h.kit.textField.key("pvprank-link").style({ grow: 1 }).prop("value", link).prop("clearButton", true)
@@ -95,7 +95,7 @@ export function pvprankPanel(h: H, { link, exchanging, published, formatPreview 
         .prop("disabled", exchanging).on("press", Msg.Import({ kind: "pvprank" }))
     ),
     !published || exchanging ? null : !published.length ? note(h, "No published formats.") :
-      h.col.style({ w: "full", maxH: 190, scroll: "y", gap: 4 }).children(
+      h.col.style({ w: "full", grow: 1, minH: 0, scroll: "y", gap: 4 }).children(
         ...published.map(({ slug, name, league, levelCap }) =>
           h.kit.listRow.key("published-" + slug).prop("label", name).prop("subtitle", slug)
             .prop("detail", cap(league) + "  ·  Level " + levelCap).on("select", Msg.FetchFormat({ link: slug }))

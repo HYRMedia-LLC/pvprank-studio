@@ -1,6 +1,7 @@
 import { defineRuneContainer } from "@just-be/effect-rune"
-import { Appearance, Msg, named, willpower, type Draft, type H, type Model } from "./model.ts"
+import { Appearance, Msg, named, willpower, type Draft, type H, type Model, type Revisions } from "./model.ts"
 import { cap, center, colors, count, heading, label, line, note, title } from "./display.ts"
+import { updateLabel } from "./updates.ts"
 
 const Row = defineRuneContainer<{ selected: boolean, enabled: boolean }, null>("TableRow")
 const leagues = [
@@ -34,23 +35,40 @@ function layers(h: H, index: number, color: string) {
   return svgIcon(h, svg, 28, 26)
 }
 
+function recentProjects(revisions: typeof Revisions.Type, saved: Model["saved"]) {
+  // History is newest first. Resolve parents before children, including branches.
+  const roots = new Map<string, string>()
+  for (let i = revisions.length - 1; i >= 0; i--) {
+    const { id, parent } = revisions[i]
+    roots.set(id, parent ? roots.get(parent) ?? parent : id)
+  }
+  const selected = saved && roots.get(saved.id)
+  const projects = new Map<string, typeof revisions[number]>()
+  for (const revision of revisions) {
+    const root = roots.get(revision.id)!
+    if (!projects.has(root)) projects.set(root, revision)
+  }
+  return Array.from(projects, ([root, revision]) => ({ root, revision, selected: root === selected }))
+}
+
 export function sidebar(h: H, model: Model) {
   const { saving, sidebarQuery, saved, screen, revisions, community } = model
   const query = sidebarQuery.trim().toLowerCase()
   const matches = (draft: Draft) => draft.name.toLowerCase().includes(query)
-  const recent = revisions?.filter(r => matches(r.draft)) ?? []
+  const recent = recentProjects(revisions ?? [], saved).filter(p => matches(p.revision.draft))
   const bundled = community?.filter(r => matches(r.draft)) ?? []
   const blocked = saving || model.job === "optimize" || model.publication.busy
   const group = (name: string, total: number) => note(h, name + "  " + total, { ...label, pt: 16, pl: 9 })
-  const cup = (draft: Draft, key: string, id: string | null = null) => {
+  const cup = (draft: Draft, key: string, id: string | null = null, active = !saved && draft.name === model.editor.name) => {
     const initials = draft.name.split(/\s+/).map(word => word[0]).join("").slice(0, 2).toUpperCase()
-    const selected = screen === "workspace" && (id ? saved?.id === id : !saved && draft.name === model.editor.name)
+    const selected = screen === "workspace" && active
     return Row<typeof Msg.Type>({ selected, enabled: !blocked }, () => Msg.Open({ draft, id }))
       .key(key).style({ ...center, radius: 7, px: 10, h: 65, cursor: blocked ? "default" : "pointer", label: draft.name, help: draft.name }).children(
         h.col.style({ w: "full", gap: 5 }).children(
           h.row.style({ ...center, gap: 6 }).children(
             h.text.style({ size: 10, weight: "semibold", color: "textAccent", fill: "pressed", radius: 4, pad: 2 }).children(initials),
-            note(h, leagueName(draft.cp)), h.spacer, id ? note(h, "#" + id, { truncate: true, shrink: true }) : null
+            note(h, leagueName(draft.cp)), h.spacer,
+            id ? note(h, selected && saved?.id !== id ? "Latest #" + id : "#" + id, { truncate: true, shrink: true }) : null
           ),
           h.text.style({ weight: "semibold", size: 14, truncate: true }).children(draft.name)
         )
@@ -69,7 +87,7 @@ export function sidebar(h: H, model: Model) {
     h.col.key("formats-list").style({ w: "full", grow: 1, minH: 0, gap: 3, scroll: "y" }).children(
       model.libraryError ? note(h, model.libraryError, { color: "danger", lines: 3 }) : null,
       recent.length ? group("Recent", recent.length) : null,
-      ...recent.slice(0, 6).map(({ id, draft }) => cup(draft, "recent-" + id, id)),
+      ...recent.slice(0, 6).map(({ root, revision, selected }) => cup(revision.draft, "recent-" + root, revision.id, selected)),
       recent.length > 6 ? h.kit.listRow.key("all-formats").prop("label", "All revisions…").on("select", Msg.History()) : null,
       matches(willpower) ? group("Examples", 1) : null,
       matches(willpower) ? cup(willpower, "start-willpower") : null,
@@ -79,6 +97,8 @@ export function sidebar(h: H, model: Model) {
       !recent.length && !bundled.length && !matches(willpower) ? note(h, "No matching formats.", { pad: 10 }) : null
     ),
     line(h),
+    screen !== "workspace" ? h.kit.listRow.key("updates").prop("label", updateLabel(model))
+      .on("select", Msg.Updates({ open: true })) : null,
     h.kit.listRow.key("formats").prop("label", "Formats & history").prop("icon", "folderOpen").on("select", Msg.History()),
     h.row.style({ ...center, px: 5 }).children(
       note(h, "Appearance"), h.spacer,

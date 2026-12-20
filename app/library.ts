@@ -88,13 +88,13 @@ function exportsPanel(h: H, model: Model) {
   const button = (kind: typeof ExportKind.Type) =>
     h.kit.button.key("export-" + kind).prop("label", files[kind][0])
       .prop("disabled", exchanging || (kind === "project" && !current)).on("press", Msg.Export({ kind }))
-  return h.col.style({ w: "full", gap: 12 }).children(
+  return h.col.style({ w: "full", grow: 1, minH: 0, scroll: "y", gap: 12 }).children(
     h.text.style(label).children(current ? "Saved revision #" + saved.id : "Current draft"),
     h.row.style(center).children(button("rankings"), button("matrix"), button("rulesheet"), button("report")),
     note(h, "Studio uses the draft rules for CSV and Markdown files. Rankings, matrices and reports run a new analysis."),
     h.row.style(center).children(button("pvpoke"), button("search"), button("licenses")),
     preview ? h.col.style({ w: "full", gap: 8 }).children(
-      h.kit.textArea.key("search-preview").prop("value", preview).prop("rows", 6).prop("maxRows", 10).prop("readOnly", true)
+      h.kit.textArea.key("search-preview").prop("value", preview).prop("rows", 6).prop("maxRows", 6).prop("readOnly", true)
         .prop("label", "Copy the first line into Pokémon GO. Check the warnings below it."),
       h.kit.button.key("save-search").prop("label", "Save search and warnings").prop("disabled", exchanging)
         .on("press", Msg.SaveSearch())
@@ -110,7 +110,7 @@ function localPanel(h: H, model: Model) {
   const { revisions, libraryError, libraryQuery, exchanging } = model
   const query = libraryQuery.trim().toLowerCase()
   const visible = revisions?.filter(r => r.draft.name.toLowerCase().includes(query) || r.id.includes(query))
-  return h.col.style({ w: "full", gap: 10 }).children(
+  return h.col.style({ w: "full", grow: 1, minH: 0, gap: 10 }).children(
     h.row.style(center).children(
       h.kit.button.key("new").prop("label", "New format").prop("disabled", exchanging)
         .on("press", Msg.NewFormat()),
@@ -131,7 +131,7 @@ function localPanel(h: H, model: Model) {
     exchanging ? null : libraryError ? note(h, libraryError, { color: "danger" })
       : !visible ? note(h, "Reading local revisions…")
       : !visible.length ? note(h, query ? "No matching revisions." : "Save a revision to keep a copy on this device.")
-      : h.col.key("revisions").style({ scroll: "y", maxH: 290, gap: 4, w: "full" }).children(
+      : h.col.key("revisions").style({ scroll: "y", grow: 1, minH: 0, gap: 4, w: "full" }).children(
         ...visible.map(({ id, draft, parent, created }, index) =>
           h.kit.listRow.key("revision-" + index).prop("label", draft.name + "  ·  #" + id)
             .prop("subtitle", created + " UTC  ·  " + (parent ? "Parent #" + parent : "First revision"))
@@ -144,7 +144,7 @@ function localPanel(h: H, model: Model) {
 function communityPanel(h: H, model: Model) {
   if (model.communityError) return note(h, model.communityError, { color: "danger" })
   if (!model.community) return note(h, "Reading bundled cups…")
-  return h.col.style({ w: "full", maxH: 400, gap: 12, scroll: "y" }).children(
+  return h.col.style({ w: "full", grow: 1, minH: 0, gap: 12, scroll: "y" }).children(
     note(h, "Choose a cup to open an unsaved local copy."),
     ...model.community.map(({ id, author, source, snapshot, draft }, i) =>
       h.col.key("cup-" + i).style({ w: "full", gap: 4 }).children(
@@ -176,9 +176,14 @@ export function library(h: H, model: Model) {
       h.kit.tabs.key("library-tabs").prop("label", "Formats and history").prop("fit", true).prop("value", model.library)
         .prop("options", tabs.map(value => ({ value, label: value, disabled: model.exchanging || (value === "Export" && model.screen !== "workspace") })))
         .on("change", value => Msg.LibraryTab({ tab: tabs.find(t => t === value) ?? "Local" })),
-      model.library === "Local" ? localPanel(h, model) :
-        model.library === "Community" ? communityPanel(h, model) :
-        model.library === "PvPRank" ? pvprankPanel(h, model) : exportsPanel(h, model),
-      model.exchange ? note(h, model.exchange, { role: "status", selectable: true, lines: 4, help: model.exchange }) : null
+      // Keep the tab targets stationary while lists load and previews change height.
+      h.col.key("library-panel-" + model.library).style({
+        w: "full", h: 352, gap: 12, enter: "fade:0.3 spring:0.16", exit: "none"
+      }).children(
+        model.library === "Local" ? localPanel(h, model) :
+          model.library === "Community" ? communityPanel(h, model) :
+          model.library === "PvPRank" ? pvprankPanel(h, model) : exportsPanel(h, model),
+        model.exchange ? note(h, model.exchange, { role: "status", selectable: true, lines: 4, help: model.exchange }) : null
+      )
     )
 }

@@ -32,16 +32,18 @@ Check the SHA-256 digest before installation. Keep the examples with the CLI.
 
 For versions through 0.2.0, install a newer package from
 [GitHub Releases](https://github.com/HYRMedia-LLC/pvprank-studio/releases).
+On Apple Silicon, this also applies through 0.3.2. Those versions look for a universal Mac package.
+Quit Studio and replace the app in Applications with the Apple Silicon build.
 
-1. Open a cup and select **Updates** in the status bar. On macOS, you can also select **Software updates** in the **Help** menu.
+1. Select **Updates** in the status bar of an open cup or in the sidebar if shown at startup. On macOS, you can also select **Software updates** in the **Help** menu.
 2. Clear **Include prereleases** if you only want stable versions. Select **Check for updates**.
    Studio contacts GitHub only when you request an update check or a download.
 3. Open **Release notes**. Save any changes to your cup and let active tasks finish.
 4. Select **Download and install**. Keep Studio open during the download.
    Studio verifies the signed checksum list and the checksum for your platform.
-   If a release has no signed package for your platform, Studio shows a link to the release.
-5. On Windows, follow the installer prompts. On macOS and Linux, quit Studio after installation.
-   Open the app again. On Linux, use the same AppImage path.
+   Studio offers the newest compatible update on the selected channel. If none is compatible, check **Release notes** for download options.
+5. On macOS, select **Restart Studio** after installation. If the button is absent, quit and reopen the app.
+   On Windows, follow the installer prompts. On Linux, quit Studio and reopen the same AppImage.
 
 The updater changes the desktop application. It leaves the separate CLI and project files in place.
 For release preparation, see [Sign a desktop update](VERIFICATION.md#sign-a-desktop-update).

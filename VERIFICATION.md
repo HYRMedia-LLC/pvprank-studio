@@ -191,6 +191,7 @@ Do not put the key in an archive or in a build log. A public build needs only th
    Use a tag of the form `vMAJOR.MINOR.PATCH`. Mark a development release as a prerelease on GitHub.
    Only an admin can create a `v` tag. After you push the tag, nobody can move or delete it.
 2. Collect the eight tested packages and the four platform checksum files in `dist/v<version>`.
+   Keep the name `PvPRank-Studio-v<version>-macos-arm64.zip`. Released Apple Silicon clients use this exact name.
    Use packages from the same source tree. Verify the build artifacts before signing.
 3. Run the following commands on the release Mac. The script checks each package against its platform checksum.
    It writes `SHA256SUMS` and a detached signature in `SHA256SUMS.sig`. The test uses a temporary app folder.
@@ -204,9 +205,10 @@ STUDIO_UPDATE_DIR="$PWD/dist/v$(node -p "require('./package.json').version")" \
 4. Upload the eight packages, `SHA256SUMS` and `SHA256SUMS.sig` to the same GitHub release.
    Do not edit the checksum list after signing. Verify the uploaded bytes before publication.
 5. On each platform, check for the release from an older build that has the updater.
-   Check the release notes and confirm installation. Reopen Studio and verify the version and a saved project.
+   Check the release notes and confirm installation. On macOS, select **Restart Studio** if available.
+   Check that one copy remains in the original folder. Verify the running version and a saved project.
    Repeat with a canceled or interrupted download. The earlier build must still work.
 
 The [updater tests](crates/desktop/src/updates/mod.rs) use local fixtures to check release selection,
 platform names, signatures, duplicate entries, truncated downloads and changed package bytes.
-The [desktop replay](scripts/smoke.mjs) opens the update panel without a network request.
+The [desktop replay](scripts/smoke.mjs) opens the update panel at startup and in a cup without a network request.

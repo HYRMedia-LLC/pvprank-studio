@@ -2,6 +2,8 @@
 mod platform;
 #[cfg(target_os = "linux")]
 pub use platform::remember_appimage;
+#[cfg(target_os = "macos")]
+pub use platform::restart;
 use ring::signature::{ED25519, UnparsedPublicKey};
 use semver::Version;
 use serde::{Deserialize, Serialize};
@@ -71,30 +73,45 @@ fn newer(version: &str) -> Option<Version> {
 }
 
 fn select(releases: Vec<Release>, previews: bool) -> Result<Option<Offer>, String> {
-    let latest = releases
-        .into_iter()
-        .filter_map(|release| {
-            let v = newer(release.tag_name.strip_prefix('v')?)?;
-            let preview = release.prerelease || !v.pre.is_empty();
-            (!release.draft && (previews || !preview)).then_some((v, preview, release.assets))
-        })
-        .max_by(|a, b| a.0.cmp(&b.0));
-    let Some((version, prerelease, assets)) = latest else {
-        return Ok(None);
-    };
-    let version = version.to_string();
-    let name = desktop_package(&version)?;
-    let size_of = |file: &str| assets.iter().find(|a| a.name == file).map_or(0, |a| a.size);
-    let size = size_of(&name);
-    let supported = (1..=MAX_BYTES).contains(&size)
-        && (1..=65536).contains(&size_of("SHA256SUMS"))
-        && size_of("SHA256SUMS.sig") == 64;
-    Ok(Some(Offer {
-        version,
-        prerelease,
-        size,
-        supported,
-    }))
+    let mut latest = None;
+    for release in releases {
+        if release.draft {
+            continue;
+        }
+        let Some(version) = release.tag_name.strip_prefix('v').and_then(newer) else {
+            continue;
+        };
+        let prerelease = release.prerelease || !version.pre.is_empty();
+        if prerelease && !previews {
+            continue;
+        }
+        let name = desktop_package(&version.to_string())?;
+        let size_of = |file: &str| {
+            release
+                .assets
+                .iter()
+                .find(|a| a.name == file)
+                .map_or(0, |a| a.size)
+        };
+        let size = size_of(&name);
+        let supported = (1..=MAX_BYTES).contains(&size)
+            && (1..=65536).contains(&size_of("SHA256SUMS"))
+            && size_of("SHA256SUMS.sig") == 64;
+
+        // Prefer an installable version. Keep the newest notice if none match.
+        let rank = (supported, version);
+        if latest.as_ref().is_none_or(|(best, _, _)| rank > *best) {
+            latest = Some((rank, prerelease, size));
+        }
+    }
+    Ok(
+        latest.map(|((supported, version), prerelease, size)| Offer {
+            version: version.to_string(),
+            prerelease,
+            size,
+            supported,
+        }),
+    )
 }
 
 fn get(url: &str, seconds: u64) -> Result<ureq::Body, String> {
@@ -293,6 +310,43 @@ mod tests {
     }
 
     #[test]
+    fn newest_compatible_update_wins_over_incomplete_or_renamed_packages() {
+        for missing in 0..3 {
+            let mut newest = release("v9.4.0", false, false);
+            newest.assets[missing].name.push_str(".other");
+            let selected = select(
+                vec![
+                    release("v9.1.0", false, false),
+                    newest,
+                    release("v9.3.0", false, true),
+                    release("v9.2.0", false, false),
+                ],
+                false,
+            )
+            .unwrap()
+            .unwrap();
+            assert_eq!(selected.version, "9.2.0");
+            assert!(selected.supported);
+        }
+    }
+
+    #[test]
+    fn no_compatible_update_keeps_the_newest_notice_without_offering_installation() {
+        let mut oversized = release("v9.10.0", false, false);
+        oversized.assets[0].size = MAX_BYTES + 1;
+        let mut unsigned = release("v9.9.0", false, false);
+        unsigned.assets[2].size = 0;
+        let offer = select(
+            vec![oversized, unsigned, release("v0.0.1", false, false)],
+            true,
+        )
+        .unwrap()
+        .unwrap();
+        assert_eq!(offer.version, "9.10.0");
+        assert!(!offer.supported);
+    }
+
+    #[test]
     fn exact_desktop_asset_is_required_for_each_platform() {
         for (os, arch, suffix) in [
             ("macos", "aarch64", "macos-arm64.zip"),
@@ -381,7 +435,10 @@ mod tests {
     #[ignore = "requires signed release packages"]
     fn verify_macos_release() {
         let dir = std::path::PathBuf::from(std::env::var_os("STUDIO_UPDATE_DIR").unwrap());
-        let name = desktop_package(CURRENT).unwrap();
+        // Released Apple Silicon clients construct this exact filename. Check
+        // it independently of the current updater and the packaging script.
+        let name = format!("PvPRank-Studio-v{CURRENT}-macos-arm64.zip");
+        assert_eq!(desktop_package(CURRENT).unwrap(), name);
         let source = dir.join(&name);
         let expected = checksum(
             &hex::decode(include_str!("../../update-key.hex").trim()).unwrap(),
@@ -408,7 +465,13 @@ mod tests {
         .unwrap();
         platform::apply(&package, &installed, CURRENT).unwrap();
         drop(stage);
-        assert!(installed.join("Contents/MacOS/pvprank-studio").is_file());
+        let executable = installed.join("Contents/MacOS/pvprank-studio");
+        assert!(executable.is_file());
+        assert_eq!(fs::read_dir(root.path()).unwrap().count(), 1);
+        // A different file at the same path must not become a restart target.
+        fs::remove_file(&executable).unwrap();
+        fs::write(executable, b"replaced").unwrap();
+        assert!(platform::restart().unwrap_err().contains("changed"));
     }
 
     #[cfg(target_os = "linux")]
