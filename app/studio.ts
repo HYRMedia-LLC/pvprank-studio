@@ -168,6 +168,7 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     Installed: ({ model }, { message }) => ({ ...model, updates: { ...model.updates, stage: "installed", message } }),
     RestartStudio: $ => $.model.mac && $.model.updates.stage === "installed" && !installBlock($.model)
       ? $.run(RestartStudio.make({})) : $.model,
+    RestartFailed: ({ model }, { message }) => ({ ...model, updates: { ...model.updates, stage: "restartFailed", message } }),
     UpdateFailed: ({ model }, { message }) => ({ ...model, updates: { ...model.updates, stage: "error", message } }),
     Prepare: $ => {
       const { publication, editor, version } = $.model

@@ -132,7 +132,7 @@ export const disconnected: typeof Publication.Type = {
 export const UpdateOffer = S.Struct({ version: S.String, prerelease: S.Boolean, size: S.Number, supported: S.Boolean })
 const Updates = S.Struct({
   open: S.Boolean, previews: S.Boolean, offer: S.NullOr(UpdateOffer), percent: S.Number, message: S.String,
-  stage: S.Literals(["idle", "checking", "current", "available", "installing", "installed", "error"])
+  stage: S.Literals(["idle", "checking", "current", "available", "installing", "installed", "restartFailed", "error"])
 })
 
 const Pane = S.Struct({ width: S.Number, open: S.Boolean })
@@ -182,6 +182,7 @@ export const Msg = UiSchema.TaggedEnum({
   Updates: { open: S.Boolean }, Previews: { include: S.Boolean }, CheckUpdates: {},
   CheckedUpdates: { offer: S.NullOr(UpdateOffer) }, ReleaseNotes: {}, InstallUpdate: {}, RestartStudio: {},
   Downloaded: { percent: S.Number }, Installed: { message: S.String }, UpdateFailed: { message: S.String },
+  RestartFailed: { message: S.String },
   Prepare: {}, Prepared: { proposal: Proposal, version: S.Number }, Adopt: {},
   Connect: {}, Pairing: { code: S.String }, RemoteAction: { action: PublishAction }, RemoteResult: { remote: Remote },
   PublishError: { message: S.String }, Slug: { text: S.String }, Confirm: { open: S.Boolean },

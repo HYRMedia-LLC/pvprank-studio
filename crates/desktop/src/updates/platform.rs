@@ -9,7 +9,7 @@ static INSTALLED: std::sync::OnceLock<(PathBuf, std::fs::File)> = std::sync::Onc
 pub fn restart() -> Result<(), String> {
     use std::os::unix::{fs::MetadataExt, process::CommandExt};
     let (path, file) = INSTALLED.get().ok_or("No update has been installed.")?;
-    let changed = "Studio changed after installation. Reopen the app.";
+    let changed = "Studio changed after installation.";
     let installed = file.metadata().map_err(|_| changed)?;
     let current = path.symlink_metadata().map_err(|_| changed)?;
     if (installed.dev(), installed.ino()) != (current.dev(), current.ino()) {

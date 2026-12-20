@@ -60,7 +60,7 @@ export const guides: Guide[] = [
           "Save your revision. Select **Updates** in the status bar of an open cup or in the sidebar if shown at startup. Keep **Include prereleases** selected to get development builds.",
           "Select **Check for updates**. Studio looks for the newest compatible package. Read **Release notes** before installation.",
           "Wait for active tasks to finish. Select **Download and install**. Keep Studio open during the download.",
-          "On macOS, select **Restart Studio** if available. Otherwise quit Studio and reopen it from Applications. On Windows, follow the installer prompts. On Linux, quit Studio and reopen the same AppImage.",
+          "On macOS, select **Restart Studio** if available. Otherwise quit Studio and reopen the updated app. On Windows, follow the installer prompts. On Linux, quit Studio and reopen the same AppImage.",
           "Open **Formats & history**. Select your saved revision. Select **Updates** to check the installed version."
         ],
         note: "If no signed update is available for your platform, check the release notes for a package. Update the [CLI](/docs/cli) separately."
