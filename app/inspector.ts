@@ -1,4 +1,4 @@
-import { type H, type Model, type Run, Msg, baseline, sidebarVisible } from "./model.ts"
+import { type H, type Model, type Run, Msg, baseline } from "./model.ts"
 import { center, count, filter, heading, label, line, note, rankChange, title, typeName } from "./display.ts"
 import { pageSize, pages } from "./rankings.ts"
 
@@ -6,7 +6,7 @@ const outcome = (a: number, b: number) => a > b ? "Win" : a < b ? "Loss" : "Tie"
 const tone = (a: number, b: number) => a > b ? "success" : a < b ? "danger" : "muted"
 
 export function inspector(h: H, model: Model) {
-  if (!model.inspector.open) return h.box
+  if (!model.inspector.open || !model.details) return h.box
   const { run } = model
   const index = run?.report.rows.findIndex(row => row.id === model.selected) ?? -1
   const entry = run?.report.rows[index]
@@ -22,7 +22,7 @@ export function inspector(h: H, model: Model) {
   const selected = override ?? {
     id: entry.id, fast: entry.moves[0]!, charged: entry.moves.slice(1, 3).filter(m => m !== "none")
   }
-  const escape = !model.library && !model.tool && !model.editingMoves && !(model.ruleSection && sidebarVisible(model))
+  const escape = !model.library && !model.tool && !model.editingMoves
   return pane.children(
     escape ? h.shortcut.keys("escape").on("fire", model.opponent ?
       Msg.Match({ id: entry.id, opponent: "" }) : Msg.HideDetails()) : null,

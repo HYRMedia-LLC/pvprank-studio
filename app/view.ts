@@ -1,5 +1,6 @@
 import { defineRuneContainer } from "@just-be/effect-rune"
 import { type H, type Model, type Run, Msg, inputs, same, sidebarVisible } from "./model.ts"
+import { sidebar, start } from "./start.ts"
 import { rules } from "./rules.ts"
 import { library } from "./library.ts"
 import { ruleTools } from "./tools.ts"
@@ -39,6 +40,10 @@ function workspace(h: H, model: Model) {
         h.text.key("title").style({ ...heading, size: 24, truncate: true }).children(draft.name || "Untitled cup"),
         note(h, scenario(draft), { size: 13, truncate: true })
       ),
+      h.kit.button.key("duplicate").prop("label", "Duplicate").prop("variant", "ghost")
+        .prop("disabled", !!job || model.saving).on("press", Msg.Open({ draft: { ...draft, name: draft.name + " copy" }, id: null })),
+      model.details || !model.inspector.open ? h.kit.button.key("show-rules").prop("label", "Cup rules")
+        .on("press", model.details ? Msg.HideDetails() : Msg.Resize({ pane: "inspector", width: model.inspector.width, open: true })) : null,
       h.kit.button.key("run").prop("label", job === "analyze" ? "Running…" : model.error && !run ? "Retry" : "Run rankings")
         .prop("disabled", !!job).prop("variant", "submit").prop("size", "extraLarge").on("press", Msg.Run())
     ),
@@ -73,27 +78,31 @@ function workspace(h: H, model: Model) {
 export const view = (h: H, model: Model) =>
   StudioWindow<typeof Msg.Type>({}, ([width, mac]) => Msg.Window({ width, mac }))
     .key("window").style({ w: "full", h: "full", fill: "bg" }).children(
-      h.kit.splitView.key("studio").style({ w: "full", h: "full" }).prop("title", "PvPRank Studio")
+      // Rune caches text colors in each subtree. Replace it when the palette changes.
+      h.kit.splitView.key("studio-" + model.theme).style({ w: "full", h: "full" }).prop("flat", true)
+        .prop("title", model.screen === "workspace" ? "PvPRank Studio" : "Studio   /   New format")
         .prop("titlebarInset", model.mac ? 84 : 0)
         .prop("sidebar", {
           ...model.sidebar, open: sidebarVisible(model),
-          min: 304, max: 394, bare: true
+          min: 210, max: 310, bare: true
         })
-        .prop("inspector", { ...model.inspector, min: 320, max: 420, bare: true })
+        .prop("inspector", model.screen === "workspace" ? { ...model.inspector, min: 304, max: 420, bare: true } : undefined)
         .on("resize", change => Msg.Resize(change))
-        .children(rules(h, model), workspace(h, model), inspector(h, model)),
+        .children(sidebar(h, model), model.screen === "workspace" ? workspace(h, model) : start(h, model),
+          model.screen !== "workspace" ? null : model.details ? inspector(h, model) : rules(h, model)),
       library(h, model), ruleTools(h, model), movesEditor(h, model), updates(h, model),
       h.menu.key("cup-menu").title("Cup").children(
+        h.menuItem.label("New format").keys("mod+n").disabled(model.updates.open || model.saving || model.job === "optimize").on("select", Msg.NewFormat()),
         h.menuItem.label("Formats and history").keys("mod+o").disabled(model.updates.open).on("select", Msg.History()),
-        h.menuItem.label("Rule tools").disabled(model.updates.open).on("select", Msg.Tools()),
-        h.menuItem.label("Save revision").keys("mod+s").disabled(model.updates.open || model.saving).on("select", Msg.Save({ asNew: false })),
+        h.menuItem.label("Rule tools").disabled(model.screen !== "workspace" || model.updates.open).on("select", Msg.Tools()),
+        h.menuItem.label("Save revision").keys("mod+s").disabled(model.screen !== "workspace" || model.updates.open || model.saving).on("select", Msg.Save({ asNew: false })),
         h.menuSeparator,
-        h.menuItem.label("Run rankings").keys("mod+r").disabled(model.updates.open || !!model.job).on("select", Msg.Run()),
-        h.menuItem.label("Find Pokémon").keys("mod+f").disabled(model.updates.open || !model.run).on("select", Msg.Find())
+        h.menuItem.label("Run rankings").keys("mod+r").disabled(model.screen !== "workspace" || model.updates.open || !!model.job).on("select", Msg.Run()),
+        h.menuItem.label("Find Pokémon").keys("mod+f").disabled(model.screen !== "workspace" || model.updates.open || !model.run).on("select", Msg.Find())
       ),
       h.menu.key("edit-menu").title("Edit").children(
-        h.menuItem.label("Undo rule edit").keys("mod+z").disabled(model.updates.open || !model.past.length).on("select", Msg.Undo()),
-        h.menuItem.label("Redo rule edit").keys("mod+shift+z").disabled(model.updates.open || !model.future.length).on("select", Msg.Redo()),
+        h.menuItem.label("Undo rule edit").keys("mod+z").disabled(model.screen !== "workspace" || model.updates.open || !model.past.length).on("select", Msg.Undo()),
+        h.menuItem.label("Redo rule edit").keys("mod+shift+z").disabled(model.screen !== "workspace" || model.updates.open || !model.future.length).on("select", Msg.Redo()),
         h.menuSeparator,
         h.menuItem.role("cut"), h.menuItem.role("copy"), h.menuItem.role("paste"), h.menuItem.role("selectAll")
       ),

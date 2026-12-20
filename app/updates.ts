@@ -30,7 +30,8 @@ export function updateBusy({ updates: u }: Model) {
 
 export function installBlock(model: Model) {
   if (model.saving || model.job || model.publication.busy) return "Wait for the current task to finish before installing."
-  if (!same(inputs(model.editor), model.saved?.draft ?? willpower)) return "Save your revision before installing the update."
+  if (model.screen === "setup") return "Finish the new format or return to the league list before installing."
+  if (model.hasCup && !same(inputs(model.editor), model.saved?.draft ?? willpower)) return "Save your revision before installing the update."
   return ""
 }
 
