@@ -175,16 +175,16 @@ pub fn import_pvprank(json: &str) -> Result<Draft, String> {
         return Err("Select a PvPRank file of 4 MiB or less.".into());
     }
     let invalid = |e| format!("Invalid PvPRank format. {e}");
-    let input: Value = serde_json::from_str(json).map_err(invalid)?;
+    let input: serde_json::Value = serde_json::from_str(json).map_err(invalid)?;
     if !input.is_object() {
         return Err("Use a PvPRank format or its rules. A rankings list has no cup rules.".into());
     }
     let Format { name, rules } = if input.get("rules").is_some() {
-        serde_json::from_value(input).map_err(invalid)?
+        serde_json::from_str(json).map_err(invalid)?
     } else {
         Format {
             name: "Imported PvPRank format".into(),
-            rules: serde_json::from_value(input).map_err(invalid)?,
+            rules: serde_json::from_str(json).map_err(invalid)?,
         }
     };
     if !matches!(rules.level_cap, 40 | 41 | 50 | 51) {
