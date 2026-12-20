@@ -17,7 +17,7 @@ Preconditions: Use the bundled sample. Do not contact PvPRank.
 
 - Run `node site/check.mjs`. The download must match `examples/pvprank.json`.
 - Run `npm test`. Choose **Import PvPRank JSON**. Check the eight-point budget in `format-preview.png`.
-- Select **Open local copy** and **Run rankings**. Check `local-copy.json` for 160 forms and 12,720 matchups.
+- From **Import rules**, select **Import PvPRank format** and open the same file. Select **Open local copy**. Wait for **Complete**. Check `local-copy.json` for 160 forms and 12,720 matchups.
 - Check `scores.png`. A file with only rankings must not offer **Open local copy**.
 
 ## Gotchas

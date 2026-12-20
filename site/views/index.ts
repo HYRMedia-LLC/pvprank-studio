@@ -166,7 +166,7 @@ function inline(h: H, text: string) {
 function screenshot(h: H, { image, alt }: Guide["sections"][number]) {
   if (!image) return
   const src = `/screens/${image}.png`
-  const [width, height] = image === "format-preview" ? pkg.effectRune.minSize : pkg.effectRune.size
+  const [width, height] = (image === "format-preview" || image === "setup") ? pkg.effectRune.minSize : pkg.effectRune.size
   return h.a.attr("href", src).children(
     h.img.attrs({ src, alt, loading: "lazy", width: String(width), height: String(height) })
   )

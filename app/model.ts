@@ -135,16 +135,28 @@ const Updates = S.Struct({
 const Pane = S.Struct({ width: S.Number, open: S.Boolean })
 const Tab = S.Literals(["Rankings", "Balance", "Optimize", "Compare", "Meta", "Publish"])
 const MatchFilter = S.Literals(["All", "Losses", "Wins", "Flips"])
-const RuleSection = S.Literals(["types", "bans", "gardevoir"])
+const RuleSection = S.Literals(["types", "name", "gardevoir"])
 const TypeFilter = S.Literals(["types", "excludedTypes"])
 const Job = S.Literals(["analyze", "optimize"])
+export const Appearance = S.Literals(["System", "Light", "Dark", "Catppuccin"])
+export const Pokemon = S.Array(S.Struct({ id: S.String, name: S.String, types: strings }))
+const SpeciesKind = S.Literals(["bans", "exceptions"])
+export const blank: Draft = { ...willpower, name: "", types: [], bans: [] }
+export const named = (draft: Draft) => ({ ...draft, name: draft.name.trim() || "Untitled cup" })
 export const Model = S.Struct({
+  screen: S.Literals(["league", "setup", "workspace"]), setup: Draft, setupId: S.Number,
+  eligible: S.NullOr(S.Number), setupError: S.String, hasCup: S.Boolean,
+  theme: Appearance, themeError: S.String, details: S.Boolean, sidebarQuery: S.String,
+  pokemon: Pokemon, speciesQuery: S.String, speciesKind: SpeciesKind, speciesIndex: S.Number,
   editor: Editor, past: S.Array(UndoStep), future: S.Array(UndoStep), saved: S.NullOr(Saved),
   version: S.Number, job: S.NullOr(Job), error: S.String,
   run: S.NullOr(Run), previous: S.NullOr(Run), pinned: S.NullOr(Run),
   updates: Updates, publication: Publication, suggestions: S.NullOr(Suggestions),
-  progress: S.NullOr(Progress), stopping: S.Boolean, trialLimit: S.Number,
-  library: S.NullOr(LibraryTab), revisions: S.NullOr(Revisions), libraryError: S.String,
+  progress: S.NullOr(Progress), stopping: S.Boolean, trialIndex: S.Number, showTargets: S.Boolean,
+  appliedTrial: S.NullOr(S.Struct({
+    edits: S.Number, retainedSpecies: S.Number, originalSpecies: S.Number, species: S.Number
+  })),
+  library: S.NullOr(S.Union([LibraryTab, S.Literal("Import")])), revisions: S.NullOr(Revisions), libraryError: S.String,
   community: S.NullOr(Community), communityError: S.String, libraryQuery: S.String,
   exchanging: S.Boolean, preview: S.String,
   published: S.NullOr(Published), link: S.String, formatPreview: S.NullOr(FormatPreview),
@@ -158,6 +170,12 @@ export const Model = S.Struct({
 export type Model = typeof Model.Type
 
 export const Msg = UiSchema.TaggedEnum({
+  NewFormat: {}, BackLeague: {}, Resume: {}, Setup: { draft: Draft }, SetupName: { name: S.String },
+  Eligible: { id: S.Number, count: S.NullOr(S.Number), error: S.String },
+  Theme: { theme: Appearance }, Themed: { theme: Appearance, error: S.String },
+  SidebarSearch: { text: S.String }, PokemonLoaded: { pokemon: Pokemon },
+  SpeciesQuery: { text: S.String }, SpeciesKind: { kind: SpeciesKind },
+  SpeciesIndex: { index: S.Number }, ToggleSpecies: { id: S.String },
   Updates: { open: S.Boolean }, Previews: { include: S.Boolean }, CheckUpdates: {},
   CheckedUpdates: { offer: S.NullOr(UpdateOffer) }, ReleaseNotes: {}, InstallUpdate: {},
   Downloaded: { percent: S.Number }, Installed: { message: S.String }, UpdateFailed: { message: S.String },
@@ -168,7 +186,7 @@ export const Msg = UiSchema.TaggedEnum({
   ChooseMoves: { moves: S.NullOr(MoveSet) },
   BrowsePublished: {}, PublishedLoaded: { entries: Published }, Link: { text: S.String },
   FetchFormat: { link: S.String }, FormatLoaded: { preview: FormatPreview }, BackToFormats: {},
-  Import: { kind: ImportKind }, Export: { kind: ExportKind }, Exchanged: { message: S.String },
+  ImportRules: {}, Import: { kind: ImportKind }, Export: { kind: ExportKind }, Exchanged: { message: S.String },
   Preview: { text: S.String }, SaveSearch: {},
   LibraryTab: { tab: LibraryTab }, LibrarySearch: { text: S.String },
   CommunityLoaded: { cups: Community }, CommunityFailed: { message: S.String },
@@ -177,7 +195,7 @@ export const Msg = UiSchema.TaggedEnum({
   Edit: { editor: Editor }, Undo: {}, Redo: {},
   Run: {}, Ranked: { version: S.Number, report: Report, time: S.String, suggestions: S.NullOr(Suggestions) },
   Optimize: {}, SearchProgress: { version: S.Number, progress: Progress },
-  StopSearch: {}, StopSent: {}, MoreTrials: {}, TryEdit: { index: S.Number },
+  StopSearch: {}, StopSent: {}, SelectTrial: { index: S.Number }, ToggleTargets: {}, TryEdit: { index: S.Number },
   Failed: { version: S.Number, message: S.String },
   Save: { asNew: S.Boolean }, Saved: { revision: Saved }, SaveFailed: { message: S.String },
   History: {}, Listed: { revisions: Revisions }, ListFailed: { message: S.String },
@@ -196,9 +214,12 @@ export type H = (Elements & { Msg: typeof Msg.Type })["Tags"]
 export const searchField = Renderer.ref<RuneNode>("rank-search")
 
 export const initial: Model = {
-  editor: edit(willpower), past: [], future: [], saved: null,
-  version: 0, job: "analyze", error: "", run: null, previous: null, pinned: null,
-  progress: null, stopping: false, trialLimit: 10,
+  screen: "league", setup: blank, setupId: 0, eligible: null, setupError: "", hasCup: false,
+  theme: "System", themeError: "", details: false, sidebarQuery: "",
+  pokemon: [], speciesKind: "bans", speciesQuery: "", speciesIndex: 0,
+  editor: edit(blank), past: [], future: [], saved: null,
+  version: 0, job: null, error: "", run: null, previous: null, pinned: null,
+  progress: null, stopping: false, trialIndex: 0, appliedTrial: null, showTargets: false,
   updates: { open: false, previews: true, offer: null, percent: 0, message: "", stage: "idle" },
   publication: disconnected, suggestions: null, library: null, revisions: null, libraryError: "", community: null, communityError: "",
   published: null, link: "", formatPreview: null,
@@ -207,13 +228,13 @@ export const initial: Model = {
   round: 1, page: 0, matchPage: 0,
   tab: "Rankings", typeFilter: "types", ruleSection: null, query: "", selected: "",
   matchQuery: "", matchFilter: "All", opponent: "",
-  width: 1360, mac: true, sidebar: { width: 304, open: true }, inspector: { width: 348, open: false }
+  width: 1360, mac: true, sidebar: { width: 232, open: true }, inspector: { width: 308, open: false }
 }
 
 export const baseline = (model: Model) => model.pinned ?? model.previous
 
 export const fitsBothPanes = (model: Model) =>
-  model.width >= model.sidebar.width + model.inspector.width + 580
+  model.width >= model.sidebar.width + model.inspector.width + (model.details ? 580 : 530)
 
 export const sidebarVisible = (model: Model) =>
-  model.sidebar.open && (!model.inspector.open || fitsBothPanes(model))
+  model.sidebar.open && (model.screen !== "workspace" || !model.inspector.open || fitsBothPanes(model))
