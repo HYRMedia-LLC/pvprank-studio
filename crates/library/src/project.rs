@@ -4,13 +4,11 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use studio_analysis::{DATA_SHA256, ENGINES, METHOD};
-use studio_formats::{setup, snapshot};
+use studio_formats::{PVPOKE_LICENSE as LICENSE, PVPOKE_SOURCE as SOURCE, setup, snapshot};
 
 pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_REVISIONS: usize = 256;
-pub(super) const GAME_MASTER: &str = include_str!("../../../data/gamemaster.json");
-const LICENSE: &str = include_str!("../../../data/LICENSE-pvpoke.txt");
-const SOURCE: &str = include_str!("../../../data/SOURCE.json");
+pub(super) use studio_formats::GAME_MASTER;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
