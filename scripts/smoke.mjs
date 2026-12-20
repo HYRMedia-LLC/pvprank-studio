@@ -161,6 +161,12 @@ function checkComparison() {
   first.has("Rank changes", "Pin current run")
   assert(!first.element("row-murkrow_shadow"))
 
+  render("new-baseline", [
+    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, "new-format"),
+    click(2.6, "league-1500"), click(3, "choose-electric"), click(3.2, "choose-grass"), click(3.4, "choose-water"),
+    click(3.9, "create-format"), awaitField(4.3, 501), click(5.5, "tabs/segment3")
+  ], 6).has("Pin current run", "Change a rule and run again. Studio compares the next run with this one. Pin a run to keep it as the baseline.")
+
   const pinned = [
     click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
     click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment3"), click(4.4, "pin")

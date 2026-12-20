@@ -325,7 +325,8 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       const opening = $.set({
         ...next, screen: "workspace", hasCup: true, past: model.hasCup ? next.past : [],
         library: null, exchanging: false, tab: "Rankings", query: "", page: 0, selected: "",
-        run: null, previous: previousRun(model, draft), job: "analyze", details: false,
+        run: null, previous: id ? previousRun(model, draft) : null, pinned: id ? model.pinned : null,
+        job: "analyze", details: false,
         inspector: { ...model.inspector, open: true }, speciesKind: "bans", speciesQuery: "", speciesIndex: 0,
         typeFilter: "types", ruleSection: null, saved: id ? { draft, id } : null
       }).run(Rank.make({ draft, version: next.version }))

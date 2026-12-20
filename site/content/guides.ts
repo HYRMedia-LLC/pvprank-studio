@@ -141,7 +141,7 @@ export const guides: Guide[] = [
       {
         title: "Test a different moveset",
         steps: [
-          "Open **Compare**. Select **Pin current run** to keep this result as the baseline for several tests. The pin stays in place when you open a saved revision.",
+          "Open **Compare**. Select **Pin current run** to keep this result as the baseline for several tests. Opening a saved revision keeps the pin. Creating a new format clears it.",
           "In **Rankings**, select a form. Select **Choose moves** or **Edit fixed moves**.",
           "Choose a **Fast move** and one or two charged moves. Select **Apply**, then **Run rankings**. Only this form gets the fixed moves.",
           "Open **Compare**. Check **Before** and **Now**. Select a form present in both runs, then select **Flips** to see where the winner changed."
