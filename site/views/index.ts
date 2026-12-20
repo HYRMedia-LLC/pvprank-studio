@@ -9,7 +9,7 @@ type H = Html.H<never>
 const repo = "https://github.com/HYRMedia-LLC/pvprank-studio"
 const release = `v${pkg.version}`
 const assets = `${repo}/releases/download/${release}`
-const groups = [
+export const groups = [
   { path: "/docs", title: "Documentation", summary: "Learn how Studio applies cup rules, ranks Pokémon, and saves your work." },
   { path: "/tutorials", title: "Tutorials", summary: "Follow each example in Studio and check your results after each change." }
 ].map(group => ({ ...group, guides: guides.filter(guide => ("/" + guide.slug).startsWith(group.path + "/")) }))
@@ -129,6 +129,7 @@ function guideList(h: H, entries: Guide[], home = false) {
 }
 
 function overview(h: H) {
+  const [width, height] = pkg.effectRune.size
   return h.main.class("overview").id("main").children(
     h.div.class("valley").children(demo(h)),
     h.section.class("studio wrap").children(
@@ -142,7 +143,7 @@ function overview(h: H) {
         h.picture(
           h.source.attrs({ media: "(prefers-color-scheme: dark)", srcset: "/screens/dark.png" }),
           h.img.attrs({
-            src: "/screens/baseline.png", width: "1360", height: "880",
+            src: "/screens/baseline.png", width: String(width), height: String(height),
             alt: "Willpower Cup in PvPRank Studio with the eligibility rules and lead rankings."
           })
         ),

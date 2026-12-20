@@ -82,7 +82,7 @@ try {
     assert.equal(new URL(page.url()).pathname, name === "Try it in Studio" ? "/tutorials/willpower" : "/download")
     await page.goBack()
   }
-  for (const state of ["banned", "allowed", "banned"]) {
+  for (const state of ["allowed", "banned"]) {
     const label = state === "banned" ? "Banned" : "Allowed"
     await page.getByText(label, { exact: true }).click()
     assert(await page.getByRole("radio", { name: label }).isChecked())

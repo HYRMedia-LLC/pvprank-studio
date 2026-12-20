@@ -4,13 +4,12 @@ import { Effect, Schema } from "effect"
 import { Head } from "effect/ui"
 import { Html, HtmlHead, HtmlServer } from "effect/ui/html"
 import { guides } from "./content/guides.ts"
-import { view } from "./views/index.ts"
+import { groups, view } from "./views/index.ts"
 
 const origin = "https://studio.pvprank.win"
 const pages = [
   { path: "/", title: "PvPRank Studio", summary: "Design Pokémon GO PvP cups on your desktop. Try a rule change and compare the rankings." },
-  { path: "/docs", title: "Documentation", summary: "Learn how to set up Studio, edit cup rules, and interpret the results." },
-  { path: "/tutorials", title: "Tutorials", summary: "Follow a cup experiment in Studio with sample formats and expected results." },
+  ...groups.map(({ path, title, summary }) => ({ path, title, summary })),
   { path: "/download", title: "Download Studio", summary: "Get PvPRank Studio for macOS, Windows, or Linux." },
   { path: "/404", title: "Page not found", summary: "Return to PvPRank Studio." },
   ...guides.map(({ slug, title, summary }) => ({ path: "/" + slug, title, summary }))
