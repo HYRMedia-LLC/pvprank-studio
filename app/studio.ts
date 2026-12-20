@@ -2,18 +2,40 @@ import { Command, Subscription } from "effect/ui"
 import * as Stream from "effect/Stream"
 import * as Effect from "effect/Effect"
 import * as S from "effect/Schema"
-import { component, RuneCommand, RuneHostFn } from "@just-be/effect-rune"
+import { component, RuneCommand, RuneHostFn, RunePrefs } from "@just-be/effect-rune"
 import {
-  Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, fitsBothPanes, initial, inputs, same, searchField, willpower
+  Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, fitsBothPanes, initial, inputs, same, searchField, Appearance, Pokemon, ids, named, blank
 } from "./model.ts"
 import { CheckUpdates, ReleaseNotes, installing, updateBusy, installBlock } from "./updates.ts"
 import { Connect, Prepare, Request, Visit, ready } from "./publish.ts"
 import { BrowsePublished, FetchFormat } from "./pvprank.ts"
 import { Browse, Export, Import, SaveSearch } from "./library.ts"
-import { CheckRules, applied } from "./tools.ts"
+import { CheckRules, applied, validate } from "./tools.ts"
 import { focusRule } from "./rules.ts"
 import { view } from "./view.ts"
 
+const applyTheme = RuneHostFn.make("appearance", { args: Appearance, success: S.Null })
+const SetTheme = Command.make("studio/SetTheme", { args: { choice: S.NullOr(Appearance) } }, ({ choice }) =>
+  Effect.gen(function*() {
+    const theme = choice ?? (yield* RunePrefs.get("appearance", Appearance)) ?? "System"
+    yield* applyTheme(theme)
+    if (choice) yield* RunePrefs.set("appearance", choice)
+    return Msg.Themed({ theme, error: "" })
+  }).pipe(Effect.catch(e => Effect.succeed(Msg.Themed({ theme: choice ?? "System", error: e.message }))))
+)
+const pokemon = RuneHostFn.make("pokemon", { args: S.Null, success: Pokemon })
+const LoadPokemon = Command.make("studio/LoadPokemon", { args: {} }, () =>
+  pokemon(null).pipe(
+    Effect.map(pokemon => Msg.PokemonLoaded({ pokemon })),
+    Effect.catch(() => Effect.succeed(Msg.PokemonLoaded({ pokemon: [] })))
+  )
+)
+const Eligibility = Command.make("studio/Eligibility", { args: { draft: Draft, id: S.Number } }, ({ draft, id }) =>
+  validate(named(draft)).pipe(
+    Effect.map(count => Msg.Eligible({ id, count, error: "" })),
+    Effect.catch(e => Effect.succeed(Msg.Eligible({ id, count: null, error: e.message })))
+  )
+)
 const analyze = RuneHostFn.make("analyze", { args: Draft, success: Report })
 const optimize = RuneHostFn.stream("optimize", {
   args: S.Struct({ draft: Draft, version: S.Number }),
@@ -57,6 +79,11 @@ const History = Command.make("studio/History", { args: {} }, () =>
   )
 )
 
+function cannotSwitch(model: Model) {
+  return model.saving || model.exchanging || model.updates.open || model.tool || model.editingMoves ||
+    model.publication.busy || model.job === "optimize"
+}
+
 function currentRevision({ saved, editor }: Model) {
   return saved && same(saved.draft, inputs(editor)) ? saved.id : null
 }
@@ -68,14 +95,40 @@ function step(model: Model, crossProject: boolean): UndoStep {
 function change(model: Model, editor: Editor, crossProject = false): Model {
   return {
     ...model, publication: { ...model.publication, proposal: null, confirming: false, error: "" },
-    editor, editingMoves: null, exchange: "", past: [...model.past.slice(-99), step(model, crossProject)], future: [],
+    editor, appliedTrial: null, editingMoves: null, exchange: "", past: [...model.past.slice(-99), step(model, crossProject)], future: [],
     version: model.version + 1, job: null, suggestions: null, progress: null, stopping: false, error: "", saveError: ""
   }
 }
 
 export const Studio = component({ name: "Studio", model: Model, message: Msg }).make({
-  init: $ => $.set(initial).run(Rank.make({ draft: willpower, version: initial.version })),
+  init: $ => $.set(initial).run(History.make({})).run(Browse.make({}))
+    .run(LoadPokemon.make({})).run(SetTheme.make({ choice: null })),
   update: {
+    NewFormat: $ => cannotSwitch($.model)
+      ? $.model : $.evolve({ screen: "league", sidebar: { ...$.model.sidebar, open: true }, library: null, setup: blank, setupError: "", eligible: null }),
+    BackLeague: $ => $.evolve({ screen: "league" }),
+    Resume: $ => $.model.hasCup ? $.evolve({ screen: "workspace" }) : $.model,
+    Setup: ($, { draft }) => {
+      const id = $.model.setupId + 1
+      return $.evolve({ screen: "setup", setup: draft, setupId: id, eligible: null, setupError: "" })
+        .run(Eligibility.make({ draft, id }))
+    },
+    SetupName: ($, { name }) => $.evolve({ setup: { ...$.model.setup, name } }),
+    Eligible: ($, { id, count, error }) => id === $.model.setupId
+      ? $.evolve({ eligible: count, setupError: error }) : $.model,
+    Theme: ($, { theme }) => $.run(SetTheme.make({ choice: theme })),
+    Themed: ($, { theme, error }) => $.evolve({ theme, themeError: error }),
+    SidebarSearch: ($, { text }) => $.evolve({ sidebarQuery: text }),
+    PokemonLoaded: ($, { pokemon }) => $.evolve({ pokemon }),
+    SpeciesKind: ($, { kind }) => $.evolve({ speciesKind: kind, speciesQuery: "", speciesIndex: 0 }),
+    SpeciesQuery: ($, { text }) => $.evolve({ speciesQuery: text, speciesIndex: 0 }),
+    SpeciesIndex: ($, { index }) => $.evolve({ speciesIndex: index }),
+    ToggleSpecies: ({ model }, { id }) => {
+      const { speciesKind, editor } = model
+      const list = ids(editor[speciesKind])
+      const next = list.includes(id) ? list.filter(item => item !== id) : [...list, id]
+      return { ...change(model, { ...editor, [speciesKind]: next.join(", ") }), speciesQuery: "", speciesIndex: 0 }
+    },
     Updates: ({ model }, { open }) => model.updates.stage === "installing" || model.library || model.tool || model.editingMoves ? model :
       { ...model, updates: { ...model.updates, open } },
     Previews: ({ model }, { include }) => updateBusy(model) ? model :
@@ -141,12 +194,13 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     Confirm: ({ model }, { open }) => ({ ...model, publication: { ...model.publication, confirming: open } }),
     Visit: ($, { path }) => $.run(Visit.make({ path })),
     ChooseMoves: ({ model }, { moves }) => ({ ...model, editingMoves: moves }),
+    ImportRules: $ => $.evolve({ library: "Import", exchange: "", formatPreview: null }),
     Import: ($, { kind }) => $.evolve({ exchanging: true, exchange: "Select a file." }).run(Import.make({ kind })),
     BrowsePublished: $ => $.evolve({ exchanging: true, exchange: "Loading public formats…" }).run(BrowsePublished.make({})),
     PublishedLoaded: ({ model }, { entries }) => ({ ...model, published: entries, exchanging: false, exchange: "" }),
     Link: ({ model }, { text }) => ({ ...model, link: text, exchange: "" }),
     FetchFormat: ($, { link }) => $.evolve({ exchanging: true, exchange: "Loading format…" }).run(FetchFormat.make({ link })),
-    FormatLoaded: ({ model }, { preview }) => ({ ...model, formatPreview: preview, exchanging: false, exchange: "" }),
+    FormatLoaded: ($, { preview }) => $.evolve({ library: "PvPRank", formatPreview: preview, exchanging: false, exchange: "" }),
     BackToFormats: ({ model }) => ({ ...model, formatPreview: null, exchange: "" }),
     Export: ($, { kind }) => {
       const draft = inputs($.model.editor)
@@ -214,19 +268,23 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       if ($.model.job) return $.model
       const version = $.model.version + 1
       return $.evolve({ version, tab: "Optimize", job: "optimize", error: "", suggestions: null,
-        progress: null, stopping: false, trialLimit: 10 })
+        progress: null, stopping: false, trialIndex: 0, appliedTrial: null, showTargets: false })
     },
     SearchProgress: ($, { version, progress }) => $.model.version === version && $.model.job === "optimize"
       ? $.evolve({ progress }) : $.model,
     StopSearch: $ => $.model.job === "optimize" && !$.model.stopping
       ? $.evolve({ stopping: true }).run(StopSearch.make({ version: $.model.version })) : $.model,
     StopSent: ({ model }) => model,
-    MoreTrials: $ => $.evolve({ trialLimit: $.model.trialLimit + 10 }),
+    ToggleTargets: $ => $.evolve({ showTargets: !$.model.showTargets }),
+    SelectTrial: ($, { index }) => $.evolve({ trialIndex: index }),
     TryEdit: ($, { index }) => {
-      const trial = $.model.suggestions?.trials[index]
-      if ($.model.job || !trial) return $.model
+      const suggestions = $.model.suggestions
+      const trial = suggestions?.trials[index]
+      if ($.model.job || !trial || !suggestions) return $.model
       const next = change($.model, edit(trial.draft))
-      return $.set({ ...next, tab: "Balance", job: "analyze", query: "" })
+      const { edits, retainedSpecies, species } = trial
+      const appliedTrial = { edits, retainedSpecies, species, originalSpecies: suggestions.originalSpecies }
+      return $.set({ ...next, tab: "Balance", job: "analyze", query: "", appliedTrial })
         .run(Rank.make({ draft: trial.draft, version: next.version }))
     },
     Failed: ({ model }, { version, message }) =>
@@ -236,9 +294,9 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       },
     Save: ($, { asNew }) => $.model.saving || $.model.library || $.model.tool ? $.model : $.evolve({ saving: true, saveError: "" })
       .run(Save.make({ draft: inputs($.model.editor), parent: asNew ? null : $.model.saved?.id ?? null })),
-    Saved: ({ model }, { revision }) => ({ ...model, saved: revision, saving: false }),
+    Saved: ($, { revision }) => $.evolve({ saved: revision, saving: false }).run(History.make({})),
     SaveFailed: ({ model }, { message }) => ({ ...model, saving: false, saveError: message }),
-    History: $ => $.model.updates.open || $.model.saving || $.model.tool || $.model.editingMoves || $.model.library ? $.model :
+    History: $ => cannotSwitch($.model) || $.model.library ? $.model :
       $.evolve({ library: "Local", formatPreview: null, link: "", libraryError: "", revisions: null, libraryQuery: "", exchange: "", preview: "" })
         .run(History.make({})),
     Listed: ({ model }, { revisions }) => ({ ...model, revisions }),
@@ -251,11 +309,19 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     LibrarySearch: ({ model }, { text }) => ({ ...model, libraryQuery: text }),
     CommunityLoaded: ({ model }, { cups }) => ({ ...model, community: cups }),
     CommunityFailed: ({ model }, { message }) => ({ ...model, communityError: message }),
-    Open: ({ model }, { draft, id }) => ({
-      ...change(model, edit(draft), true), library: null, exchanging: false, tab: "Rankings" as const, query: "", page: 0,
-      inspector: { ...model.inspector, open: false },
-      typeFilter: "types" as const, ruleSection: null, saved: id ? { draft, id } : null
-    }),
+    Open: ($, { draft, id }) => {
+      const model = $.model
+      if (model.saving || model.job === "optimize") return model
+      const next = change(model, edit(draft), true)
+      const opening = $.set({
+        ...next, screen: "workspace", hasCup: true, past: model.hasCup ? next.past : [],
+        library: null, exchanging: false, tab: "Rankings", query: "", page: 0, selected: "",
+        run: null, previous: null, pinned: null, job: "analyze", details: false,
+        inspector: { ...model.inspector, open: true }, speciesKind: "bans", speciesQuery: "", speciesIndex: 0,
+        typeFilter: "types", ruleSection: null, saved: id ? { draft, id } : null
+      }).run(Rank.make({ draft, version: next.version }))
+      return id ? opening.run(History.make({})) : opening
+    },
     Close: ({ model }) => model.checking || model.exchanging ? model : { ...model, library: null, tool: null },
     Pin: ({ model }) => ({ ...model, pinned: model.run }),
     Unpin: ({ model }) => ({
@@ -278,21 +344,21 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     Find: $ => $.evolve({ tab: "Rankings" }).run(RuneCommand.focus(searchField, () => Msg.Focused())),
     Focused: ({ model }) => model,
     Inspect: ({ model }, { id }) => ({
-      ...model, selected: id, opponent: "", matchPage: 0, matchQuery: "", matchFilter: "All" as const,
+      ...model, details: true, selected: id, opponent: "", matchPage: 0, matchQuery: "", matchFilter: "All" as const,
       inspector: { ...model.inspector, open: true }
     }),
     SearchMatches: ({ model }, { text }) => ({ ...model, matchQuery: text, matchPage: 0, opponent: "" }),
     FilterMatches: ({ model }, { filter }) => ({ ...model, matchFilter: filter, matchPage: 0, opponent: "" }),
     Match: ({ model }, { id, opponent }) => ({
-      ...model, selected: id, opponent, inspector: { ...model.inspector, open: true },
+      ...model, details: true, selected: id, opponent, inspector: { ...model.inspector, open: true },
       ...(model.tab === "Balance" ? { matchPage: 0, matchQuery: "", matchFilter: "All" as const } : {})
     }),
     Window: ({ model }, { width, mac }) => ({ ...model, width, mac }),
-    HideDetails: ({ model }) => ({ ...model, inspector: { ...model.inspector, open: false } }),
+    HideDetails: $ => $.evolve({ details: false }),
     Resize: ({ model }, { pane, width, open }) => {
-      const next = { ...model, [pane]: { width, open } }
+      const next = { ...model, [pane]: { width, open }, details: model.details && (pane !== "inspector" || open) }
       return pane === "sidebar" && open && !fitsBothPanes(next)
-        ? { ...next, inspector: { ...model.inspector, open: false } }
+        ? { ...next, details: false, inspector: { ...model.inspector, open: false } }
         : next
     }
   },

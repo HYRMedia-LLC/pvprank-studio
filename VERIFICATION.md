@@ -18,6 +18,9 @@ npm test
 ```
 
 The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune application with scripted input.
+On a new profile, it checks that Studio shows the league list before it starts a ranking.
+It creates a cup with 501 eligible forms. It opens examples, local revisions, copies, and imports directly.
+It checks keyboard selection for bans, removal, exceptions, and the saved appearance.
 It compares the first seven displayed entries with CLI output. It also checks the raw ratings,
 saves two revisions, reopens the latest revision, and replays the complete matrix in the CLI.
 The test checks a rule experiment, the simulated field, and a cup with 1,509 forms.

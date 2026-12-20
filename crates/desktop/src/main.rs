@@ -3,6 +3,7 @@
 #[cfg(all(target_os = "macos", not(target_arch = "aarch64")))]
 compile_error!("Studio supports macOS on Apple Silicon only.");
 
+mod appearance;
 mod controls;
 mod publication;
 mod updates;
@@ -112,10 +113,18 @@ fn main() {
     #[cfg(target_os = "linux")]
     updates::remember_appimage();
     static STOP_SEARCH: AtomicU64 = AtomicU64::new(0);
-    Runner::from_args()
+    let runner = Runner::from_args()
         .registry(controls::registry)
         .host_functions(|h| {
-            h.add_blocking("analyze", |d: Draft| {
+            h.add_blocking("appearance", appearance::select)
+            .add_blocking("pokemon", |(): ()| {
+                let gm = studio_formats::snapshot()?;
+                Ok::<_, String>(gm.pokemon.iter().map(|p| {
+                    let types: Vec<_> = p.types.iter().map(|t| t.as_str()).filter(|t| *t != "none").collect();
+                    serde_json::json!({"id": p.species_id, "name": p.species_name, "types": types})
+                }).collect::<Vec<_>>())
+            })
+            .add_blocking("analyze", |d: Draft| {
                 compute(|| pack(studio_analysis::analyze(&d)?))
             })
             .add_blocking("stopSearch", |version: u64| {
@@ -197,8 +206,12 @@ fn main() {
             })
             .add_blocking("importPvpoke", |settings: String| import_pvpoke(&settings))
             .add_blocking("exportPvpoke", |d: Draft| export_pvpoke(&d))
-        })
-        .run();
+        });
+    let theme = runner.config().theme;
+    let app = runner.app();
+    app.handle()
+        .update(move |state, _| appearance::install(state, theme));
+    app.run();
 }
 
 #[cfg(test)]

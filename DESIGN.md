@@ -19,7 +19,9 @@ Use Effect UI with Rune for native desktop windows. Keep the primary workflow in
 
 At narrow widths, collapse the sidebar first. Move the inspector into a panel that the user can reopen. Keep the selected row visible. Allow horizontal scroll in wide matrices. Keep row and column labels visible during scroll.
 
-The first launch offers **New format**, **Open project**, **Import PvPoke settings**, and **Explore a cup**. A returning user can resume a recent draft. The sign-in prompt belongs to an action that needs an account.
+Start on **Choose a league**. For a new format, ask for a league first. Then show the name, types, Shadow and Mega settings, and the eligible form count. **Create format** opens the workspace and runs the rankings.
+
+Open saved revisions, example cups, community cups, imports, and duplicates directly in the workspace. Use the sidebar to find a cup. Show **Cup rules** beside the rankings. Let the user search for a form to add a ban or an exception. Selecting a ranking opens the Pokémon details in the same pane. Closing the details restores the rules. The sign-in prompt belongs to an action that needs an account.
 
 ## Workspaces
 
@@ -95,7 +97,7 @@ Keep AI and diagnostics off by default. Show which content will leave the device
 
 ## Appearance and accessibility
 
-Use a Studio identity within the PvPRank product family. Follow the system light or dark theme by default. Offer both themes in settings. Use the system font, tabular digits, and right-aligned numeric columns. Reserve the accent color for selection and the primary action.
+Use a Studio identity within the PvPRank product family. Follow the system light or dark theme by default. Offer System, Light, Dark, and Catppuccin at the bottom of the sidebar. Keep the choice on the device. Use the system font, tabular digits, and right-aligned numeric columns. Reserve the accent color for selection and the primary action.
 
 Use text and symbols as well as color for outcomes and warnings. Show focus in both themes. Respect system text scaling and reduced motion. A screen reader must announce form names, matrix coordinates, outcomes, and changes in job status.
 

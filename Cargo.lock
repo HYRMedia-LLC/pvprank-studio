@@ -4034,6 +4034,7 @@ dependencies = [
  "hex",
  "ring",
  "rune",
+ "rune-kit",
  "rustix 1.1.6",
  "semver",
  "serde",
