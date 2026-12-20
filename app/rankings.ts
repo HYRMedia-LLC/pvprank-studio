@@ -68,7 +68,7 @@ export function rankings(h: H, model: Model, run: Run, compare = false) {
     filtered.length === 0 ? note(h, "No forms match this search. Clear the search field to show all forms.") :
       h.virtualList.key(`rankings-${page}-${compare}`).rowHeight(rowHeight).style({ grow: 1, w: "full", minH: 0 })
         .children(...rows.map(({ row, index, old }) => {
-          const selected = model.inspector.open && row.id === model.selected
+          const selected = model.details && model.inspector.open && row.id === model.selected
           const change = rankChange(old, index)
           const enabled = index >= 0
           const rank = enabled ? "Rank " + (index + 1) : "Left the cup"

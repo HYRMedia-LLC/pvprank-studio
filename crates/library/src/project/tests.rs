@@ -1,5 +1,6 @@
 use super::*;
 use rusqlite::Connection;
+use studio_analysis::ENGINE;
 use studio_formats::Draft;
 
 fn library() -> Library {
@@ -68,6 +69,26 @@ fn a_fresh_profile_can_reopen_a_project_and_retain_its_provenance() {
     assert_eq!(saved.engine, ENGINE);
     assert_eq!(saved.method, METHOD);
     assert_eq!(destination.export_project(&saved.id).unwrap(), text);
+}
+
+#[test]
+fn a_revision_from_the_previous_engine_pin_can_branch_and_travel() {
+    let previous = "f61b7a786a82c71b96d68f84e7e2e6ab20864159";
+    let db = library();
+    let root = db.save(&Draft::default(), None).unwrap();
+    db.0.execute("UPDATE revision SET engine = ?1", [previous])
+        .unwrap();
+    let child = db.save(&Draft::default(), Some(&root)).unwrap();
+    let copy = library();
+    copy.import_project(&db.export_project(&child).unwrap())
+        .unwrap();
+    let engines: Vec<_> = copy
+        .history()
+        .unwrap()
+        .into_iter()
+        .map(|r| r.engine)
+        .collect();
+    assert_eq!(engines, [ENGINE, previous]);
 }
 
 #[test]

@@ -113,7 +113,7 @@ function localPanel(h: H, model: Model) {
   return h.col.style({ w: "full", gap: 10 }).children(
     h.row.style(center).children(
       h.kit.button.key("new").prop("label", "New format").prop("disabled", exchanging)
-        .on("press", open({ ...willpower, name: "Untitled cup", types: [], bans: [] })),
+        .on("press", Msg.NewFormat()),
       h.kit.button.key("willpower").prop("label", "Willpower Cup").prop("disabled", exchanging)
         .on("press", open(willpower)),
       h.kit.button.key("import-project").prop("label", "Import project").prop("disabled", exchanging)
@@ -122,7 +122,7 @@ function localPanel(h: H, model: Model) {
     h.row.style(center).children(
       h.kit.button.key("import").prop("label", "Import PvPoke JSON").prop("disabled", exchanging)
         .on("press", Msg.Import({ kind: "pvpoke" })),
-      h.kit.button.key("export").prop("label", "Export PvPoke JSON").prop("disabled", exchanging)
+      h.kit.button.key("export").prop("label", "Export PvPoke JSON").prop("disabled", exchanging || model.screen !== "workspace")
         .on("press", Msg.Export({ kind: "pvpoke" }))
     ),
     line(h),
@@ -158,13 +158,23 @@ function communityPanel(h: H, model: Model) {
 
 export function library(h: H, model: Model) {
   if (!model.library) return null
+  if (model.library === "Import") {
+    return h.kit.sheet.key("import-sheet").prop("open", true).prop("title", "Import rules")
+      .prop("width", 440).on("close", Msg.Close()).children(
+        ...ImportKind.literals.map(kind =>
+          h.kit.button.key("from-" + kind).prop("label", titles[kind] + "…").prop("size", "large")
+            .prop("disabled", model.exchanging).on("press", Msg.Import({ kind }))
+        ),
+        model.exchange ? note(h, model.exchange, { role: "status", lines: 4 }) : null
+      )
+  }
   return h.kit.sheet.key("library").prop("open", true).prop("title", "Formats and history")
     .prop("description", model.library === "PvPRank"
       ? "Import rules into a local copy. Studio calculates new rankings with its own game data."
       : "Open a revision and save your changes as a new branch. Run rankings to compare.")
     .prop("width", 650).on("close", Msg.Close()).children(
       h.kit.tabs.key("library-tabs").prop("label", "Formats and history").prop("fit", true).prop("value", model.library)
-        .prop("options", tabs.map(value => ({ value, label: value, disabled: model.exchanging })))
+        .prop("options", tabs.map(value => ({ value, label: value, disabled: model.exchanging || (value === "Export" && model.screen !== "workspace") })))
         .on("change", value => Msg.LibraryTab({ tab: tabs.find(t => t === value) ?? "Local" })),
       model.library === "Local" ? localPanel(h, model) :
         model.library === "Community" ? communityPanel(h, model) :

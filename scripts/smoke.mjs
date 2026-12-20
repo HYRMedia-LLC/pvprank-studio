@@ -16,14 +16,26 @@ const read = path => JSON.parse(readFileSync(path, "utf8"))
 const ext = process.platform === "win32" ? ".exe" : ""
 const bin = name => resolve(process.env.CARGO_TARGET_DIR || "target", "release", name + ext)
 const cli = (args, input) => JSON.parse(run(bin("pvprank-studio"), args, { input }))
+// The replay stops its clock while it waits for a key. Then it runs the frames that it owes without a pause.
+// Thus a fixed gap after a wait can give the app almost no time. Wait for a key that shows the result of the input.
 const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
 const awaitField = (t, count) => ({ t, type: "move", key: "field-" + count, wait_s: 90 })
+// The duration of a balance search changes with the speed of the computer. This limit only stops a search that does not end.
+const awaitSearch = (t, key) => ({ t, type: "move", key, wait_s: 600 })
+// Rune Kit adds this key when the inspector opens. Then the inspector slides in for 0.3 s of replay time.
+// Click an element in the inspector 0.4 s or more after this event.
+const awaitInspector = t => ({ t, type: "move", key: "inspector-pane/pane-open", wait_s: 30 })
+// A completed run returns Compare to page one, even if the field size did not change.
+const rerun = t => [
+  click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-true", wait_s: 30 },
+  click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-true", wait_s: 90 }
+]
 const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
 const bundle = join(home, "app.js")
 
-function render(name, events, at, { size = "1360x880", scale = 1, theme = "light" } = {}) {
+function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false } = {}) {
   const path = join(home, name)
-  writeFileSync(path + ".events", JSON.stringify([awaitField(0.5, 334), ...events]))
+  writeFileSync(path + ".events", JSON.stringify(fresh ? events : [click(0.1, "start-willpower"), awaitField(0.5, 334), ...events]))
   run(bin("studio-desktop"), ["--size", size, "--theme", theme, bundle,
     "--", "--scale", String(scale), ...(process.platform === "darwin" ? ["--chrome"] : []), "--realtime", "--script", path + ".events", "--at", String(at),
     "--tree", path + ".json", "--snap", path + ".png"])
@@ -40,6 +52,7 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
   }
   return {
     element,
+    textColor: text => tree.elements.find(e => e.text === text).color,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean)
   }
@@ -49,6 +62,66 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
 function edge(t, element, right = false) {
   const [x, y, w, h] = element.rect
   return { t, type: "click", x: x + (right ? w - 5 : 5), y: y + h / 2 }
+}
+
+function checkCreation() {
+  const fresh = { size: "1080x740", fresh: true }
+  const launch = render("launch", [], 1, fresh)
+  launch.has("Choose a league", "Little League", "Great League", "Ultra League", "Master League")
+  assert(!launch.element("run") && !launch.element("field-334") && !launch.element("editor"))
+  const setup = [
+    click(0.3, "league-1500"), click(0.6, "setup-name"), type(0.8, "Harbor Cup"),
+    click(1.2, "choose-electric"), click(1.4, "choose-grass"), click(1.6, "choose-water")
+  ]
+  render("setup", [...setup, click(2, "back-league"), click(2.4, "league-1500")], 3, fresh)
+    .has("Harbor Cup", "501 eligible forms")
+  const created = render("created", [
+    ...setup, click(2.1, "create-format"), awaitField(2.5, 501),
+    click(3, "new-format"), click(3.4, "resume")
+  ], 4, fresh)
+  created.has("Harbor Cup", "Complete", "501", "Cup rules")
+  assert(created.element("species-search") && !created.element("choose-water"))
+  const community = render("community", [click(0.5, "bundled-gymbreakers")], 2.5, fresh)
+  community.has("Complete", "Cup rules", "Local draft")
+  assert(!community.element("create-format"))
+  const duplicate = render("duplicate", [click(1.5, "duplicate"), awaitField(2, 334)], 3)
+  duplicate.has("Willpower Cup copy", "Local draft", "334", "Complete")
+  assert(!duplicate.element("create-format"))
+  const choose = [click(1.5, "species-search"), type(1.7, "murk")]
+  const suggestions = render("autocomplete", choose, 2.3)
+  assert(suggestions.element("species-add-murkrow") && suggestions.element("species-add-murkrow_shadow"))
+  render("same-name", [click(1.5, "species-search"), type(1.7, "swalot")], 2.3)
+    .has("Swalot (swalot)", "Swalot (swalotm)")
+  const keyboard = [...choose, { t: 2.1, type: "key", name: "ArrowDown" }, { t: 2.4, type: "key", name: "Enter" }]
+  const banned = render("banned", keyboard, 2.9)
+  assert(banned.element("species-remove-murkrow_shadow") && !banned.element("species-remove-murkrow"))
+  const exception = render("exception", [
+    ...keyboard, click(2.8, "species-remove-murkrow_shadow"), click(3.1, "species-kind/segment1"),
+    click(3.4, "species-search"), type(3.6, "gardevoir"), click(4.2, "species-add-gardevoir_shadow")
+  ], 4.8)
+  assert(exception.element("species-remove-gardevoir_shadow"))
+  assert.equal(cli(["history"]).length, 0)
+}
+
+function checkAppearance() {
+  const fresh = { fresh: true, size: "1080x740" }
+  const choose = option => [click(0.4, "appearance-trigger"), click(0.8, option)]
+  const cat = render("catppuccin", choose("option3"), 1.4, fresh)
+  cat.has("Catppuccin")
+  const restored = render("theme-restored", [], 1, fresh)
+  restored.has("Catppuccin")
+  assert.equal(restored.element("window").fill, cat.element("window").fill)
+  assert.equal(restored.textColor("Choose a league"), cat.textColor("Choose a league"))
+  const dark = render("fixed-dark", choose("option2"), 1.4, fresh)
+  dark.has("Dark")
+  const fixedLight = render("fixed-light", choose("option1"), 1.4, { ...fresh, theme: "dark" })
+  fixedLight.has("Light")
+  assert.notEqual(fixedLight.textColor("Choose a league"), dark.textColor("Choose a league"))
+  const light = render("system", choose("option0"), 1.4, fresh)
+  light.has("System")
+  assert.notEqual(light.element("window").fill, cat.element("window").fill)
+  assert.notEqual(light.textColor("Choose a league"), cat.textColor("Choose a league"))
+  assert.equal(light.textColor("Choose a league"), fixedLight.textColor("Choose a league"))
 }
 
 function checkTargets(before) {
@@ -88,21 +161,22 @@ function checkComparison() {
   first.has("Rank changes", "Pin current run")
   assert(!first.element("row-murkrow_shadow"))
 
+  render("new-baseline", [
+    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, "new-format"),
+    click(2.6, "league-1500"), click(3, "choose-electric"), click(3.2, "choose-grass"), click(3.4, "choose-water"),
+    click(3.9, "create-format"), awaitField(4.3, 501), click(5.5, "tabs/segment3")
+  ], 6).has("Pin current run", "Change a rule and run again. Studio compares the next run with this one. Pin a run to keep it as the baseline.")
+
   const pinned = [
     click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
     click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment3"), click(4.4, "pin")
   ]
   const restored = render("unpin", [
-    ...pinned, click(4.8, "row-gardevoir_shadow"), click(5.1, "match-filter/segment3"), click(5.5, "pin")
+    ...pinned, click(4.8, "row-gardevoir_shadow"), awaitInspector(4.9), click(5.3, "match-filter/segment3"), click(5.7, "pin")
   ], 6.2)
   restored.has("Previous  ·  Willpower Cup", "335 of 335")
   for (const id of ["gardevoir_shadow", "gardevoir"]) assert.equal(restored.row(id).at(-1), "New")
 
-  // A completed run returns Compare to page one, even if the field size did not change.
-  const rerun = t => [
-    click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-true", wait_s: 5 },
-    click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-true", wait_s: 90 }
-  ]
   const confusion = [...pinned, click(4.8, "fast/segment1"), ...rerun(5)]
   const fixed = render("pinned", [
     ...confusion, click(6.4, "gardevoir/segment1"), click(6.7, "run"), awaitField(7, 335)
@@ -155,6 +229,8 @@ try {
   const comparison = cli(["compare", original, revised])
   assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 3)
 
+  checkCreation()
+  checkAppearance()
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)
   if (proof) checkRankings(render("dark", [], 2.5, { theme: "dark" }), base.report)
@@ -173,8 +249,9 @@ try {
   preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "League stat product minimum applies",
     "Ghost picks   1 to 3  ·  Ghost", "Team budget   8 points  ·  Default cost 1", "Cost 2.5   Machamp")
   const copyView = render("local-copy", [
-    ...openFormat, click(3.4, "open-pvprank"), click(4, "run"), awaitField(4.5, 160)
-  ], 5.5)
+    click(0.4, "import-rules"), click(0.9, "from-pvprank"), { t: 1.3, type: "file-dialog", path: format },
+    click(2.2, "open-pvprank"), awaitField(2.8, 160)
+  ], 4, { fresh: true })
   copyView.has("Nightfall Cup", "160", "12,720", "Complete")
   const scores = join(home, "scores.json")
   writeFileSync(scores, '[{"rank":1}]')
@@ -198,14 +275,17 @@ try {
   checkRankings(changed, charm.report)
   changed.has("Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
   if (proof) {
-    const win = [...allowBoth, click(4.6, "row-gardevoir_shadow"), click(5, "opponent-search"),
-      type(5.3, "murkrow"), click(5.9, "match-murkrow_shadow")]
+    const win = [...allowBoth, click(4.6, "row-gardevoir_shadow"), awaitInspector(4.7), click(5.1, "opponent-search"),
+      type(5.4, "murkrow"), click(6, "match-murkrow_shadow"), { t: 6.3, type: "move", key: "evidence", wait_s: 30 }]
     render("win", win, 6.6).has("Win", "778  /  221")
+    // Murkrow (Shadow) is also in the list of flips before the search. Paste the search as one change.
+    // The clear button then shows that Studio applied the complete search.
     render("flip", [
-      ...win, click(6.2, "hide-details"), click(6.5, "tabs/segment3"), click(6.9, "fast/segment1"),
-      click(7.1, "run"), click(8, "tabs/segment3"), click(8.3, "row-gardevoir_shadow"),
-      click(8.6, "match-filter/segment3"), click(9, "opponent-search"), type(9.3, "murkrow"),
-      click(9.9, "match-murkrow_shadow")
+      ...win, click(6.4, "hide-details"), click(6.7, "tabs/segment3"), click(7, "fast/segment1"),
+      ...rerun(7.2), click(8, "tabs/segment3"), click(8.3, "row-gardevoir_shadow"), awaitInspector(8.4),
+      click(8.8, "match-filter/segment3"), click(9.1, "opponent-search"), { t: 9.4, type: "paste", text: "murkrow" },
+      { t: 9.6, type: "move", key: "opponent-search/action", wait_s: 30 }, click(9.9, "match-murkrow_shadow"),
+      { t: 10.2, type: "move", key: "evidence", wait_s: 30 }
     ], 10.7).has("#110", "Confusion", "Loss", "Previous result  ·  Win", "248  /  751")
   }
   const [latest, first] = cli(["history"])
@@ -214,6 +294,15 @@ try {
   assert.deepEqual(first.draft, base.draft)
   assert.deepEqual(latest.draft, { ...charm.draft, name: base.draft.name })
   assert.deepEqual(cli(["analyze", "-", "--matrix"], JSON.stringify(latest.draft)).report, charm.report)
+  const recent = render("open-recent", [click(0.6, "recent-" + latest.id), awaitField(1, 336)], 2.4, { fresh: true })
+  recent.has("Willpower Cup", "Complete", "Cup rules", "336")
+  assert(!recent.element("create-format"))
+  const compareSaved = [
+    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, "recent-" + latest.id),
+    awaitField(2.6, 336), click(3.2, "tabs/segment3")
+  ]
+  render("pin-saved", compareSaved, 4).has("Pinned  ·  Willpower Cup", "Current  ·  Willpower Cup", "New")
+  render("unpin-saved", [...compareSaved, click(3.7, "pin")], 4.3).has("Previous  ·  Willpower Cup", "New")
   const reopened = render("reopened", [
     click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), awaitField(3, 336), click(4.3, "tabs/segment1")
   ], 5.2)
@@ -274,7 +363,8 @@ try {
   assert.equal(balanced.balance.met, 3)
   assert.deepEqual(balanced.trials, [])
   const experiments = render("experiments", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"), { ...click(3, "try-0"), wait_s: 120 },
+    click(1.6, "tabs/segment2"), click(2.1, "optimize"), awaitSearch(2.6, "search-outcome"),
+    click(2.9, "trial-next"), { t: 3, type: "move", key: "try-1", wait_s: 30 }, click(3.1, "trial-prev"), click(3.5, "try-0"),
     awaitField(4, trial.rows.length)
   ], 5)
   experiments.has("Complete", "Undo", "Balance", "Previous", "Peak pressure",
@@ -295,7 +385,8 @@ try {
   const after = cli(["analyze", "-"], JSON.stringify(edited)).report
   const tested = render("test-edited", [
     click(1.6, "shadows"), click(2, "tabs/segment1"), click(2.5, "test-balance"),
-    awaitField(3, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 120 }
+    awaitSearch(3, "search-outcome"), awaitField(3.5, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 30 },
+    click(4.2, "search-details"), { t: 4.5, type: "move", key: "revisited", wait_s: 30 }
   ], 5, { size: "1080x740", theme: "dark" })
   tested.has("Complete", "Rule experiments", (100 * after.cycleExposure).toFixed(2) + "%",
     "Good  ·  Goal ≤ 50%")
@@ -319,7 +410,7 @@ try {
   const unrestricted = cli(["analyze", "-"], JSON.stringify(open)).report
   assert.equal(unrestricted.rows.length, 1509)
   const full = render("open", [
-    click(1.6, "history"), click(2, "new"), click(2.4, "run"), awaitField(3, 1509),
+    click(1.6, "history"), click(2, "new"), click(2.4, "league-1500"), click(2.8, "create-format"), awaitField(3, 1509),
     click(5.1, "search"), { t: 5.5, type: "type", text: "murkrow", every: 0.15 },
     click(7.3, "row-murkrow_shadow"), click(8, "match-bastiodon_shadow"), click(8.6, "search/action")
   ], 9.3)

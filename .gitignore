@@ -4,6 +4,7 @@
 /.effect-rune/
 /.wrangler/
 /.proof/
+/.tastelab/
 .DS_Store
 *.sqlite3
 *.sqlite3-*

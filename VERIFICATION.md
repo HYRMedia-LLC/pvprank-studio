@@ -18,6 +18,9 @@ npm test
 ```
 
 The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune application with scripted input.
+On a new profile, it checks that Studio shows the league list before it starts a ranking.
+It creates a cup with 501 eligible forms. It opens examples, local revisions, copies, and imports directly.
+It checks keyboard selection for bans, removal, exceptions, and the saved appearance.
 It compares the first seven displayed entries with CLI output. It also checks the raw ratings,
 saves two revisions, reopens the latest revision, and replays the complete matrix in the CLI.
 The test checks a rule experiment, the simulated field, and a cup with 1,509 forms.
@@ -63,6 +66,7 @@ the displayed rankings, and the engine and data identities. It checks names in b
 and the app source. Review any instruction that depends on a remote account separately.
 
 Run `npm run site:check -- --release` to check the pages, links, and package names.
+Set `GITHUB_TOKEN` to send the GitHub release request with a token. Without the token, the request uses the hourly limit for unauthenticated requests.
 This check uses Chromium and public GitHub release metadata. It does not install the packages.
 Use the package checks below for each platform.
 
@@ -75,8 +79,8 @@ Run `node site/check.mjs --live --release` to check the public site.
 
 ## A. Reproduce a format change
 
-The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/f61b7a786a82c71b96d68f84e7e2e6ab20864159)
-and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/f61b7a786a82c71b96d68f84e7e2e6ab20864159/data/SOURCE.json).
+The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/78595dbacfe1940bea340514d87663f4d7623743)
+and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/78595dbacfe1940bea340514d87663f4d7623743/data/SOURCE.json).
 The engine ranks every eligible form with the custom cup method.
 These results describe a controlled simulation. They do not predict tournament use.
 
