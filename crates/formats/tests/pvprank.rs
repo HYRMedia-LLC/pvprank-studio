@@ -12,6 +12,16 @@ fn import(value: Value) -> Draft {
 }
 
 #[test]
+fn duplicate_league_is_rejected_before_import() {
+    let ambiguous = FORMAT.replacen(r#""league":"#, r#""league": 2500, "league":"#, 1);
+    assert!(
+        import_pvprank(&ambiguous)
+            .unwrap_err()
+            .contains("duplicate field")
+    );
+}
+
+#[test]
 fn format_rules_and_ranking_set_metadata_import_the_same_rules() {
     let draft = import_pvprank(FORMAT).unwrap();
     assert_eq!(

@@ -7,7 +7,7 @@ mod csv;
 pub use community::{Community, community};
 use std::{collections::BTreeSet, fmt::Write};
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
-use studio_formats::{Draft, eligible, snapshot};
+use studio_formats::{Draft, PVPOKE_LICENSE, PVPOKE_SOURCE, eligible, snapshot};
 
 pub fn export(draft: &Draft, kind: &str, revision: Option<&str>) -> Result<String, String> {
     let revision = revision.unwrap_or("unsaved");
@@ -24,15 +24,10 @@ pub fn export(draft: &Draft, kind: &str, revision: Option<&str>) -> Result<Strin
         "rankings" => csv::render(draft, revision, &analyze(draft)?, csv::Kind::Rankings),
         "matrix" => csv::render(draft, revision, &analyze(draft)?, csv::Kind::Matrix),
         "search" => search(draft),
-        "licenses" => Ok(concat!(
-            "PvPRank Studio\n\n",
-            include_str!("../../../LICENSE"),
-            "\nPvPoke game data\n\n",
-            include_str!("../../../data/LICENSE-pvpoke.txt"),
-            "\nSource\n",
-            include_str!("../../../data/SOURCE.json")
-        )
-        .into()),
+        "licenses" => Ok(format!(
+            "PvPRank Studio\n\n{}\nPvPoke game data\n\n{PVPOKE_LICENSE}\nSource\n{PVPOKE_SOURCE}",
+            include_str!("../../../LICENSE")
+        )),
         "rulesheet" | "report" => {
             let (title, count, details) = if kind == "report" {
                 let report = analyze(draft)?;
