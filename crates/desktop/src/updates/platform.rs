@@ -17,7 +17,7 @@ pub fn restart() -> Result<(), String> {
     }
     // Replace this process. Do not open another copy or replay launch arguments.
     let error = std::process::Command::new(path).exec();
-    Err(format!("Cannot restart Studio: {error}"))
+    Err(format!("Cannot restart Studio: {error}."))
 }
 
 #[cfg(target_os = "macos")]
