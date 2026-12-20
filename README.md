@@ -170,7 +170,7 @@ The [reference experiment](VERIFICATION.md#a-reproduce-a-format-change) gives th
 | Document | Use it to understand |
 | --- | --- |
 | [Product](PRODUCT.md) | Users, supported formats, and the complete workflow |
-| [Design](DESIGN.md) | Workspaces, interactions, and accessibility |
+| [Design](DESIGN.md) | [Workspaces, interactions, and accessibility](.impeccable/design-full.md) |
 | [Architecture](ARCHITECTURE.md) | The Rust engine, desktop client, CLI, and stored data |
 | [Analysis](ANALYSIS.md) | Counter cycles, dominance, field models, and experimental scores |
 | [Simulation](SIMULATION.md) | Battle mechanics, teams, sampling, and uncertainty |

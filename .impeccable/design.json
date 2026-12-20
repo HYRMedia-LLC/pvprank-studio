@@ -1,0 +1,253 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-20T03:21:49.715Z",
+  "title": "Design System: PvPRank Studio",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Primary",
+        "canonical": "oklch(22.56% 0.00657 258.36)",
+        "tonalRamp": [
+          "oklch(15% 0.00246 258.36)",
+          "oklch(27% 0.00443 258.36)",
+          "oklch(38% 0.00624 258.36)",
+          "oklch(50% 0.00657 258.36)",
+          "oklch(62% 0.00657 258.36)",
+          "oklch(73% 0.00532 258.36)",
+          "oklch(84% 0.00315 258.36)",
+          "oklch(95% 0.00098 258.36)"
+        ]
+      },
+      "paper": {
+        "role": "paper",
+        "displayName": "Paper",
+        "canonical": "oklch(100% 0 0)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(38% 0 0)",
+          "oklch(50% 0 0)",
+          "oklch(62% 0 0)",
+          "oklch(73% 0 0)",
+          "oklch(84% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "sidebar": {
+        "role": "sidebar",
+        "displayName": "Sidebar",
+        "canonical": "oklch(95.82% 0.00415 271.37)",
+        "tonalRamp": [
+          "oklch(15% 0.00155 271.37)",
+          "oklch(27% 0.0028 271.37)",
+          "oklch(38% 0.00394 271.37)",
+          "oklch(50% 0.00415 271.37)",
+          "oklch(62% 0.00415 271.37)",
+          "oklch(73% 0.00336 271.37)",
+          "oklch(84% 0.00199 271.37)",
+          "oklch(95% 0.00062 271.37)"
+        ]
+      },
+      "muted": {
+        "role": "muted",
+        "displayName": "Muted",
+        "canonical": "oklch(49.91% 0.01022 264.48)",
+        "tonalRamp": [
+          "oklch(15% 0.00383 264.48)",
+          "oklch(27% 0.0069 264.48)",
+          "oklch(38% 0.00971 264.48)",
+          "oklch(50% 0.01022 264.48)",
+          "oklch(62% 0.01022 264.48)",
+          "oklch(73% 0.00828 264.48)",
+          "oklch(84% 0.0049 264.48)",
+          "oklch(95% 0.00153 264.48)"
+        ]
+      },
+      "dark-ink": {
+        "role": "dark-ink",
+        "displayName": "Dark ink",
+        "canonical": "oklch(95.49% 0.00288 264.54)",
+        "tonalRamp": [
+          "oklch(15% 0.00108 264.54)",
+          "oklch(27% 0.00195 264.54)",
+          "oklch(38% 0.00274 264.54)",
+          "oklch(50% 0.00288 264.54)",
+          "oklch(62% 0.00288 264.54)",
+          "oklch(73% 0.00234 264.54)",
+          "oklch(84% 0.00138 264.54)",
+          "oklch(95% 0.00043 264.54)"
+        ]
+      },
+      "dark-canvas": {
+        "role": "dark-canvas",
+        "displayName": "Dark canvas",
+        "canonical": "oklch(23.09% 0.00595 271.15)",
+        "tonalRamp": [
+          "oklch(15% 0.00223 271.15)",
+          "oklch(27% 0.00402 271.15)",
+          "oklch(38% 0.00566 271.15)",
+          "oklch(50% 0.00595 271.15)",
+          "oklch(62% 0.00595 271.15)",
+          "oklch(73% 0.00482 271.15)",
+          "oklch(84% 0.00286 271.15)",
+          "oklch(95% 0.00089 271.15)"
+        ]
+      },
+      "dark-sidebar": {
+        "role": "dark-sidebar",
+        "displayName": "Dark sidebar",
+        "canonical": "oklch(18.6% 0.00259 247.97)",
+        "tonalRamp": [
+          "oklch(15% 0.00097 247.97)",
+          "oklch(27% 0.00175 247.97)",
+          "oklch(38% 0.00246 247.97)",
+          "oklch(50% 0.00259 247.97)",
+          "oklch(62% 0.00259 247.97)",
+          "oklch(73% 0.0021 247.97)",
+          "oklch(84% 0.00124 247.97)",
+          "oklch(95% 0.00039 247.97)"
+        ]
+      },
+      "dark-muted": {
+        "role": "dark-muted",
+        "displayName": "Dark muted",
+        "canonical": "oklch(72.1% 0.00799 260.73)",
+        "tonalRamp": [
+          "oklch(15% 0.00299 260.73)",
+          "oklch(27% 0.00539 260.73)",
+          "oklch(38% 0.00759 260.73)",
+          "oklch(50% 0.00799 260.73)",
+          "oklch(62% 0.00799 260.73)",
+          "oklch(73% 0.00647 260.73)",
+          "oklch(84% 0.00383 260.73)",
+          "oklch(95% 0.0012 260.73)"
+        ]
+      },
+      "lavender": {
+        "role": "lavender",
+        "displayName": "Lavender",
+        "canonical": "oklch(81.66% 0.09095 277.31)",
+        "tonalRamp": [
+          "oklch(15% 0.03411 277.31)",
+          "oklch(27% 0.06139 277.31)",
+          "oklch(38% 0.0864 277.31)",
+          "oklch(50% 0.09095 277.31)",
+          "oklch(62% 0.09095 277.31)",
+          "oklch(73% 0.07367 277.31)",
+          "oklch(84% 0.04366 277.31)",
+          "oklch(95% 0.01364 277.31)"
+        ]
+      },
+      "water": {
+        "role": "water",
+        "displayName": "Water",
+        "canonical": "oklch(63.28% 0.10774 248.01)",
+        "tonalRamp": [
+          "oklch(15% 0.0404 248.01)",
+          "oklch(27% 0.07272 248.01)",
+          "oklch(38% 0.10235 248.01)",
+          "oklch(50% 0.10774 248.01)",
+          "oklch(62% 0.10774 248.01)",
+          "oklch(73% 0.08727 248.01)",
+          "oklch(84% 0.05171 248.01)",
+          "oklch(95% 0.01616 248.01)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Cup name or league prompt"
+      },
+      "heading": {
+        "displayName": "Heading",
+        "purpose": "Section title, such as Balance targets"
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Form name and type choice"
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Type name, column heading, or status"
+      },
+      "score": {
+        "displayName": "Score",
+        "purpose": "Right-aligned rank, wins, win rate, or rating"
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "ranking-pane",
+        "value": "860px"
+      },
+      {
+        "name": "minimum-window",
+        "value": "1080px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Create a format after the eligibility check succeeds.",
+      "html": "<button class=\"ds-create\">Create format</button>",
+      "css": ".ds-create{height:36px;padding:0 18px;border:0;border-radius:10px;background:#1a1c1f;color:#fff;font:600 14px system-ui}.ds-create:disabled{opacity:.45}.ds-create:hover{box-shadow:inset 0 0 0 1px #606369}.ds-create:focus-visible{outline:2px solid #1864b5;outline-offset:2px}.ds-create:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Search",
+      "kind": "input",
+      "refersTo": "search",
+      "description": "Find a form for a ban or exception.",
+      "html": "<input type=\"search\" class=\"ds-search\" aria-label=\"Find Pokémon\" placeholder=\"Find Pokémon\">",
+      "css": ".ds-search{width:252px;max-width:100%;height:32px;background:#fff;color:#1a1c1f;border:1px solid #aaa;border-radius:6px;padding:0 8px;font:500 14px system-ui}.ds-search::placeholder{color:#606369}.ds-search:hover{box-shadow:inset 0 0 0 1px #606369}.ds-search:focus-visible{outline:2px solid #1864b5;outline-offset:2px}.ds-search:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Type choice",
+      "kind": "chip",
+      "refersTo": "type-choice",
+      "description": "Show the type name and its selection state.",
+      "html": "<button class=\"ds-type\" aria-pressed=\"true\"><span aria-hidden=\"true\"></span>Water<b aria-hidden=\"true\">✓</b></button>",
+      "css": ".ds-type{display:flex;align-items:center;gap:8px;width:168px;height:35px;border:0;border-radius:6px;padding:0 10px;background:#f0f1f4;color:#1a1c1f;font:500 14px system-ui}.ds-type span{background:#518fc8;width:9px;height:9px;border-radius:50%}.ds-type b{margin-left:auto}.ds-type:hover{box-shadow:inset 0 0 0 1px #606369}.ds-type:focus-visible{outline:2px solid #1864b5;outline-offset:2px}.ds-type:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Ranking row",
+      "kind": "custom",
+      "refersTo": "ranking-row",
+      "description": "Select a form to inspect its matchups.",
+      "html": "<button class=\"ds-row\"><span>1</span>Murkrow (Shadow)<span>774</span></button>",
+      "css": ".ds-row{display:flex;align-items:center;gap:12px;background:#fff;color:#1a1c1f;height:54px;padding:0 12px;width:100%;border:0;border-radius:7px;font:600 14px system-ui}.ds-row span{font:13px ui-monospace,monospace}.ds-row span:last-child{margin-left:auto}.ds-row:hover{box-shadow:inset 0 0 0 1px #606369}.ds-row:focus-visible{outline:2px solid #1864b5;outline-offset:2px}.ds-row:active{filter:brightness(.9)}"
+    },
+    {
+      "name": "Rule group",
+      "kind": "custom",
+      "refersTo": "rule-group",
+      "description": "Review the current eligibility settings.",
+      "html": "<fieldset class=\"ds-rules\"><legend>Cup rules</legend><label>Shadow <input type=\"checkbox\" checked></label><label>Mega <input type=\"checkbox\"></label></fieldset>",
+      "css": ".ds-rules{border:1px solid #ccc;border-radius:12px;padding:12px;background:#f0f1f4;color:#1a1c1f;font:500 14px system-ui}.ds-rules legend{font-weight:600}.ds-rules label{display:inline-flex;align-items:center;gap:4px;margin-right:12px}.ds-rules input:hover{box-shadow:inset 0 0 0 1px #606369}.ds-rules input:focus-visible{outline:2px solid #1864b5;outline-offset:2px}.ds-rules input:active{filter:brightness(.9)}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The cup workspace",
+    "overview": "Keep the rankings in view while the organizer checks a rule. A new cup starts with a league choice. A saved cup opens directly beside its rules.\n\nThe following sections describe the current native desktop app. The version 1.0 specification below also includes planned behavior. The public website has a separate stylesheet.",
+    "keyCharacteristics": [
+      "One window for the cup, its rules, and its results.",
+      "A stable position for each numeric column.",
+      "A name or symbol for each color cue."
+    ],
+    "rules": [],
+    "dos": [
+      "Do show the previous and current values together when a rule changes.",
+      "Do keep the comparison pinned when the user opens a saved revision."
+    ],
+    "donts": [
+      "Don't send an existing cup through new format setup.",
+      "Don't require a list of IDs to add a ban or an exception."
+    ]
+  }
+}

@@ -1,5 +1,34 @@
 # PvPRank Studio product requirements
 
+<!-- impeccable:product-schema 1 -->
+
+## Platform
+
+adaptive
+
+## Positioning
+
+Studio lets an organizer test a tournament rule against every eligible form in a local copy of the game data. The organizer can trace a change in rank to a specific matchup. The desktop app and CLI use the same Rust operations.
+
+## Operating Context
+
+Organizers use Studio on macOS, Windows, and Linux. The host supplies the window controls, file dialogs, and keyboard shortcuts. A cup can start with a league choice, a saved revision, an example, or an imported file. A designer can compare drafts offline and decide which revision to share.
+
+## Evidence on Hand
+
+- Compare [Willpower Cup](examples/willpower.json) with [the Charm revision](examples/charm.json). The [reference results](site/results.json) show the change from 334 to 336 eligible forms.
+- Use [the roster example](examples/roster.json) to check team restrictions. Use [Nightfall Cup](examples/pvprank.json) to check import of PvPRank rules.
+- The [desktop replay](scripts/smoke.mjs) compares the displayed rankings with CLI results. The [roadmap](ROADMAP.md) distinguishes current features from the 1.0 plan.
+
+## Product Principles
+
+- Keep a local draft separate from the published cup.
+- Check individual eligibility and roster legality separately.
+- Preserve the inputs and evidence for each result. Mark a result when its inputs change.
+- Show the cost of a proposed rule change, including the species that leave the field. The organizer chooses which edits to keep.
+
+## Product Purpose
+
 PvPRank Studio helps a Pokémon GO tournament organizer decide which cup rules to publish. The organizer can test a change, inspect the affected matchups, and compare the results with a previous revision.
 
 This document defines the first public release, version 1.0. The [roadmap](ROADMAP.md) gives the order of development. The [verification plan](VERIFICATION.md) defines the release checks.
