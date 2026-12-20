@@ -187,11 +187,14 @@ impl Draft {
     }
 }
 
+// Static so the linker keeps one copy of each file.
+pub static GAME_MASTER: &str = include_str!("../../../data/gamemaster.json");
+pub static PVPOKE_LICENSE: &str = include_str!("../../../data/LICENSE-pvpoke.txt");
+pub static PVPOKE_SOURCE: &str = include_str!("../../../data/SOURCE.json");
+
 pub fn snapshot() -> Result<&'static GameMaster, String> {
-    static SNAPSHOT: LazyLock<Result<GameMaster, String>> = LazyLock::new(|| {
-        GameMaster::parse(include_bytes!("../../../data/gamemaster.json"))
-            .map_err(|e| e.to_string())
-    });
+    static SNAPSHOT: LazyLock<Result<GameMaster, String>> =
+        LazyLock::new(|| GameMaster::parse(GAME_MASTER.as_bytes()).map_err(|e| e.to_string()));
     SNAPSHOT.as_ref().map_err(Clone::clone)
 }
 

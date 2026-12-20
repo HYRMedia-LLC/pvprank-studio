@@ -10,7 +10,7 @@ export type Guide = {
     steps?: string[]
     code?: string
     note?: string
-    image?: "charm" | "format-preview" | "roster" | "experiments" | "baseline" | "unpin"
+    image?: "setup" | "charm" | "format-preview" | "roster" | "experiments" | "baseline" | "unpin"
     alt?: string
   }[]
 }
@@ -45,9 +45,13 @@ export const guides: Guide[] = [
       },
       {
         title: "Check the first run",
-        text: "Studio opens Willpower Cup and runs the rankings on your computer. Wait for **Complete** and 334 eligible forms. You can [test the Gardevoir ban](/tutorials/willpower) offline without an account.",
+        text: "Select **Willpower Cup** under **Examples** in the sidebar. Studio runs the rankings on your computer. Wait for **Complete** and 334 eligible forms. You can [test the Gardevoir ban](/tutorials/willpower) offline without an account.",
         image: "baseline",
         alt: "Willpower Cup with the original rules and 334 eligible forms in Rankings."
+      },
+      {
+        title: "Choose an appearance",
+        text: "Use the menu at the bottom of the sidebar. **System** follows the computer setting. Choose **Light**, **Dark**, or **Catppuccin** to keep a fixed appearance. Studio remembers your choice on this computer."
       },
       {
         title: "Update the app",
@@ -57,7 +61,7 @@ export const guides: Guide[] = [
           "Select **Check for updates**. If an update is available, read **Release notes**.",
           "Wait for active tasks to finish. Select **Download and install**. Keep Studio open during the download.",
           "On Windows, follow the installer prompts. On macOS and Linux, quit Studio after installation. Reopen the app. On Linux, use the same AppImage path.",
-          "Select **Updates** to check the installed version. Open **Formats & history** to find your saved revision."
+          "Open **Formats & history**. Select your saved revision. Select **Updates** to check the installed version."
         ],
         note: "If no signed update is available for your platform, check the release notes for a package. Update the [CLI](/docs/cli) separately."
       }
@@ -69,22 +73,34 @@ export const guides: Guide[] = [
     summary: "Choose who can enter the cup and check why a specific form qualifies.",
     sections: [
       {
-        title: "Choose a starting format",
-        text: "Select **Formats & history** in the sidebar. In the **Cup** menu, the same command is **Formats and history**.",
+        title: "Create a format",
+        text: "Studio opens on **Choose a league**. Select **New format** to return here from a cup.",
         steps: [
-          "For a blank cup, select **New format**. For a local copy of a bundled cup, open **Community** and select a cup.",
-          "In **Cup rules**, enter a **Cup name**. Set the **CP limit** to 500, 1,500, 2,500, or **Master**.",
+          "Select a league. Enter a name for the cup.",
+          "Select one or more **Eligible types**. A match on either type is enough. Leave the selection empty to allow all types.",
+          "Set **Shadow** and **Mega**. Check the number of eligible forms. To change leagues, select the league name above the format name.",
+          "Select **Create format**. Studio ranks the eligible forms. Select **Save revision** to keep the cup on this computer."
+        ],
+        image: "setup",
+        alt: "A Great League cup with Electric, Grass and Water selected. The field has 501 eligible forms."
+      },
+      {
+        title: "Start with an existing format",
+        text: "Select a revision, example, or community cup in the sidebar. Studio opens the rules and runs the rankings. For older revisions, select **Open format**. For a file, select **Import rules**.",
+        steps: [
+          "Select **Duplicate** to make a separate draft. To keep the revision history, edit the open revision and save a new revision.",
+          "In **Cup rules**, select **Rename** to change the name. Use **League** to change the CP limit.",
           "To change the default level cap of 50, open **Rule tools** and select **Advanced**. Enter a whole number from 1 to 51. Select **Apply rules**, then **Close**."
         ]
       },
       {
         title: "Set type and form restrictions",
         steps: [
-          "Under **Eligibility**, select the type list. Under **Allow**, select the types that qualify. A match on either type is enough. An empty list permits all types.",
+          "In **Cup rules**, select **Types**. Under **Allow**, select the types that qualify. A match on either type is enough. An empty list permits all types.",
           "Under **Exclude**, select any types to reject. Select **Done**.",
-          "Select the ban count. In **Bans**, enter IDs separated by commas. A base ID such as `gardevoir` also covers its Shadow and XS forms.",
-          "For a single exception, enter an exact ID such as `gardevoir_shadow` in **Exceptions**. An exception takes priority over a ban or type filter.",
-          "Select **Done**. Check **Allow Shadow** and **Allow Mega** against the rules for your cup."
+          "Select **Bans**. In **Find Pokémon**, type part of a name. If two forms have the same name, check the ID in parentheses. Select the form or use the arrow keys and press Enter. A ban on Gardevoir also excludes its Shadow and XS forms.",
+          "In **Exceptions**, find and select a form such as **Gardevoir (Shadow)**. An exception takes priority over a ban or type filter.",
+          "To remove a ban or exception, select the × beside the name. Check **Shadow** and **Mega** before you run the rankings."
         ]
       },
       {
@@ -125,7 +141,7 @@ export const guides: Guide[] = [
       {
         title: "Test a different moveset",
         steps: [
-          "Open **Compare**. Select **Pin current run** to keep this result as the baseline for several tests.",
+          "Open **Compare**. Select **Pin current run** to keep this result as the baseline for several tests. Opening a saved revision keeps the pin. Creating a new format clears it.",
           "In **Rankings**, select a form. Select **Choose moves** or **Edit fixed moves**.",
           "Choose a **Fast move** and one or two charged moves. Select **Apply**, then **Run rankings**. Only this form gets the fixed moves.",
           "Open **Compare**. Check **Before** and **Now**. Select a form present in both runs, then select **Flips** to see where the winner changed."
@@ -169,11 +185,11 @@ export const guides: Guide[] = [
         title: "Test an alternative",
         steps: [
           "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of bans, exceptions, and type or form changes.",
-          "Check the edits and the number of original species that remain. Use **Show more alternatives** to inspect the next ten results.",
+          "Check the edits and the number of original species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. Open **Rule experiments** to see the order of the edits.",
           "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
           "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
         ],
-        note: "The search covers a subset of possible edits. **Stop search** finishes the current ranking and keeps completed tests. [Try the Willpower search](/tutorials/optimize) to see what a lower score can cost."
+        note: "The search covers a subset of possible edits. **Stop search** finishes the current step and keeps completed tests. [Try the Willpower search](/tutorials/optimize) to see what a lower score can cost."
       }
     ]
   },
@@ -197,7 +213,7 @@ export const guides: Guide[] = [
           "Save the draft you want the other organizer to open. Select **Formats & history**, then **Export** and **Studio project**.",
           "Share the JSON file. It includes every saved branch, the rules, and the game data. It excludes calculated rankings, account data, and publication links.",
           "On the other computer, select **Formats & history**, then **Import project**. Choose the file. Studio assigns new revision IDs and keeps the parent links.",
-          "Select **Run rankings** to calculate the results again."
+          "Wait for **Complete**. Studio calculates the rankings on this computer."
         ],
         note: "Studio accepts files up to 4 MiB with the same engine, method, and game data. If a checksum fails, request an unchanged copy."
       },
@@ -295,7 +311,7 @@ export const guides: Guide[] = [
     sections: [
       {
         title: "Save the original cup",
-        text: "Start with the Willpower Cup that opens in Studio. To reset the example, select **Formats & history**, then **Willpower Cup** and **Run rankings**.",
+        text: "Select **Willpower Cup** under **Examples**. Select it again to reset the example.",
         steps: [
           "Wait for **Complete**. Check that the cup has 334 eligible forms, a 1,500 CP limit, and one shield per side.",
           "Select **Save revision**. Open **Rule tools**. Enter `gardevoir` in **Exact form ID** and select **Explain**. The ban excludes Gardevoir.",
@@ -358,7 +374,7 @@ export const guides: Guide[] = [
         title: "Calculate local rankings",
         steps: [
           "Select **Open local copy**. The cup name changes to Nightfall Cup.",
-          "Select **Run rankings**. Wait for **Complete**. Check for 160 eligible forms and 12,720 matchups.",
+          "Wait for **Complete**. Check for 160 eligible forms and 12,720 matchups.",
           "Select **Save revision**. Open **Formats & history** to find Nightfall Cup under **Local**."
         ],
         note: "For a live format, open **PvPRank** and select **Browse public formats**. You can also enter a public format link or slug and select **Preview**. Studio uses its own data and movesets. Local scores can differ from published scores."
@@ -373,7 +389,7 @@ export const guides: Guide[] = [
       {
         title: "Load the roster rules",
         steps: [
-          "Select **Formats & history**, then **Willpower Cup**. Select **Run rankings**. Wait for 334 eligible forms.",
+          "Select **Willpower Cup** under **Examples**. Wait for 334 eligible forms.",
           "Open **Rule tools** and select **Advanced**. Select **Load example**. The example sets a six-point budget and requires a Psychic type in the selected three.",
           "Select **Apply rules**. Check the new count of eligible forms. Leave the last rankings in place for this test."
         ]
@@ -407,7 +423,7 @@ export const guides: Guide[] = [
       {
         title: "Record the starting values",
         steps: [
-          "Select **Formats & history**, then **Willpower Cup**. Select **Run rankings**. Wait for 334 eligible forms.",
+          "Select **Willpower Cup** under **Examples**. Wait for 334 eligible forms.",
           "Select **Save revision**. Open **Compare**. If a run is pinned, select **Use recent runs**.",
           "Open **Balance**. The original cup meets none of the three targets. Hard pairs account for 59.08% of matchups."
         ]

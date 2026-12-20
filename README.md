@@ -10,7 +10,7 @@ PvPRank Studio is an open-source desktop project from HYRMedia. It uses [Effect 
 Local analysis does not require an account. The optional **Publish** workspace connects to [PvPRank](https://pvprank.win).
 
 ## Development status
-Version 0.3.3 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
+Version 0.3.5 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
 The [roadmap](ROADMAP.md) lists the work that remains for version 1.0.
 
 The development build supports custom rules, local revisions, and one-on-one battles.
@@ -30,11 +30,10 @@ Check the SHA-256 digest before installation. Keep the examples with the CLI.
 
 ## Update the desktop application
 
-If your copy has no **Updates** button, install version 0.3.0 or later from
+For versions through 0.2.0, install a newer package from
 [GitHub Releases](https://github.com/HYRMedia-LLC/pvprank-studio/releases).
-Versions through 0.2.0 need this manual step.
 
-1. Select **Updates** in the status bar or **Help → Software updates**.
+1. Open a cup and select **Updates** in the status bar. On macOS, you can also select **Software updates** in the **Help** menu.
 2. Clear **Include prereleases** if you only want stable versions. Select **Check for updates**.
    Studio contacts GitHub only when you request an update check or a download.
 3. Open **Release notes**. Save any changes to your cup and let active tasks finish.
@@ -61,9 +60,10 @@ npm ci
 npm start
 ```
 
-Studio opens the Willpower Cup example. Select **Formats & history** to make a new cup,
-open a saved revision, or exchange PvPoke Custom Rankings settings.
-In **Cup rules**, select the type list or the ban count to edit eligibility. Select **Done** to return.
+Select a league, enter a cup name, and choose the eligible types. Select **Create format**.
+To start with existing rules, select a cup in the sidebar or choose **Import rules**.
+Studio opens the cup and runs the rankings. Select **Duplicate** to work on a separate copy.
+In **Cup rules**, select **Types** to change eligibility. In **Bans** or **Exceptions**, search by name and select a form.
 Select a row in **Rankings** to see moves and matchups. Select an opponent to see both ratings.
 Select **Back to matchups** to see the list again. Select **Done** to close the details.
 Use **Choose moves** to set the attacks for a form.
@@ -82,8 +82,9 @@ Studio returns to earlier choices and tests other combinations. It keeps the bes
 The search stops when all three targets are met or no options remain.
 After the first return to an earlier choice, 32 consecutive tests without improvement also stop the search.
 Each improvement resets this count. There is no fixed limit on the number of edits.
-You can see the best values during the search. Select **Stop search** to finish the current ranking
-and review the completed tests. Select **Show more alternatives** to see the next ten results.
+You can see the best values during the search. Select **Stop search** to finish the current step,
+keep the completed tests up to the stop, and discard the rest of that step.
+Use **Previous**, **Next**, or the alternative menu to compare results.
 Check the [search results](OPTIMIZATION.md#quick-search) and the number of original species that remain.
 Select **Try & rank** to apply the selected edits, calculate the rankings and compare the results in **Balance**.
 The change column uses percentage points. **Compare** shows individual ranks. **Undo** restores the previous rules.
@@ -95,7 +96,7 @@ Set `PVPRANK_STUDIO_HOME` to use a different data directory for both clients.
 1. Select **Formats & history**, then **PvPRank**.
 2. Select **Browse public formats** and choose a format. You can also enter a link from [PvPRank](https://pvprank.win/published) or a format slug and select **Preview**.
 3. For offline use, select **Import PvPRank JSON** and choose a [format file](examples/pvprank.json) or a rules object. A rankings download does not contain the rules.
-4. Check the eligible forms and restrictions. Select **Open local copy**, then **Run rankings**.
+4. Check the eligible forms and restrictions. Select **Open local copy** and wait for **Complete**.
 5. Select **Rule tools**, then **Roster** to check a team of six. Select **Save revision** to keep the format on this device.
 
 Studio reads the current public rules when you request a format. A change to the public page can prevent an online import.
@@ -170,7 +171,7 @@ The [reference experiment](VERIFICATION.md#a-reproduce-a-format-change) gives th
 | Document | Use it to understand |
 | --- | --- |
 | [Product](PRODUCT.md) | Users, supported formats, and the complete workflow |
-| [Design](DESIGN.md) | Workspaces, interactions, and accessibility |
+| [Design](DESIGN.md) | [Workspaces, interactions, and accessibility](.impeccable/design-full.md) |
 | [Architecture](ARCHITECTURE.md) | The Rust engine, desktop client, CLI, and stored data |
 | [Analysis](ANALYSIS.md) | Counter cycles, dominance, field models, and experimental scores |
 | [Simulation](SIMULATION.md) | Battle mechanics, teams, sampling, and uncertainty |

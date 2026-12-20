@@ -9,7 +9,7 @@ An organizer can change one selected form to satisfy a team rule.
 
 ## How to get to it (user POV)
 
-Open **Fix an illegal roster** on the home page or in **Tutorials**. In Willpower Cup, select **Rule tools**, then **Advanced**.
+Open **Fix an illegal roster** on the home page or in **Tutorials**. In Studio, select **Willpower Cup** under **Examples**. Select **Rule tools**, then **Advanced**.
 
 ## Driving it with Rune
 
