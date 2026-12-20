@@ -125,6 +125,16 @@ function checkAppearance() {
 }
 
 function checkTargets(before) {
+  // Undo removes the type that makes the Gardevoir editor available.
+  // Redo restores the row without reopening the editor.
+  const redone = render("redo-types", [
+    click(1.3, "edit-types"), click(1.7, "type-fighting"), click(2.1, "rules-done"),
+    click(2.5, "edit-types"), click(2.9, "type-fighting"), click(3.3, "rules-done"),
+    click(3.7, "edit-gardevoir"), click(4.1, "undo"), click(4.5, "redo")
+  ], 5.2)
+  assert(redone.element("edit-gardevoir") && redone.element("edit-types"))
+  assert(!redone.element("rules-done"))
+
   assert(!before.element("hide-details"))
   const sidebar = before.element("sidebar-toggle")
   const hidden = render("hidden", [edge(1.5, sidebar)], 2.4)
