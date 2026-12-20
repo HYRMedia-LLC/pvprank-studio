@@ -1,4 +1,4 @@
-# Projects in Studio 0.3.5
+# Projects in Studio 0.3.6
 
 ## Import a PvPRank format
 
