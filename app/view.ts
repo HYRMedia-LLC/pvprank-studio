@@ -80,7 +80,6 @@ export const view = (h: H, model: Model) =>
     .key("window").style({ w: "full", h: "full", fill: "bg" }).children(
       // Rune caches text colors in each subtree. Replace it when the palette changes.
       h.kit.splitView.key("studio-" + model.theme).style({ w: "full", h: "full" }).prop("flat", true)
-        .prop("title", model.screen === "workspace" ? "PvPRank Studio" : "Studio   /   New format")
         .prop("titlebarInset", model.mac ? 84 : 0)
         .prop("sidebar", {
           ...model.sidebar, open: sidebarVisible(model),

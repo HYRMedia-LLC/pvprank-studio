@@ -35,7 +35,14 @@ const bundle = join(home, "app.js")
 
 function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false } = {}) {
   const path = join(home, name)
-  writeFileSync(path + ".events", JSON.stringify(fresh ? events : [click(0.1, "start-willpower"), awaitField(0.5, 334), ...events]))
+  const launch = []
+  if (!fresh) {
+    // A full Recent list puts Examples below the fold in a compact window.
+    const scroll = size === "1080x740" && cli(["history"]).filter(r => !r.parent).length >= 5
+    if (scroll) launch.push({ t: 0.2, type: "wheel", key: "formats-list", dy: -180 })
+    launch.push(click(scroll ? 0.5 : 0.1, "start-willpower"), awaitField(scroll ? 0.8 : 0.5, 334))
+  }
+  writeFileSync(path + ".events", JSON.stringify([...launch, ...events]))
   run(bin("studio-desktop"), ["--size", size, "--theme", theme, bundle,
     "--", "--scale", String(scale), ...(process.platform === "darwin" ? ["--chrome"] : []), "--realtime", "--script", path + ".events", "--at", String(at),
     "--tree", path + ".json", "--snap", path + ".png"])
@@ -47,6 +54,8 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
   assert.deepEqual(tree.warnings, [])
   const element = key => tree.elements.find(e => e.key === key)
   const toggle = element("sidebar-toggle")
+  assert(!tree.elements.some(e => e.path.endsWith("/toolbar/center/title") && e.text),
+    name + " repeats a heading in the window title bar")
   if (process.platform === "darwin") {
     assert(toggle.rect[0] >= 84, name + " puts the sidebar button under the macOS window controls")
   }
@@ -69,6 +78,9 @@ function checkCreation() {
   const launch = render("launch", [], 1, fresh)
   launch.has("Choose a league", "Little League", "Great League", "Ultra League", "Master League")
   assert(!launch.element("run") && !launch.element("field-334") && !launch.element("editor"))
+  const updates = render("launch-updates", [click(0.6, "updates")], 1.3, fresh)
+  updates.has("Software updates", "Include prereleases", "Check for updates")
+  assert(!updates.element("restart-studio") && !updates.element("install-update"))
   const setup = [
     click(0.3, "league-1500"), click(0.6, "setup-name"), type(0.8, "Harbor Cup"),
     click(1.2, "choose-electric"), click(1.4, "choose-grass"), click(1.6, "choose-water")
@@ -246,16 +258,33 @@ try {
   if (proof) checkRankings(render("dark", [], 2.5, { theme: "dark" }), base.report)
   checkTargets(before)
   const updates = render("updates", [click(1.6, "updates"), click(2.2, "update-previews")], 2.8, { size: "1080x740", theme: "dark" })
-  updates.has("Software updates", "Installed version  ·  PvPRank Studio " + read("package.json").version,
+  updates.has("Software updates", "Running version  ·  PvPRank Studio " + read("package.json").version,
     "Include prereleases", "Check for updates", "All releases", "Check GitHub Releases for a newer version.")
   assert(!updates.element("install-update"))
   checkComparison()
   const format = resolve("examples/pvprank.json")
   const nightfall = cli(["import-pvprank", format])
   assert.deepEqual(cli(["import-pvprank", "-"], readFileSync(format)), nightfall)
+  const compact = { size: "1080x740" }
+  const history = [click(1.5, "history")]
+  const local = render("formats-local", history, 2.1, compact)
+  const tabs = local.element("library-tabs").rect
+  // Use the original pointer positions, even while the previous selection is settling.
+  const [x, y, width, height] = tabs
+  const chooseTab = (t, index) => ({ t, type: "click", x: x + (index + 0.5) * width / 4, y: y + height / 2 })
+  const community = render("formats-community", [...history, chooseTab(2.1, 1)], 2.7, compact)
+  assert(community.element("community-0"))
+  const exports = render("formats-rapid", [
+    ...history, chooseTab(2.1, 1), chooseTab(2.25, 2), chooseTab(2.4, 3)
+  ], 3, { ...compact, theme: "dark" })
+  exports.has("Rankings CSV")
   const choosePvprank = [click(1.5, "history"), click(1.9, "library-tabs/segment2"), click(2.3, "import-pvprank")]
   const openFormat = [...choosePvprank, { t: 2.7, type: "file-dialog", path: format }]
-  const preview = render("format-preview", openFormat, 3.5, { size: "1080x740" })
+  const preview = render("format-preview", openFormat, 3.5, compact)
+  for (const panel of [community, exports, preview]) {
+    assert.deepEqual(panel.element("library-tabs").rect, tabs)
+    assert.deepEqual(panel.element("library-dialog").rect, local.element("library-dialog").rect)
+  }
   preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "League stat product minimum applies",
     "Ghost picks   1 to 3  ·  Ghost", "Team budget   8 points  ·  Default cost 1", "Cost 2.5   Machamp")
   const copyView = render("local-copy", [
@@ -283,7 +312,7 @@ try {
     click(1.6, "save"), ...allowBoth, click(4.2, "save"), click(4.6, "row-gardevoir_shadow")
   ], 5.3)
   checkRankings(changed, charm.report)
-  changed.has("Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
+  changed.has("Recent  1", "Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
   if (proof) {
     const win = [...allowBoth, click(4.6, "row-gardevoir_shadow"), awaitInspector(4.7), click(5.1, "opponent-search"),
       type(5.4, "murkrow"), click(6, "match-murkrow_shadow"), { t: 6.3, type: "move", key: "evidence", wait_s: 30 }]
@@ -304,11 +333,18 @@ try {
   assert.deepEqual(first.draft, base.draft)
   assert.deepEqual(latest.draft, { ...charm.draft, name: base.draft.name })
   assert.deepEqual(cli(["analyze", "-", "--matrix"], JSON.stringify(latest.draft)).report, charm.report)
-  const recent = render("open-recent", [click(0.6, "recent-" + latest.id), awaitField(1, 336)], 2.4, { fresh: true })
-  recent.has("Willpower Cup", "Complete", "Cup rules", "336")
+  const projectKey = "recent-" + first.id
+  const recent = render("open-recent", [click(0.6, projectKey), awaitField(1, 336)], 2.4, { fresh: true })
+  recent.has("Recent  1", "Willpower Cup", "Complete", "Cup rules", "336")
+  assert(!recent.element("recent-" + latest.id))
   assert(!recent.element("create-format"))
+  const older = render("open-older", [
+    click(0.5, "formats"), click(1.1, "revision-1"), awaitField(1.6, 334)
+  ], 2.4, { fresh: true })
+  older.has("Recent  1", "334", "Latest #" + latest.id)
+  assert.equal(older.element(projectKey).fill, recent.element(projectKey).fill)
   const compareSaved = [
-    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, "recent-" + latest.id),
+    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, projectKey),
     awaitField(2.6, 336), click(3.2, "tabs/segment3")
   ]
   render("pin-saved", compareSaved, 4).has("Pinned  ·  Willpower Cup", "Current  ·  Willpower Cup", "New")
@@ -357,6 +393,10 @@ try {
   assert.deepEqual(exported.revisions.find(r => r.id === exported.active).draft, read(advanced))
   assert.equal(exported.revisions.length, 3)
   assert.equal(exported.revisions[2].parent, exported.revisions[0].id)
+  // An imported project is a separate copy, even when all the names match.
+  document.has("Recent  2")
+  assert.equal(document.element(projectKey).label, "Willpower Six")
+  assert.equal(document.element("recent-" + exported.revisions[0].id).label, "Willpower Six")
   const forecast = render("meta", [click(1.6, "tabs/segment4"), click(2, "last")], 2.6)
   forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
   const estimate = cli(["optimize", original])

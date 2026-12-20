@@ -1,5 +1,25 @@
 use std::path::{Path, PathBuf};
 
+// After the exchange, current_exe points inside the displaced bundle. Keep
+// the original destination and the identity of the executable we verified.
+#[cfg(target_os = "macos")]
+static INSTALLED: std::sync::OnceLock<(PathBuf, std::fs::File)> = std::sync::OnceLock::new();
+
+#[cfg(target_os = "macos")]
+pub fn restart() -> Result<(), String> {
+    use std::os::unix::{fs::MetadataExt, process::CommandExt};
+    let (path, file) = INSTALLED.get().ok_or("No update has been installed.")?;
+    let changed = "Studio changed after installation.";
+    let installed = file.metadata().map_err(|_| changed)?;
+    let current = path.symlink_metadata().map_err(|_| changed)?;
+    if (installed.dev(), installed.ino()) != (current.dev(), current.ino()) {
+        return Err(changed.into());
+    }
+    // Replace this process. Do not open another copy or replay launch arguments.
+    let error = std::process::Command::new(path).exec();
+    Err(format!("Cannot restart Studio: {error}."))
+}
+
 #[cfg(target_os = "macos")]
 pub fn target() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|_| "Cannot locate Studio.")?;
@@ -58,11 +78,17 @@ pub fn apply(package: &Path, target: &Path, version: &str) -> Result<String, Str
     if !matches_version(target, super::CURRENT) {
         return Err("The installed app changed. Quit and reopen Studio before updating.".into());
     }
+    let executable = "Contents/MacOS/pvprank-studio";
+    let verified = std::fs::File::open(app.join(executable))
+        .map_err(|_| "Cannot open the verified update.")?;
     // Exchange both directories in one filesystem operation. The old app is now in the staging folder.
     renameat_with(CWD, &app, CWD, target, RenameFlags::EXCHANGE).map_err(
         |_| "Cannot replace Studio. Check that you can write to the application folder.",
     )?;
-    Ok("Update installed. Quit Studio and open it again to use the new version.".into())
+    let _ = INSTALLED.set((target.join(executable), verified));
+    Ok(format!(
+        "Studio {version} is installed. Restart Studio to use it."
+    ))
 }
 
 #[cfg(target_os = "linux")]

@@ -57,10 +57,10 @@ export const guides: Guide[] = [
         title: "Update the app",
         text: "If you have Studio 0.2.0 or earlier, or Studio 0.3.2 or earlier on a Mac with Apple Silicon, install the new package manually. Later releases do not support Intel Macs. In Studio 0.3.0 and later, you can check GitHub for updates from the app.",
         steps: [
-          "Save your revision. Select **Updates** in the status bar. Keep **Include prereleases** selected to get development builds.",
-          "Select **Check for updates**. If an update is available, read **Release notes**.",
+          "Save your revision. Select **Updates** in the status bar of an open cup or in the sidebar if shown at startup. Keep **Include prereleases** selected to get development builds.",
+          "Select **Check for updates**. Studio looks for the newest compatible package. Read **Release notes** before installation.",
           "Wait for active tasks to finish. Select **Download and install**. Keep Studio open during the download.",
-          "On Windows, follow the installer prompts. On macOS and Linux, quit Studio after installation. Reopen the app. On Linux, use the same AppImage path.",
+          "On macOS, select **Restart Studio** if available. Otherwise quit Studio and reopen the updated app. On Windows, follow the installer prompts. On Linux, quit Studio and reopen the same AppImage.",
           "Open **Formats & history**. Select your saved revision. Select **Updates** to check the installed version."
         ],
         note: "If no signed update is available for your platform, check the release notes for a package. Update the [CLI](/docs/cli) separately."
@@ -86,7 +86,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Start with an existing format",
-        text: "Select a revision, example, or community cup in the sidebar. Studio opens the rules and runs the rankings. For older revisions, select **Open format**. For a file, select **Import rules**.",
+        text: "Each project has one entry in **Recent**. Select it to open the latest saved revision and run the rankings. For an older revision, select **Formats & history**, then **Local**. You can also select an example or community cup in the sidebar. For a file, select **Import rules**.",
         steps: [
           "Select **Duplicate** to make a separate draft. To keep the revision history, edit the open revision and save a new revision.",
           "In **Cup rules**, select **Rename** to change the name. Use **League** to change the CP limit.",

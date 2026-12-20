@@ -6,7 +6,7 @@ import { component, RuneCommand, RuneHostFn, RunePrefs } from "@just-be/effect-r
 import {
   Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, fitsBothPanes, gardevoirExample, initial, inputs, same, searchField, Appearance, Pokemon, ids, named, blank
 } from "./model.ts"
-import { CheckUpdates, ReleaseNotes, installing, updateBusy, installBlock } from "./updates.ts"
+import { CheckUpdates, ReleaseNotes, RestartStudio, installing, updateBusy, installBlock } from "./updates.ts"
 import { Connect, Prepare, Request, Visit, ready } from "./publish.ts"
 import { BrowsePublished, FetchFormat } from "./pvprank.ts"
 import { Browse, Export, Import, SaveSearch } from "./library.ts"
@@ -166,6 +166,9 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       ? model : { ...model, updates: { ...model.updates, stage: "installing", percent: 0 } },
     Downloaded: ({ model }, { percent }) => ({ ...model, updates: { ...model.updates, percent } }),
     Installed: ({ model }, { message }) => ({ ...model, updates: { ...model.updates, stage: "installed", message } }),
+    RestartStudio: $ => $.model.mac && $.model.updates.stage === "installed" && !installBlock($.model)
+      ? $.run(RestartStudio.make({})) : $.model,
+    RestartFailed: ({ model }, { message }) => ({ ...model, updates: { ...model.updates, stage: "restartFailed", message } }),
     UpdateFailed: ({ model }, { message }) => ({ ...model, updates: { ...model.updates, stage: "error", message } }),
     Prepare: $ => {
       const { publication, editor, version } = $.model
