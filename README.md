@@ -10,7 +10,7 @@ PvPRank Studio is an open-source desktop project from HYRMedia. It uses [Effect 
 Local analysis does not require an account. The optional **Publish** workspace connects to [PvPRank](https://pvprank.win).
 
 ## Development status
-Version 0.3.3 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
+Version 0.3.4 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
 The [roadmap](ROADMAP.md) lists the work that remains for version 1.0.
 
 The development build supports custom rules, local revisions, and one-on-one battles.
