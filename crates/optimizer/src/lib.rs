@@ -1,11 +1,5 @@
 use serde::Serialize;
-use std::{
-    cmp::Ordering,
-    collections::HashSet,
-    panic,
-    sync::atomic::{AtomicUsize, Ordering as AtomicOrdering},
-    thread,
-};
+use std::{cmp::Ordering, collections::HashSet};
 use studio_analysis::{Balance, Report, analyze, evaluate};
 use studio_formats::{Draft, eligible, snapshot};
 
@@ -296,52 +290,15 @@ pub fn optimize_with_report(draft: &Draft) -> Result<(Report, Search), String> {
     optimize_until(draft, |_| true)
 }
 
-/// Rank the drafts of one step at the same time. Return the reports in input
-/// order, so the search reads them in the same sequence as a serial run.
+/// Rank the candidates in input order. The engine already parallelizes the
+/// matchups within a ranking. Running multiple rankings at once multiplies
+/// the engine's worker count.
 fn analyze_each<'a>(drafts: impl Iterator<Item = &'a Draft>) -> Vec<Result<Report, String>> {
-    let drafts: Vec<_> = drafts.collect();
-    let count = drafts.len();
-    let workers = thread::available_parallelism()
-        .map(usize::from)
-        .unwrap_or(1)
-        .min(count);
-    if workers == 0 {
-        return Vec::new();
-    }
-    let next = AtomicUsize::new(0);
-    let ranked = thread::scope(|scope| {
-        let runs: Vec<_> = (0..workers)
-            .map(|_| {
-                scope.spawn(|| {
-                    let mut local = Vec::new();
-                    loop {
-                        let i = next.fetch_add(1, AtomicOrdering::Relaxed);
-                        if i >= count {
-                            break;
-                        }
-                        local.push((i, analyze(drafts[i])));
-                    }
-                    local
-                })
-            })
-            .collect();
-        runs.into_iter()
-            .flat_map(|run| run.join().unwrap_or_else(|e| panic::resume_unwind(e)))
-            .collect::<Vec<_>>()
-    });
-    let mut reports: Vec<Option<Result<Report, String>>> = (0..count).map(|_| None).collect();
-    for (i, report) in ranked {
-        reports[i] = Some(report);
-    }
-    reports
-        .into_iter()
-        .map(|report| report.expect("each draft is ranked"))
-        .collect()
+    drafts.map(analyze).collect()
 }
 
-/// Rank each step in parallel, then report progress after each ranking in input
-/// order. Return false to stop: finish the current step, keep completed tests up
-/// to the stop, and discard the rest of that step.
+/// Report each result in order once the step finishes. Return false to stop
+/// and discard the remaining results of the step.
 pub fn optimize_until(
     draft: &Draft,
     mut keep_going: impl FnMut(Progress) -> bool,
@@ -538,29 +495,16 @@ mod tests {
     }
 
     #[test]
-    fn parallel_reports_keep_the_serial_order_and_error_position() {
-        let workers = thread::available_parallelism()
-            .map(usize::from)
-            .unwrap_or(1);
-        let mut drafts = vec![
+    fn step_reports_keep_the_input_order_and_error_position() {
+        let drafts = [
             small_field(&["murkrow_shadow", "annihilape_shadow", "greninja_shadow"]),
             small_field(&["murkrow"]),
             small_field(&["drapion", "guzzlord", "bulbasaur", "wigglytuff"]),
         ];
-        let extra = [
-            ["hariyama", "latios", "hitmonlee"],
-            ["spiritomb", "swoobat", "primeape"],
-            ["malamar", "morgrem", "obstagoon"],
-            ["medicham", "pangoro", "hitmontop"],
-        ];
-        while drafts.len() <= workers {
-            drafts.push(small_field(&extra[drafts.len() % extra.len()]));
-        }
-        assert!(drafts.len() > workers);
-        let parallel = analyze_each(drafts.iter());
-        assert_eq!(parallel.len(), drafts.len());
-        assert!(parallel[1].is_err());
-        for (draft, report) in drafts.iter().zip(parallel) {
+        let reports = analyze_each(drafts.iter());
+        assert_eq!(reports.len(), drafts.len());
+        assert!(reports[1].is_err());
+        for (draft, report) in drafts.iter().zip(reports) {
             let serial = analyze(draft);
             match (serial, report) {
                 (Ok(a), Ok(b)) => assert_eq!(
@@ -568,7 +512,7 @@ mod tests {
                     serde_json::to_value(b).unwrap()
                 ),
                 (Err(a), Err(b)) => assert_eq!(a, b),
-                (a, b) => panic!("serial {:?} and parallel {:?} differ", a.is_ok(), b.is_ok()),
+                (a, b) => panic!("single {:?} and step {:?} differ", a.is_ok(), b.is_ok()),
             }
         }
     }
