@@ -90,6 +90,8 @@ function checkCreation() {
   const choose = [click(1.5, "species-search"), type(1.7, "murk")]
   const suggestions = render("autocomplete", choose, 2.3)
   assert(suggestions.element("species-add-murkrow") && suggestions.element("species-add-murkrow_shadow"))
+  render("same-name", [click(1.5, "species-search"), type(1.7, "swalot")], 2.3)
+    .has("Swalot (swalot)", "Swalot (swalotm)")
   const keyboard = [...choose, { t: 2.1, type: "key", name: "ArrowDown" }, { t: 2.4, type: "key", name: "Enter" }]
   const banned = render("banned", keyboard, 2.9)
   assert(banned.element("species-remove-murkrow_shadow") && !banned.element("species-remove-murkrow"))
@@ -289,6 +291,12 @@ try {
   const recent = render("open-recent", [click(0.6, "recent-" + latest.id), awaitField(1, 336)], 2.4, { fresh: true })
   recent.has("Willpower Cup", "Complete", "Cup rules", "336")
   assert(!recent.element("create-format"))
+  const compareSaved = [
+    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, "recent-" + latest.id),
+    awaitField(2.6, 336), click(3.2, "tabs/segment3")
+  ]
+  render("pin-saved", compareSaved, 4).has("Pinned  ·  Willpower Cup", "Current  ·  Willpower Cup", "New")
+  render("unpin-saved", [...compareSaved, click(3.7, "pin")], 4.3).has("Previous  ·  Willpower Cup", "New")
   const reopened = render("reopened", [
     click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), awaitField(3, 336), click(4.3, "tabs/segment1")
   ], 5.2)

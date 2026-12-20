@@ -25,14 +25,14 @@ const checkbox = { w: "50%", h: 32 } as const
 const panel = { ...group, pad: 12, radius: 12, border: 1, borderColor: "borderMuted" } as const
 const Row = defineRuneContainer<{ selected: boolean, enabled: boolean }, null>("TableRow")
 
-export function typeSummary({ types, excludedTypes }: Editor) {
+function typeSummary({ types, excludedTypes }: Editor) {
   const allowed = types.length ? "Allow " + types.map(title).join(", ") : "All types"
   const excluded = excludedTypes.length ? "  ·  " + excludedTypes.length + " excluded" : ""
   if ((allowed + excluded).length <= 30) return allowed + excluded
   return types.length + " types allowed" + excluded
 }
 
-export function typeEditor(h: H, { editor, typeFilter }: Model) {
+function typeEditor(h: H, { editor, typeFilter }: Model) {
   const allowed = typeFilter === "types"
   const selected = editor[typeFilter]
   const other = allowed ? "excludedTypes" : "types"

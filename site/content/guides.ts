@@ -98,7 +98,7 @@ export const guides: Guide[] = [
         steps: [
           "In **Cup rules**, select **Types**. Under **Allow**, select the types that qualify. A match on either type is enough. An empty list permits all types.",
           "Under **Exclude**, select any types to reject. Select **Done**.",
-          "Select **Bans**. In **Find Pokémon**, type part of a name. Select the form or use the arrow keys and press Enter. A ban on Gardevoir also excludes its Shadow and XS forms.",
+          "Select **Bans**. In **Find Pokémon**, type part of a name. If two forms have the same name, check the ID in parentheses. Select the form or use the arrow keys and press Enter. A ban on Gardevoir also excludes its Shadow and XS forms.",
           "In **Exceptions**, find and select a form such as **Gardevoir (Shadow)**. An exception takes priority over a ban or type filter.",
           "To remove a ban or exception, select the × beside the name. Check **Shadow** and **Mega** before you run the rankings."
         ]
@@ -141,7 +141,7 @@ export const guides: Guide[] = [
       {
         title: "Test a different moveset",
         steps: [
-          "Open **Compare**. Select **Pin current run** to keep this result as the baseline for several tests.",
+          "Open **Compare**. Select **Pin current run** to keep this result as the baseline for several tests. The pin stays in place when you open a saved revision.",
           "In **Rankings**, select a form. Select **Choose moves** or **Edit fixed moves**.",
           "Choose a **Fast move** and one or two charged moves. Select **Apply**, then **Run rankings**. Only this form gets the fixed moves.",
           "Open **Compare**. Check **Before** and **Now**. Select a form present in both runs, then select **Flips** to see where the winner changed."

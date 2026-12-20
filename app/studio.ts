@@ -84,6 +84,10 @@ function cannotSwitch(model: Model) {
     model.publication.busy || model.job === "optimize"
 }
 
+function previousRun({ run, previous }: Model, draft: Draft) {
+  return run && !same(run.draft, draft) ? run : previous
+}
+
 function currentRevision({ saved, editor }: Model) {
   return saved && same(saved.draft, inputs(editor)) ? saved.id : null
 }
@@ -119,7 +123,13 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     Theme: ($, { theme }) => $.run(SetTheme.make({ choice: theme })),
     Themed: ($, { theme, error }) => $.evolve({ theme, themeError: error }),
     SidebarSearch: ($, { text }) => $.evolve({ sidebarQuery: text }),
-    PokemonLoaded: ($, { pokemon }) => $.evolve({ pokemon }),
+    PokemonLoaded: ($, { pokemon }) => {
+      const counts = new Map<string, number>()
+      for (const p of pokemon) counts.set(p.name, (counts.get(p.name) ?? 0) + 1)
+      return $.evolve({ pokemon: pokemon.map(p =>
+        counts.get(p.name) === 1 ? p : { ...p, name: p.name + " (" + p.id + ")" }
+      ) })
+    },
     SpeciesKind: ($, { kind }) => $.evolve({ speciesKind: kind, speciesQuery: "", speciesIndex: 0 }),
     SpeciesQuery: ($, { text }) => $.evolve({ speciesQuery: text, speciesIndex: 0 }),
     SpeciesIndex: ($, { index }) => $.evolve({ speciesIndex: index }),
@@ -256,8 +266,7 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
     Ranked: ({ model }, { version, report, time, suggestions }) => {
       if (model.version !== version) return model
       const draft = inputs(model.editor)
-      const { run } = model
-      const previous = run && !same(run.draft, draft) ? run : model.previous
+      const previous = previousRun(model, draft)
       const selected = report.rows.find(row => row.id === model.selected) ?? report.rows[0]
       return {
         ...model, suggestions, progress: null, stopping: false, round: 1, page: 0, matchPage: 0, job: null, run: { draft, report, time }, previous, selected: selected?.id ?? "",
@@ -316,7 +325,7 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       const opening = $.set({
         ...next, screen: "workspace", hasCup: true, past: model.hasCup ? next.past : [],
         library: null, exchanging: false, tab: "Rankings", query: "", page: 0, selected: "",
-        run: null, previous: null, pinned: null, job: "analyze", details: false,
+        run: null, previous: previousRun(model, draft), job: "analyze", details: false,
         inspector: { ...model.inspector, open: true }, speciesKind: "bans", speciesQuery: "", speciesIndex: 0,
         typeFilter: "types", ruleSection: null, saved: id ? { draft, id } : null
       }).run(Rank.make({ draft, version: next.version }))
