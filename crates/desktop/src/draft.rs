@@ -74,7 +74,7 @@ const GARDEVOIR: [&str; 2] = ["gardevoir", "gardevoir_shadow"];
 /// The Gardevoir form bans.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GardevoirForms {
-    /// Regular Gardevoir is banned. Shadow Gardevoir can enter.
+    /// The species ban covers Gardevoir and Shadow Gardevoir.
     Banned,
     /// Shadow Gardevoir is banned. Regular Gardevoir can enter.
     Regular,

@@ -151,9 +151,7 @@ impl Studio {
         self.screen = Screen::League;
         self.sidebar.open = true;
         self.library = None;
-        // The rule pane and the Pokémon details belong to the workspace.
-        self.rule_section = None;
-        self.details = false;
+        // The rule pane and the Pokémon details stay, so Return to draft shows them again.
         self.open_select = None;
         self.setup = blank();
         set_text(&mut self.setup_name, "");

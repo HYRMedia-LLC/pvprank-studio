@@ -846,9 +846,12 @@ mod tests {
             s.tab = Tab::Balance;
             let mut renamed = s.editor.clone();
             renamed.draft.name = "Renamed".into();
+            s.change(renamed.clone(), false);
+            renamed.draft.name = "Renamed again".into();
             s.change(renamed, false);
+            // One undo step and one redo step wait.
             s.undo();
-            s.redo();
+            assert_eq!((s.past.len(), s.future.len()), (1, 1));
             open_sheet(&mut s, i);
             assert!(s.sheet_open(), "sheet {i}");
             let version = s.version;
@@ -868,7 +871,7 @@ mod tests {
             s.save(false);
             s.run_rankings();
             assert_eq!(s.tab, Tab::Balance, "sheet {i}");
-            assert_eq!((s.past.len(), s.future.len()), (1, 0), "sheet {i}");
+            assert_eq!((s.past.len(), s.future.len()), (1, 1), "sheet {i}");
             assert_eq!(s.editor.draft.name, "Renamed", "sheet {i}");
             assert!(!s.saving, "sheet {i}");
             assert_eq!((s.version, s.job), (version, None), "sheet {i}");

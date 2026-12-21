@@ -30,6 +30,7 @@ updates:
     ignore:
       - dependency-name: pvpoke-rust
       - dependency-name: rune
+      - dependency-name: rune-kit
       - dependency-name: wgpu-hal
       - dependency-name: naga
       - dependency-name: winit

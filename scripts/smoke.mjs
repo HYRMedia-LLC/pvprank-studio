@@ -501,7 +501,7 @@ try {
   }
   // Right-click the sidebar entry. Studio deletes the format without opening it.
   const deleted = render("deleted", [
-    { ...click(0.6, "recent-" + copyIds[0]), button: "secondary" }, { t: 0.8, type: "menu-pick", id: "delete" },
+    rightClick, ...(process.platform === "linux" ? [] : [{ t: 0.8, type: "menu-pick", id: "delete" }]),
     { t: 1, type: "move", key: "confirm-delete", wait_s: 30 }, click(1.4, "confirm-delete")
   ], 2.2, { fresh: true })
   deleted.has("Choose a league")

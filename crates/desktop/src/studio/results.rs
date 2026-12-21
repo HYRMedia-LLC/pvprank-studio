@@ -90,6 +90,17 @@ impl Studio {
         });
         self.previous = previous;
         self.selected = selected;
+        // A moves sheet for a form that left the cup has nothing to show.
+        if let Some(moves) = &self.editing_moves {
+            let id = &moves.id;
+            if !self
+                .run
+                .as_ref()
+                .is_some_and(|r| r.report.rows.iter().any(|row| &row.id == id))
+            {
+                self.editing_moves = None;
+            }
+        }
         self.opponent.clear();
         set_text(&mut self.opponent_search, "");
         self.match_filter = MatchFilter::All;
