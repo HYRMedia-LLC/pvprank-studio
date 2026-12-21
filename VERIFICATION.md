@@ -135,6 +135,7 @@ The script extracts both ZIP files, tests both programs, and records both checks
 - Import a cup with a type exception, a Shadow ban, and a level limit. Check the reason for every changed form.
 - Test nested conditions, regional forms, ordered point costs, faction membership, and a limit on selected Pokémon.
 - Reject a roster of six eligible forms when their combination breaks a rule. Identify the members and rule.
+- Type in the advanced rules field. Return adds a line, with or without Shift. Cmd+Return on macOS and Ctrl+Return on other systems add no line. Ctrl+Return on macOS adds a line.
 - Export and reimport compatible PvPoke settings. Compare the eligible IDs. Require a warning for a lost roster rule.
 - Test malformed data, duplicate IDs, unknown fields, unsafe paths, oversized archives, and missing snapshots.
 - Interrupt a save. Reopen the last complete revision. Restore a branch without modifying its parent.

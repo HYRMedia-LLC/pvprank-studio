@@ -69,7 +69,7 @@ fn workspace(v: &V) -> El {
     header.push(
         button(k, "duplicate", "Duplicate")
             .ghost()
-            .disabled(job.is_some() || app.saving)
+            .disabled(job.is_some() || app.cannot_open_format())
             .on(move |s, _| s.open_format(copy.clone(), None)),
     );
     if app.details || !app.inspector.open {

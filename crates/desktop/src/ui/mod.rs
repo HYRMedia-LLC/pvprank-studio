@@ -508,15 +508,19 @@ pub fn area(
         .on_edit(access)
         .on_change(move |s: &mut Studio, _| changed.into_iter().for_each(|f| f(s)))
         .auto_grow(rows, max_rows.max(rows))
-        // Rune submits a text area on Return. Here Return breaks the line, and Cmd/Ctrl+Return
-        // does nothing, as in the old editor.
-        .on_key(|_: &mut Studio, ev: &rune::KeyEvent, _| {
-            ev.key == rune::Key::Enter && (ev.mods.cmd || ev.mods.ctrl)
-        })
+        // Rune submits a text area on Return, so the submit breaks the line.
+        .on_key(|_: &mut Studio, ev: &rune::KeyEvent, _| shortcut_return(ev))
         .on_submit(move |s: &mut Studio, _| {
             access(s).insert("\n");
             changed.into_iter().for_each(|f| f(s));
         })
+}
+
+/// True for the one Return that adds no line, as in the old editor: Cmd+Return on macOS and
+/// Ctrl+Return elsewhere. Return with any other modifiers breaks the line.
+fn shortcut_return(ev: &rune::KeyEvent) -> bool {
+    let m = &ev.mods;
+    ev.key == rune::Key::Enter && m.cmd && !m.shift && !m.alt && m.ctrl != cfg!(target_os = "macos")
 }
 
 /// A text area under its label, as Kit's `Field` draws it.

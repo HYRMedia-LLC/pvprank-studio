@@ -286,7 +286,10 @@ impl Studio {
             Ok(None) => s.exchanged(String::new()),
             Err(e) => s.exchanged(format!("Export failed. {e}")),
             Ok(Some(path)) => s.spawn(
-                move || replace_file(&path, |file| file.write_all(text.as_bytes())),
+                move || {
+                    replace_file(&path, |file| file.write_all(text.as_bytes()))
+                        .map_err(|e| e.to_string())
+                },
                 move |s, written, _| {
                     s.exchanged(match written {
                         Ok(()) if kind == ExportKind::Licenses => "Saved licenses.".into(),

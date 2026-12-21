@@ -9,7 +9,7 @@ use studio_library::Revision;
 
 use super::*;
 use crate::draft::{named, project_roots};
-use crate::studio::{Appearance, Job, Saved, Screen, Studio};
+use crate::studio::{Appearance, Saved, Screen, Studio};
 
 pub const LEAGUES: [(&str, i32, &str); 4] = [
     ("Little League", 500, "#3fb4a4"),
@@ -111,7 +111,7 @@ pub fn sidebar(v: &V) -> El {
         .flatten()
         .filter(|c| matches(&c.draft))
         .collect();
-    let blocked = app.saving || app.job == Some(Job::Optimize) || app.publication.busy;
+    let blocked = app.cannot_open_format();
     let group = |name: &str, total: usize| {
         rune::text(format!("{name}  {total}"))
             .font(label_font(k))

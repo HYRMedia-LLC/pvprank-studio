@@ -110,9 +110,7 @@ fn local_panel(v: &V) -> El {
     let action = |key: &str, label: &str, disabled: bool, press: Handler| {
         button(k, key, label).disabled(disabled).on(press)
     };
-    let search = input(&app.project_search, |s| &mut s.project_search, |_| {})
-        .clear_button()
-        .on_action(|s: &mut Studio, _| s.project_search.replace_text(""))
+    let search = clearable(&app.project_search, |s| &mut s.project_search, |_| {})
         .placeholder("Find a local cup by name or revision ID");
     let mut out = vec![
         center().children([

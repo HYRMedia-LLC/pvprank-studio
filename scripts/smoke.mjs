@@ -62,7 +62,8 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
     element,
     textColor: text => tree.elements.find(e => e.text === text).color,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
-    row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean)
+    row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean),
+    field: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.text)?.text
   }
 }
 
@@ -375,6 +376,16 @@ try {
   ]
   render("roster", roster, 4.5).has("Illegal roster  ·  Points 6",
     "The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape.")
+  // Return breaks the line in a text area. Only Cmd+Return (Ctrl+Return off macOS) adds no line.
+  const mac = process.platform === "darwin"
+  const enter = (t, mods) => ({ t, type: "key", name: "Enter", ...mods })
+  const lines = render("text-area-keys", [
+    click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.4, "advanced-json"),
+    { t: 2.6, type: "key", name: "a", cmd: true }, type(2.8, "{}"), enter(3), type(3.1, "A"),
+    enter(3.3, { cmd: true }), type(3.4, "B"), enter(3.6, { cmd: true, shift: true }), type(3.7, "C"),
+    ...(mac ? [enter(3.9, { ctrl: true }), type(4, "D")] : [])
+  ], 4.6)
+  assert.equal(lines.field("advanced-json"), mac ? "{}\nAB\nC\nD" : "{}\nAB\nC")
   if (proof) render("legal", [
     ...roster, click(4.4, "selected-ids"), { t: 4.65, type: "key", name: "a", cmd: true },
     type(4.9, "murkrow_shadow,murkrow,metang"), click(6, "check-roster")
