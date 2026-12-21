@@ -3,7 +3,7 @@ use serde::{Deserialize, Serialize};
 use studio_analysis::DATA_SHA256;
 use studio_formats::{Draft, PVPOKE_SOURCE, import_pvpoke, snapshot};
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Community {
     pub id: String,

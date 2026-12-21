@@ -3,7 +3,7 @@ use std::{cmp::Ordering, collections::HashSet};
 use studio_analysis::{Balance, Report, analyze, evaluate};
 use studio_formats::{Draft, eligible, snapshot};
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trial {
     pub id: String,
@@ -147,7 +147,7 @@ fn candidates(
     Ok(edits)
 }
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Stop {
     TargetsMet,
@@ -157,7 +157,7 @@ pub enum Stop {
     Stopped,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 pub struct Progress {
     pub remaining: usize,
     pub backtracks: usize,
@@ -166,7 +166,7 @@ pub struct Progress {
     pub balance: Balance,
 }
 
-#[derive(Debug, Serialize)]
+#[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Search {
     pub backtrack_limit: usize,

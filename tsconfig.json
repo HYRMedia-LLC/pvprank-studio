@@ -3,18 +3,15 @@
     "target": "es2022",
     "module": "preserve",
     "moduleResolution": "bundler",
-    "lib": [
-      "es2022"
-    ],
-    "types": [],
+    "lib": ["es2023", "dom"],
+    "types": ["node"],
     "strict": true,
     "exactOptionalPropertyTypes": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true,
+    "resolveJsonModule": true,
     "noEmit": true
   },
-  "include": [
-    "app/**/*.ts"
-  ]
+  "include": ["site/**/*.ts"]
 }

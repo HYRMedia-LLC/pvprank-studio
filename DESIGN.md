@@ -73,7 +73,7 @@ Read the [full design guide](.impeccable/design-full.md) for the current control
 
 ## Colors
 
-Use [Rune palette roles](crates/desktop/src/appearance.rs) for light, dark, and Catppuccin themes. Pair each [type color](app/display.ts) with its name.
+Use [Rune palette roles](crates/desktop/src/appearance.rs) for light, dark, and Catppuccin themes. Pair each [type color](crates/desktop/types.json) with its name.
 
 ## Typography
 
@@ -81,7 +81,7 @@ Use the system font for labels. Align ranks and scores to the right in a monospa
 
 ## Components
 
-- [New format](app/start.ts) starts with the league. Open a saved cup directly in the [workspace](app/view.ts).
-- [Rule controls](app/rules.ts) show type choices and form suggestions. Use the form ID to distinguish identical names.
-- [Rankings](app/rankings.ts) keep each row selectable. Preserve a pinned result when the user opens a revision.
-- Use [native controls](crates/desktop/src/controls.rs) for focus and keyboard input.
+- [New format](crates/desktop/src/ui/start.rs) starts with the league. Open a saved cup directly in the [workspace](crates/desktop/src/ui/workspace.rs).
+- [Rule controls](crates/desktop/src/ui/rules.rs) show type choices and form suggestions. Use the form ID to distinguish identical names.
+- [Rankings](crates/desktop/src/ui/rankings.rs) keep each row selectable. Preserve a pinned result when the user opens a revision.
+- Use the [Rune Kit controls](crates/desktop/src/ui/mod.rs) for focus and keyboard input.

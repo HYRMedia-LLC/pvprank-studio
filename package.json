@@ -6,28 +6,16 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start": "effect-rune run app/main.ts",
-    "dev": "effect-rune run app/main.ts --watch",
+    "start": "cargo run --release -p studio-desktop",
     "check": "tsc --noEmit",
     "test": "node scripts/smoke.mjs",
-    "package": "effect-rune package app/main.ts",
+    "package": "bash scripts/package.sh",
     "site:build": "tsc -p site && node site/build.ts",
     "site:dev": "npm run site:build && wrangler dev --local",
     "site:check": "npm run site:build && node site/check.mjs",
     "site:deploy": "npm run site:check -- --release && wrangler deploy"
   },
-  "effectRune": {
-    "title": "PvPRank Studio",
-    "icon": "app/AppIcon.png",
-    "appId": "win.pvprank.studio",
-    "publisher": "HYRMedia LLC",
-    "size": [1360, 880],
-    "minSize": [1080, 740],
-    "theme": "system",
-    "runner": "crates/desktop"
-  },
   "dependencies": {
-    "@just-be/effect-rune": "0.3.0",
     "effect": "4.2.1"
   },
   "devDependencies": {

@@ -10,6 +10,12 @@ use serde_json::Number;
 #[serde(try_from = "f64", into = "Number")]
 pub struct PointValue(pub(super) f64);
 
+impl PointValue {
+    pub fn value(self) -> f64 {
+        self.0
+    }
+}
+
 impl TryFrom<f64> for PointValue {
     type Error = &'static str;
     fn try_from(value: f64) -> Result<Self, Self::Error> {

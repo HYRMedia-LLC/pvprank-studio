@@ -3,7 +3,7 @@ use serde::Serialize;
 const TOLERANCE: f64 = 0.001;
 const LIMIT: usize = 50;
 
-#[derive(Debug, Serialize, PartialEq)]
+#[derive(Clone, Copy, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum State {
     Stable,

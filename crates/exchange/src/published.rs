@@ -6,7 +6,7 @@ const SITE: &str = "https://pvprank.win";
 const FORMAT: &str = "https://pvprank.win/f/";
 const CHANGED: &str = "Cannot read the published PvPRank rules. Import the format JSON instead.";
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Published {
     pub slug: String,

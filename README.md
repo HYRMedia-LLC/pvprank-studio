@@ -5,8 +5,8 @@ Design a Pokémon GO PvP cup. Test who can enter, how battles change, and which 
 [Download Studio](https://studio.pvprank.win/download), [read the guides](https://studio.pvprank.win/docs),
 or [try the Willpower Cup tutorial](https://studio.pvprank.win/tutorials/willpower).
 
-PvPRank Studio is an open-source desktop project from HYRMedia. It uses [Effect UI](https://ui.effect.website/),
-[Rune](https://github.com/anomalyco/rune), and the [public Rust engine](https://github.com/HYRMedia-LLC/pvpoke-rust).
+PvPRank Studio is an open-source desktop project from HYRMedia. It is a native Rust application.
+It draws its window with [Rune](https://github.com/anomalyco/rune) and uses the [public Rust engine](https://github.com/HYRMedia-LLC/pvpoke-rust).
 Local analysis does not require an account. The optional **Publish** workspace connects to [PvPRank](https://pvprank.win).
 
 ## Development status
@@ -50,7 +50,7 @@ For release preparation, see [Sign a desktop update](VERIFICATION.md#sign-a-desk
 
 ## Build the desktop application
 
-Install Node.js 24 or later, npm, Rustup, and the native build tools for your platform.
+Install Rustup and the native build tools for your platform.
 On macOS, install the Xcode command line tools. On Windows, install the Visual C++ build tools.
 On Linux, install a C compiler, the XKB development files, Fontconfig, and a Vulkan driver.
 The first build downloads the pinned Rust toolchain and public dependencies.
@@ -58,9 +58,10 @@ The first build downloads the pinned Rust toolchain and public dependencies.
 ```sh
 git clone https://github.com/HYRMedia-LLC/pvprank-studio.git
 cd pvprank-studio
-npm ci
-npm start
+cargo run --release -p studio-desktop
 ```
+
+To run the tests or build the website, also install Node.js 24 or later and npm. Then run `npm ci`.
 
 Select a league, enter a cup name, and choose the eligible types. Select **Create format**.
 To start with existing rules, select a cup in the sidebar or choose **Import rules**.

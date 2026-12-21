@@ -4,28 +4,24 @@ use studio_library::Library;
 
 static SESSION: Mutex<Option<Session>> = Mutex::new(None);
 
-#[derive(serde::Deserialize)]
-pub struct Request {
-    revision: Option<String>,
-    command: Action,
-}
-
-pub fn connect(_: ()) -> Result<Pairing, String> {
+/// Starts a PvPRank session. The user signs in with Discord at the pairing link.
+pub fn connect() -> Result<Pairing, String> {
     let (session, pairing) = Session::start()?;
     *SESSION.lock().map_err(|_| "Restart Studio to connect.")? = Some(session);
     Ok(pairing)
 }
 
-pub fn request(request: Request) -> Result<State, String> {
+/// Sends `action` for the saved revision `revision`, and records a publication.
+pub fn request(revision: Option<String>, action: Action) -> Result<State, String> {
     let mut guard = SESSION.lock().map_err(|_| "Restart Studio to connect.")?;
-    if matches!(request.command, Action::Disconnect) {
+    if matches!(action, Action::Disconnect) {
         if let Some(mut session) = guard.take() {
             let _ = session.request(Action::Disconnect, None);
         }
         return Ok(State::Disconnected);
     }
     let session = guard.as_mut().ok_or("Connect with Discord first.")?;
-    let saved = if let Some(id) = request.revision {
+    let saved = if let Some(id) = revision {
         Some(
             Library::open()?
                 .history()?
@@ -36,10 +32,7 @@ pub fn request(request: Request) -> Result<State, String> {
     } else {
         None
     };
-    let state = session.request(
-        request.command,
-        saved.as_ref().map(|r| (r.id.as_str(), &r.draft)),
-    )?;
+    let state = session.request(action, saved.as_ref().map(|r| (r.id.as_str(), &r.draft)))?;
     if let State::Published {
         format_id,
         slug,

@@ -52,7 +52,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           dotnet tool install --global wix --version 6.0.2
-          echo "WIX=$(cygpath -w "$USERPROFILE/.dotnet/tools/wix.exe")" >> "$GITHUB_ENV"
+          echo "WIX=$(cygpath -u "$USERPROFILE")/.dotnet/tools/wix.exe" >> "$GITHUB_ENV"
       - name: Select the Rust toolchain
         run: |
           if ! command -v rustup >/dev/null; then
@@ -77,7 +77,7 @@ jobs:
           mkdir -p dist/binaries dist/cli dist/extracted
           exe=""
           if [ "$RUNNER_OS" = Windows ]; then exe=".exe"; fi
-          npm run package -- --runner "target/release/studio-desktop$exe"
+          scripts/package.sh --runner "target/release/studio-desktop$exe"
           cp "target/release/pvprank-studio$exe" LICENSE data/LICENSE-pvpoke.txt data/SOURCE.json README.md PROJECTS.md dist/cli/
           cp -R examples dist/cli/
           if [ "$RUNNER_OS" = Windows ]; then

@@ -14,7 +14,7 @@ Publication requires the service contract. The release requires all paths.
 
 | ID | Depends on | Result and exit check |
 | --- | --- | --- |
-| A | Public engine and Rune adapter | Build the desktop client and CLI. Reproduce the same cup on both. |
+| A | Public engine and Rune | Build the desktop client and CLI. Reproduce the same cup on both. |
 | B | A | Save a project. Import a cup, explain eligibility, revise the rules, and export a copy without data loss. |
 | C | A | Complete a 3v3 battle in the public Rust engine. Replay switches, faints, and the final outcome. |
 | D | B | Rank the full legal pool. Compare movesets, shields, IVs, and energy across revisions. |
