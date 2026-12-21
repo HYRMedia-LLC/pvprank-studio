@@ -103,14 +103,18 @@ fn replace_file(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) ->
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     };
-    let mut builder = tempfile::Builder::new();
+    let builder = tempfile::Builder::new();
     // A temporary file is private. A new file gets 0666 less the umask, as `fs::write` gives,
     // and an old file keeps its permissions.
     #[cfg(unix)]
-    let old = {
+    let (builder, old) = {
         use std::os::unix::fs::PermissionsExt;
+        let mut builder = builder;
         builder.permissions(std::fs::Permissions::from_mode(0o666));
-        std::fs::metadata(path).ok().map(|m| m.permissions())
+        (
+            builder,
+            std::fs::metadata(path).ok().map(|m| m.permissions()),
+        )
     };
     let mut temp = builder.tempfile_in(folder)?;
     #[cfg(unix)]
