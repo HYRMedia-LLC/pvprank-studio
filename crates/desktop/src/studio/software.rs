@@ -37,7 +37,7 @@ impl Studio {
         let saved = self
             .saved
             .as_ref()
-            .map_or_else(crate::draft::willpower, |s| s.draft.clone());
+            .map_or_else(Draft::default, |s| s.draft.clone());
         if self.has_cup && self.draft() != saved {
             return format!("Save your revision before {action}.");
         }
@@ -63,7 +63,8 @@ impl Studio {
         let blocked = self.updates.stage == UpdateStage::Installing
             || self.library.is_some()
             || self.tool.is_some()
-            || self.editing_moves.is_some();
+            || self.editing_moves.is_some()
+            || self.deletion.is_some();
         if !blocked {
             self.updates.open = open;
         }
@@ -163,7 +164,6 @@ impl Studio {
         {
             return;
         }
-        #[cfg(target_os = "macos")]
         self.spawn(updates::restart, |s, restarted, _| {
             if let Err(e) = restarted {
                 s.set_update_stage(UpdateStage::RestartFailed, e);

@@ -3,132 +3,98 @@
 use rune::{El, ScrollSpec, col};
 use rune_kit::ButtonVariant;
 use rune_kit::shell::SidebarRow;
-use serde_json::Value;
-use studio_formats::Draft;
+use studio_formats::{Draft, Filter, PointValue};
 
 use super::*;
 use crate::studio::{FormatPreview, ImportKind, Studio};
 
+/// The name of one entry of a PvPRank pool.
+fn pool_entry(filter: &Filter) -> String {
+    match filter {
+        Filter::Type(s)
+        | Filter::Form(s)
+        | Filter::BaseForm(s)
+        | Filter::Species(s)
+        | Filter::Family(s)
+        | Filter::Tag(s)
+        | Filter::Move(s)
+        | Filter::MoveType(s) => title(s),
+        Filter::Dex([from, to]) => format!("Dex {from} to {to}"),
+        Filter::Generation(n) => format!("Generation {n}"),
+        Filter::TypeCount(n) => format!("{n} types"),
+        Filter::Stage(n) => format!("Stage {n}"),
+        Filter::Xl(xl) => if *xl { "XL" } else { "No XL" }.into(),
+        Filter::Cost(n) => format!("Cost {n}"),
+        Filter::Distance(n) => format!("Buddy distance {n}"),
+        Filter::And(_) | Filter::Or(_) | Filter::Not(_) => "Custom filter".into(),
+    }
+}
+
+/// The entries of a pool: a filter that matches any of them.
+fn pool(filter: &Filter) -> Option<String> {
+    let Filter::Or(entries) = filter else {
+        return None;
+    };
+    Some(
+        entries
+            .iter()
+            .map(pool_entry)
+            .collect::<Vec<_>>()
+            .join(", "),
+    )
+}
+
+fn points(value: PointValue) -> String {
+    plain_number(value.value())
+}
+
 /// The roster rules of an imported PvPRank format, one line each. PvPRank pools become a list
 /// of base forms, types or tags in the imported draft.
 pub fn team_summary(draft: &Draft) -> Vec<String> {
-    let advanced = serde_json::to_value(&draft.advanced).unwrap_or(Value::Null);
-    let Some(team) = advanced.get("roster").filter(|t| is_roster(t)) else {
+    let Some(team) = draft.advanced.as_ref().and_then(|a| a.roster.as_ref()) else {
         return vec![];
     };
-    let names = |entries: &Value| {
-        entries
-            .as_array()
-            .into_iter()
-            .flatten()
-            .flat_map(|item| item.as_object().into_iter().flat_map(|o| o.values()))
-            .map(|v| title(v.as_str().unwrap_or_default()))
-            .collect::<Vec<_>>()
-            .join(", ")
-    };
-    let num = |v: Option<&Value>| {
-        v.and_then(Value::as_f64)
-            .map_or_else(|| "undefined".into(), plain_number)
-    };
-    let shared = if team.get("noSharedTypes").and_then(Value::as_bool) == Some(true) {
+    let shared = if team.no_shared_types {
         "  ·  No shared types"
     } else {
         ""
     };
     let mut lines = vec![format!("One form per Pokédex number{shared}")];
-    for limit in team["limits"].as_array().into_iter().flatten() {
-        let name = limit["name"].as_str().unwrap_or_default();
-        let max = num(limit.get("max"));
-        let range = match limit
-            .get("min")
-            .and_then(Value::as_f64)
-            .filter(|m| *m != 0.0)
-        {
-            Some(min) => format!("{} to {max}", plain_number(min)),
-            None => format!("Maximum {max}"),
+    for limit in &team.limits {
+        let name = limit.name.as_deref().unwrap_or("Limit");
+        let range = match (limit.min.filter(|m| *m != 0), limit.max) {
+            (Some(min), Some(max)) => format!("{min} to {max}"),
+            (Some(min), None) => format!("At least {min}"),
+            (None, Some(max)) => format!("Maximum {max}"),
+            (None, None) => "Any number".into(),
         };
-        let pool = match limit["filter"].get("or") {
-            Some(or) => format!("  ·  {}", names(or)),
-            None => String::new(),
-        };
+        let pool = pool(&limit.filter).map_or_else(String::new, |p| format!("  ·  {p}"));
         lines.push(format!("{name}   {range}{pool}"));
     }
-    if let Some(factions) = team.get("factions").and_then(Value::as_array) {
-        for (i, types) in factions.iter().enumerate() {
-            let name = team
-                .get("factionNames")
-                .and_then(|n| n.get(i))
-                .and_then(Value::as_str)
-                .unwrap_or("undefined");
-            let types: Vec<String> = types
-                .as_array()
-                .into_iter()
-                .flatten()
-                .map(|t| title(t.as_str().unwrap_or_default()))
-                .collect();
-            lines.push(format!("Faction   {name}  ·  {}", types.join(", ")));
-        }
+    for (i, types) in team.factions.iter().enumerate() {
+        let name = team
+            .faction_names
+            .get(i)
+            .cloned()
+            .unwrap_or_else(|| (i + 1).to_string());
+        let types: Vec<String> = types.iter().map(|t| title(t)).collect();
+        lines.push(format!("Faction   {name}  ·  {}", types.join(", ")));
     }
-    if team.get("budget").is_some() {
+    if let Some(budget) = team.budget {
         lines.push(format!(
             "Team budget   {} points  ·  Default cost {}",
-            num(team.get("budget")),
-            num(team.get("floor"))
+            points(budget),
+            points(team.floor.unwrap_or_default())
         ));
-        for price in team
-            .get("points")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-        {
+        for price in &team.points {
             lines.push(format!(
                 "Cost {}   {}",
-                num(price.get("cost")),
-                names(&price["filter"]["or"])
+                points(price.cost),
+                pool(&price.filter).unwrap_or_else(|| pool_entry(&price.filter))
             ));
         }
     }
     lines
-}
-
-/// The roster shape the summary reads. Other keys are allowed.
-fn is_roster(t: &Value) -> bool {
-    let opt = |key: &str, ok: &dyn Fn(&Value) -> bool| t.get(key).is_none_or(ok);
-    let strings = |v: &Value| v.as_array().is_some_and(|a| a.iter().all(Value::is_string));
-    let pool = |v: &Value| {
-        v.as_array().is_some_and(|a| {
-            a.iter().all(|r| {
-                r.as_object()
-                    .is_some_and(|o| o.values().all(Value::is_string))
-            })
-        })
-    };
-    let limit = |l: &Value| {
-        l.get("name").is_some_and(Value::is_string)
-            && l.get("min").is_none_or(Value::is_number)
-            && l.get("max").is_some_and(Value::is_number)
-            && l.get("filter")
-                .is_some_and(|f| f.is_object() && f.get("or").is_none_or(pool))
-    };
-    let point = |p: &Value| {
-        p.get("filter")
-            .is_some_and(|f| f.get("or").is_some_and(pool))
-            && p.get("cost").is_some_and(Value::is_number)
-    };
-    t.is_object()
-        && opt("noSharedTypes", &Value::is_boolean)
-        && opt("factionNames", &strings)
-        && opt("factions", &|v| {
-            v.as_array().is_some_and(|a| a.iter().all(strings))
-        })
-        && t.get("limits")
-            .and_then(Value::as_array)
-            .is_some_and(|a| a.iter().all(limit))
-        && opt("budget", &Value::is_number)
-        && opt("floor", &Value::is_number)
-        && opt("points", &|v| {
-            v.as_array().is_some_and(|a| a.iter().all(point))
-        })
 }
 
 fn review(v: &V, preview: &FormatPreview) -> El {
@@ -195,7 +161,7 @@ fn review(v: &V, preview: &FormatPreview) -> El {
     ));
     body.push(label(k, "Roster of six"));
     for text in team_summary(draft) {
-        let lines = text.encode_utf16().count().div_ceil(60) + 1;
+        let lines = text.chars().count().div_ceil(60) + 1;
         body.push(note(k, text).selectable(true).max_lines(lines));
     }
     col().w_full().grow(1.0).min_h(0.0).gap(12.0).children([
@@ -298,4 +264,51 @@ pub fn panel(v: &V) -> El {
         _ => {}
     }
     col().w_full().grow(1.0).min_h(0.0).gap(12.0).children(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use studio_formats::{Advanced, TeamRules};
+
+    fn summary(roster: serde_json::Value) -> Vec<String> {
+        let roster: TeamRules = serde_json::from_value(roster).unwrap();
+        team_summary(&Draft {
+            advanced: Some(Advanced {
+                roster: Some(roster),
+                ..Advanced::default()
+            }),
+            ..crate::draft::blank()
+        })
+    }
+
+    #[test]
+    fn the_roster_summary_reads_the_typed_rules() {
+        let lines = summary(serde_json::json!({
+            "noSharedTypes": true,
+            "limits": [
+                {"name": "Dragons", "min": 1, "max": 2, "filter": {"or": [{"type": "dragon"}, {"tag": "mythical"}]}},
+                {"filter": {"type": "steel"}},
+                {"name": "Fairies", "min": 1, "filter": {"type": "fairy"}}
+            ],
+            "factionNames": ["Light"],
+            "factions": [["fairy", "psychic"], ["dark"]],
+            "budget": 10,
+            "points": [{"cost": 2.5, "filter": {"or": [{"baseForm": "medicham"}]}}]
+        }));
+        assert_eq!(
+            lines,
+            [
+                "One form per Pokédex number  ·  No shared types",
+                "Dragons   1 to 2  ·  Dragon, Mythical",
+                "Limit   Any number",
+                "Fairies   At least 1",
+                "Faction   Light  ·  Fairy, Psychic",
+                "Faction   2  ·  Dark",
+                "Team budget   10 points  ·  Default cost 0",
+                "Cost 2.5   Medicham",
+            ]
+        );
+        assert!(lines.iter().all(|l| !l.contains("undefined")));
+    }
 }

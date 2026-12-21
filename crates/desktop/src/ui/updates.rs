@@ -26,15 +26,11 @@ pub fn updates(v: &V) -> Option<El> {
             UpdateStage::Checking => "Checking GitHub Releases…".to_owned(),
             UpdateStage::Current if u.previews => "Studio is up to date.".to_owned(),
             UpdateStage::Current => "No newer stable release is available.".to_owned(),
-            UpdateStage::Available => format!(
-                "Studio {}{}",
-                offer.map_or("undefined", |o| o.version.as_str()),
-                if offer.is_some_and(|o| o.prerelease) {
-                    "  ·  Prerelease"
-                } else {
-                    ""
-                }
-            ),
+            UpdateStage::Available => match offer {
+                Some(o) if o.prerelease => format!("Studio {}  ·  Prerelease", o.version),
+                Some(o) => format!("Studio {}", o.version),
+                None => "A newer version is available.".to_owned(),
+            },
             UpdateStage::Installing if u.percent == 100 => "Verifying and installing…".to_owned(),
             UpdateStage::Installing if u.percent > 0 => format!("Downloading… {}%", u.percent),
             UpdateStage::Installing => "Checking the release signature…".to_owned(),

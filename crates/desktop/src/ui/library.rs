@@ -6,7 +6,7 @@ use rune_kit::{ButtonVariant, ControlSize, Dialog, SegmentedControl};
 
 use super::workspace::sheet;
 use super::*;
-use crate::draft::{inputs, willpower};
+use crate::draft::inputs;
 use crate::studio::{ExportKind, ImportKind, Library, Screen, Studio, export_file, import_title};
 
 /// A handler that opens `draft`, the revision `id` when it has one.
@@ -126,7 +126,7 @@ fn local_panel(v: &V) -> El {
                 "willpower",
                 "Willpower Cup",
                 app.exchanging,
-                Box::new(open(&willpower(), None)),
+                Box::new(open(&Draft::default(), None)),
             ),
             action(
                 "import-project",

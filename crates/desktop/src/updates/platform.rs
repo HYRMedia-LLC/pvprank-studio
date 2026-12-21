@@ -20,6 +20,13 @@ pub fn restart() -> Result<(), String> {
     Err(format!("Cannot restart Studio: {error}."))
 }
 
+/// Only the macOS app restarts into an update. The Windows installer and the AppImage ask the
+/// designer to reopen Studio.
+#[cfg(not(target_os = "macos"))]
+pub fn restart() -> Result<(), String> {
+    Err("Studio restarts itself only on macOS.".into())
+}
+
 #[cfg(target_os = "macos")]
 pub fn target() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|_| "Cannot locate Studio.")?;

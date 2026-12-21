@@ -26,14 +26,10 @@ pub fn meta(v: &V, run: &Run) -> El {
     let stable = forecast.state == Forecast::Stable;
     let result = match forecast.state {
         Forecast::Stable => format!("Stable after {last} rounds"),
-        Forecast::Repeating => {
-            format!(
-                "Repeats every {} rounds",
-                forecast
-                    .period
-                    .map_or_else(|| "null".into(), |p| p.to_string())
-            )
-        }
+        Forecast::Repeating => match forecast.period {
+            Some(period) => format!("Repeats every {period} rounds"),
+            None => format!("Repeats within {last} rounds"),
+        },
         Forecast::Unresolved => format!("Unresolved after {last} rounds"),
     };
     let nav = |key: &str, label: &str, disabled: bool, to: usize| {

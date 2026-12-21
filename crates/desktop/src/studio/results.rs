@@ -11,16 +11,43 @@ use super::*;
 static STOP_SEARCH: AtomicU64 = AtomicU64::new(0);
 /// The version whose search runs, or 0.
 static SEARCH: AtomicU64 = AtomicU64::new(0);
+/// The current version. A ranking that waits for the compute worker does not run once its
+/// version is old.
+static LIVE: AtomicU64 = AtomicU64::new(0);
+
+/// Every battle rating of a report is from 0 to 1000.
+fn check_ratings(matrix: &[Vec<i32>]) -> Result<(), String> {
+    match matrix.iter().flatten().find(|r| !(0..=1000).contains(*r)) {
+        Some(rating) => Err(format!("Unexpected battle rating {rating}.")),
+        None => Ok(()),
+    }
+}
 
 impl Studio {
+    /// Starts a new version of the rules and runs. Results of older versions go.
+    pub(super) fn next_version(&mut self) {
+        self.version += 1;
+        LIVE.store(self.version, Ordering::Relaxed);
+    }
+
     /// Ranks `draft` for the current version.
     pub fn rank(&mut self, draft: Draft) {
         self.job = Some(Job::Analyze);
         let version = self.version;
         self.spawn(
-            move || compute(|| studio_analysis::analyze(&draft)),
+            move || {
+                compute(|| {
+                    if LIVE.load(Ordering::Relaxed) != version {
+                        return Ok(None);
+                    }
+                    let report = studio_analysis::analyze(&draft)?;
+                    check_ratings(&report.matrix)?;
+                    Ok(Some(report))
+                })
+            },
             move |s, report, _| match report {
-                Ok(report) => s.ranked(version, Arc::new(report), None),
+                Ok(Some(report)) => s.ranked(version, Arc::new(report), None),
+                Ok(None) => {}
                 Err(e) => s.failed(version, e),
             },
         );
@@ -28,7 +55,7 @@ impl Studio {
 
     pub fn run_rankings(&mut self) {
         if self.job.is_none() {
-            self.version += 1;
+            self.next_version();
             self.error.clear();
             self.rank(self.draft());
         }
@@ -89,7 +116,7 @@ impl Studio {
         if self.job.is_some() {
             return;
         }
-        self.version += 1;
+        self.next_version();
         self.tab = Tab::Optimize;
         self.job = Some(Job::Optimize);
         self.error.clear();
@@ -125,7 +152,10 @@ impl Studio {
                     });
                     true
                 })
-                .map(Some)
+                .and_then(|(report, search)| {
+                    check_ratings(&report.matrix)?;
+                    Ok(Some((report, search)))
+                })
             });
             if !live() {
                 return;
@@ -202,8 +232,6 @@ impl Studio {
         self.page = 0;
         let p = &self.publication;
         if tab == Tab::Publish && !p.busy && p.proposal.is_none() {
-            self.publication.busy = true;
-            self.publication.error.clear();
             self.ask_proposal();
         }
     }
@@ -267,6 +295,24 @@ impl Studio {
                 open: true,
                 ..self.inspector
             },
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_battle_rating_outside_0_to_1000_fails_the_run() {
+        assert_eq!(check_ratings(&[vec![0, 500], vec![1000, 0]]), Ok(()));
+        assert_eq!(
+            check_ratings(&[vec![0, 1001]]),
+            Err("Unexpected battle rating 1001.".into())
+        );
+        assert_eq!(
+            check_ratings(&[vec![-1]]),
+            Err("Unexpected battle rating -1.".into())
         );
     }
 }

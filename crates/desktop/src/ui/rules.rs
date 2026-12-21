@@ -206,12 +206,7 @@ fn species_matches<'a>(app: &'a Studio, selected: &[String]) -> Vec<&'a Pokemon>
     matches.sort_by(|a, b| {
         starts(b)
             .cmp(&starts(a))
-            .then(
-                a.name
-                    .encode_utf16()
-                    .count()
-                    .cmp(&b.name.encode_utf16().count()),
-            )
+            .then(a.name.chars().count().cmp(&b.name.chars().count()))
             .then_with(|| {
                 a.name
                     .to_lowercase()

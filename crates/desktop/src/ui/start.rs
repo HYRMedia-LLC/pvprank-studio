@@ -8,7 +8,7 @@ use studio_formats::Draft;
 use studio_library::Revision;
 
 use super::*;
-use crate::draft::{named, project_roots, willpower};
+use crate::draft::{named, project_roots};
 use crate::studio::{Appearance, Job, Saved, Screen, Studio};
 
 pub const LEAGUES: [(&str, i32, &str); 4] = [
@@ -120,7 +120,7 @@ pub fn sidebar(v: &V) -> El {
             .pt(16.0)
             .pl(9.0)
     };
-    let example = willpower();
+    let example = Draft::default();
     let cup = |draft: &Draft, key: String, id: Option<&str>, active: bool| {
         let initials: String = draft
             .name

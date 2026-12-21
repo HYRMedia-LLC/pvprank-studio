@@ -11,7 +11,7 @@ mod software;
 
 pub use cup::advanced_json;
 pub use exchange::{export_file, import_title};
-pub use publish::compared;
+pub use publish::{Comparison, compared};
 
 use rune::{AppHandle, Image, KeyEvent, TextEdit, Tx};
 use rune_kit::PaneState;
@@ -187,6 +187,8 @@ pub struct Proposal {
 pub struct Publication {
     pub code: String,
     pub busy: bool,
+    /// The version whose proposal request holds `busy`.
+    pub asking: Option<u64>,
     pub error: String,
     pub confirming: bool,
     pub remote: Remote,
@@ -199,6 +201,7 @@ impl Default for Publication {
         Publication {
             code: String::new(),
             busy: false,
+            asking: None,
             error: String::new(),
             confirming: false,
             remote: Remote::Disconnected,
@@ -244,12 +247,17 @@ pub struct Pane {
 /// a settled change back to the designer's `Pane`.
 pub struct PaneSlot {
     pub state: PaneState,
-    seen: (Pane, f32, f32),
+    seen: (Pane, (f32, f32)),
     reported: Cell<(f32, bool)>,
 }
 
+/// The narrowest and widest sidebar.
+const SIDEBAR_WIDTHS: (f32, f32) = (210.0, 310.0);
+/// The narrowest and widest inspector.
+const INSPECTOR_WIDTHS: (f32, f32) = (304.0, 420.0);
+
 impl PaneSlot {
-    fn new(pane: Pane, min: f32, max: f32) -> Self {
+    fn new(pane: Pane, (min, max): (f32, f32)) -> Self {
         let mut state = PaneState::new(pane.width).range(min, max);
         if !pane.open {
             state = state.collapsed();
@@ -257,24 +265,24 @@ impl PaneSlot {
         PaneSlot {
             reported: Cell::new((state.width(), state.is_open())),
             state,
-            seen: (pane, min, max),
+            seen: (pane, (min, max)),
         }
     }
 
     /// Takes what the designer's side changed since it last set the pane.
-    fn follow(&mut self, pane: Pane, min: f32, max: f32) {
-        let (seen, ..) = self.seen;
-        if self.seen == (pane, min, max) {
+    fn follow(&mut self, pane: Pane, widths: (f32, f32)) {
+        let (seen, _) = self.seen;
+        if self.seen == (pane, widths) {
             return;
         }
-        self.state = self.state.range(min, max);
+        self.state = self.state.range(widths.0, widths.1);
         if pane.width != seen.width {
             self.state.set_width(pane.width);
         }
         if pane.open != seen.open {
             self.state.set_open(pane.open);
         }
-        self.seen = (pane, min, max);
+        self.seen = (pane, widths);
         self.reported
             .set((self.state.width(), self.state.is_open()));
     }
@@ -405,10 +413,11 @@ pub struct Studio {
     // The window.
     pub sidebar: Pane,
     pub inspector: Pane,
-    pub sidebar_pane: Option<PaneSlot>,
-    pub inspector_pane: Option<PaneSlot>,
+    pub sidebar_pane: PaneSlot,
+    /// Made again while the window shows no workspace.
+    pub inspector_pane: PaneSlot,
     /// The appearance the panes were made for: the split view is keyed by appearance.
-    panes_theme: Option<Appearance>,
+    panes_theme: Appearance,
     /// The select whose list is open.
     pub open_select: Option<&'static str>,
     /// The decoded SVGs, by source.
@@ -424,10 +433,28 @@ pub struct Studio {
 
 impl Studio {
     pub fn new(handle: AppHandle<Studio>) -> Self {
+        let mut s = Self::blank(handle);
+        s.list_revisions();
+        s.browse_community();
+        s.load_pokemon();
+        s.load_theme();
+        s
+    }
+
+    /// The state before Studio reads its saved data.
+    fn blank(handle: AppHandle<Studio>) -> Self {
+        let sidebar = Pane {
+            width: 232.0,
+            open: true,
+        };
+        let inspector = Pane {
+            width: 308.0,
+            open: false,
+        };
         let mut s = Studio {
             handle,
             mac: cfg!(target_os = "macos"),
-            width: 1360.0,
+            width: crate::window_size().size.0,
             theme: Appearance::System,
             theme_error: String::new(),
             screen: Screen::League,
@@ -500,17 +527,11 @@ impl Studio {
             omitted: TextEdit::default(),
             rank_diff: TextEdit::default(),
             updates: Updates::default(),
-            sidebar: Pane {
-                width: 232.0,
-                open: true,
-            },
-            inspector: Pane {
-                width: 308.0,
-                open: false,
-            },
-            sidebar_pane: None,
-            inspector_pane: None,
-            panes_theme: None,
+            sidebar,
+            inspector,
+            sidebar_pane: PaneSlot::new(sidebar, SIDEBAR_WIDTHS),
+            inspector_pane: PaneSlot::new(inspector, INSPECTOR_WIDTHS),
+            panes_theme: Appearance::System,
             open_select: None,
             images: HashMap::new(),
             images_ready: 0,
@@ -520,10 +541,6 @@ impl Studio {
             installing: false,
         };
         s.place_panes();
-        s.list_revisions();
-        s.browse_community();
-        s.load_pokemon();
-        s.load_theme();
         s
     }
 
@@ -582,26 +599,21 @@ impl Studio {
 
     /// Makes the split view's panes show the designer's panes.
     fn place_panes(&mut self) {
-        if self.panes_theme != Some(self.theme) {
-            self.panes_theme = Some(self.theme);
-            self.sidebar_pane = None;
-            self.inspector_pane = None;
-        }
+        let fresh = self.panes_theme != self.theme;
+        self.panes_theme = self.theme;
         let sidebar = Pane {
             open: self.sidebar_visible(),
             ..self.sidebar
         };
-        match &mut self.sidebar_pane {
-            Some(slot) => slot.follow(sidebar, 210.0, 310.0),
-            None => self.sidebar_pane = Some(PaneSlot::new(sidebar, 210.0, 310.0)),
-        }
-        if self.screen != Screen::Workspace {
-            self.inspector_pane = None;
+        if fresh {
+            self.sidebar_pane = PaneSlot::new(sidebar, SIDEBAR_WIDTHS);
         } else {
-            match &mut self.inspector_pane {
-                Some(slot) => slot.follow(self.inspector, 304.0, 420.0),
-                None => self.inspector_pane = Some(PaneSlot::new(self.inspector, 304.0, 420.0)),
-            }
+            self.sidebar_pane.follow(sidebar, SIDEBAR_WIDTHS);
+        }
+        if fresh || self.screen != Screen::Workspace {
+            self.inspector_pane = PaneSlot::new(self.inspector, INSPECTOR_WIDTHS);
+        } else {
+            self.inspector_pane.follow(self.inspector, INSPECTOR_WIDTHS);
         }
     }
 
@@ -637,11 +649,13 @@ impl Studio {
     /// Runs at the start of each frame and after handlers. True when the state changed.
     pub fn poll(&mut self) -> bool {
         let mut changed = false;
-        if let Some(pane) = self.sidebar_pane.as_ref().and_then(PaneSlot::unreported) {
+        if let Some(pane) = self.sidebar_pane.unreported() {
             self.pane_changed(true, pane);
             changed = true;
         }
-        if let Some(pane) = self.inspector_pane.as_ref().and_then(PaneSlot::unreported) {
+        if self.screen == Screen::Workspace
+            && let Some(pane) = self.inspector_pane.unreported()
+        {
             self.pane_changed(false, pane);
             changed = true;
         }
@@ -680,13 +694,18 @@ impl Studio {
         false
     }
 
-    /// Escape closes the open rule section, then the opponent, then the Pokémon details.
+    /// Escape closes the open rule section, then the opponent, then the Pokémon details. A
+    /// sheet in front of the workspace takes Escape itself.
     fn escape(&mut self, tx: &mut Tx) -> bool {
-        let sheet = self.library.is_some() || self.tool.is_some() || self.editing_moves.is_some();
-        if sheet || !self.inspector.open {
+        let sheet = self.library.is_some()
+            || self.tool.is_some()
+            || self.editing_moves.is_some()
+            || self.updates.open
+            || self.deletion.is_some();
+        if sheet || self.screen != Screen::Workspace || !self.inspector.open {
             return false;
         }
-        if self.rule_section.is_some() && !self.details && !self.updates.open {
+        if self.rule_section.is_some() && !self.details {
             self.open_rule_section(None, tx);
             return true;
         }
@@ -703,5 +722,107 @@ impl Studio {
             self.show_match(self.selected.clone(), String::new());
         }
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A Studio without a window, saved data or worker results.
+    fn studio() -> Studio {
+        fn never() -> Studio {
+            unreachable!()
+        }
+        let app = rune::App::new(rune::AppSpec::new(
+            "test",
+            (1360.0, 880.0),
+            never,
+            crate::ui::view,
+        ));
+        Studio::blank(app.handle())
+    }
+
+    #[test]
+    fn escape_acts_on_the_workspace_panes_only() {
+        let mut s = studio();
+        let mut tx = Tx::default();
+        s.inspector.open = true;
+        s.rule_section = Some(RuleSection::Types);
+        for screen in [Screen::League, Screen::Setup] {
+            s.screen = screen;
+            assert!(!s.escape(&mut tx));
+        }
+        s.screen = Screen::Workspace;
+        s.updates.open = true;
+        assert!(!s.escape(&mut tx));
+        s.updates.open = false;
+        s.deletion = Some(Deletion {
+            id: "1".into(),
+            name: "Cup".into(),
+            ids: vec!["1".into()],
+            busy: false,
+            error: String::new(),
+        });
+        assert!(!s.escape(&mut tx));
+        assert_eq!(s.rule_section, Some(RuleSection::Types));
+        s.deletion = None;
+        assert!(s.escape(&mut tx));
+        assert_eq!(s.rule_section, None);
+    }
+
+    #[test]
+    fn a_delete_sheet_blocks_the_menu_commands() {
+        let mut s = studio();
+        s.deletion = Some(Deletion {
+            id: "1".into(),
+            name: "Cup".into(),
+            ids: vec!["1".into()],
+            busy: false,
+            error: String::new(),
+        });
+        for menu in menus::menus(&s) {
+            for entry in menu.entries {
+                if let menus::MenuEntry::Item { label, enabled, .. } = entry {
+                    assert!(!enabled, "{label}");
+                }
+            }
+        }
+        s.new_format();
+        s.open_history();
+        s.open_tools();
+        assert_eq!((s.library, s.tool), (None, None));
+    }
+
+    #[test]
+    fn a_late_proposal_for_old_rules_is_ignored() {
+        let mut s = studio();
+        let proposal = |name: &str| Proposal {
+            changes: false,
+            draft: Draft {
+                name: name.into(),
+                ..Draft::default()
+            },
+            slug: None,
+        };
+        let asked = s.version;
+        s.publication.busy = true;
+        s.publication.asking = Some(asked);
+        // The designer changes the rules, then starts a PvPRank request.
+        s.change(edit(&Draft::default()), false);
+        assert!(!s.publication.busy);
+        s.publication.busy = true;
+        s.proposed(asked, Err("old rules".into()));
+        s.proposed(asked, Ok(proposal("old")));
+        assert!(s.publication.busy);
+        assert!(s.publication.error.is_empty());
+        assert!(s.publication.proposal.is_none());
+        // The answer for the current rules applies.
+        s.publication.busy = false;
+        s.prepare();
+        let current = s.version;
+        s.proposed(current, Ok(proposal("new")));
+        assert!(!s.publication.busy);
+        assert_eq!(s.publication.proposal.unwrap().draft.name, "new");
     }
 }

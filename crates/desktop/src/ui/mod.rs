@@ -475,8 +475,12 @@ pub fn segmented(
         .on_pick(pick)
 }
 
-/// `x` with `digits` decimals. An exact tie rounds away from zero, so 0.125 shows as 0.13.
+/// `x` with `digits` decimals. An exact tie rounds away from zero, so 0.125 shows as 0.13. A
+/// value that is not a number shows as N/A.
 pub fn fixed(x: f64, digits: usize) -> String {
+    if !x.is_finite() {
+        return "N/A".into();
+    }
     let long = format!("{:.*}", digits + 30, x.abs());
     let tail = &long[long.len() - 30..];
     if tail.starts_with('5') && tail[1..].bytes().all(|b| b == b'0') {
@@ -521,8 +525,11 @@ pub fn labelled_area(k: &Kit, key: &str, area: rune_kit::TextArea, label: &str) 
 
 /// A whole number without a decimal point, and any other number in its shortest form.
 pub fn plain_number(n: f64) -> String {
-    if n.fract() == 0.0 && n.abs() < 1e21 {
-        format!("{}", n as i64)
+    if n == 0.0 {
+        // Also -0.
+        "0".into()
+    } else if n.fract() == 0.0 && n.abs() < 1e21 {
+        format!("{n:.0}")
     } else {
         format!("{n}")
     }
@@ -541,6 +548,12 @@ mod tests {
         assert_eq!(count(334), "334");
         assert_eq!(plain_number(2.0), "2");
         assert_eq!(plain_number(2.5), "2.5");
+        assert_eq!(plain_number(-0.0), "0");
+        assert_eq!(plain_number(1e20), "100000000000000000000");
+        assert_eq!(plain_number(-12e18), "-12000000000000000000");
+        assert_eq!(fixed(f64::NAN, 2), "N/A");
+        assert_eq!(fixed(f64::INFINITY, 1), "N/A");
+        assert_eq!(fixed(f64::NEG_INFINITY, 0), "N/A");
         assert_eq!(ratio(1.0, 0.0), "N/A");
         assert_eq!(rank_change(-1, 3), "New");
         assert_eq!(rank_change(106, 131), "↓ 25");

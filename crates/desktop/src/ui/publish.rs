@@ -6,7 +6,7 @@ use studio_exchange::publication::State as Remote;
 use super::pvprank::team_summary;
 use super::*;
 use crate::draft::inputs;
-use crate::studio::{PublishAction, Run, Studio, compared};
+use crate::studio::{Comparison, PublishAction, Run, Studio, compared};
 
 fn visit(path: String) -> impl Fn(&mut Studio, &mut Tx) + 'static {
     move |s, tx| s.visit(&path, tx)
@@ -44,7 +44,13 @@ fn review(v: &V, run: &Run, remote: &Remote) -> El {
     else {
         return col();
     };
-    let Some((differences, omitted, total)) = compared(run, remote) else {
+    let Some(Comparison {
+        differences,
+        omitted,
+        total,
+        missing,
+    }) = compared(run, remote)
+    else {
         return col();
     };
     let mut out = vec![
@@ -67,6 +73,22 @@ fn review(v: &V, run: &Run, remote: &Remote) -> El {
         .max_lines(3),
         button(k, "open-official", "Preview official rankings").on(visit(format!("sets/{set_id}?category=leads"))),
     ];
+    if !missing.is_empty() {
+        out.push(
+            note(
+                k,
+                format!(
+                    "{} official forms are not in the local run: {}. Run the local rankings again before you publish.",
+                    count(missing.len()),
+                    missing.join(", ")
+                ),
+            )
+            .role("alert")
+            .color(k.c.danger.fg)
+            .max_lines(4)
+            .selectable(true),
+        );
+    }
     if !omitted.is_empty() {
         let label = format!(
             "{} eligible forms below the Leads cutoff",
@@ -116,7 +138,7 @@ pub fn publish(v: &V, run: &Run) -> El {
     let summary = |name: &str, values: &[String]| {
         (!values.is_empty()).then(|| {
             let joined = values.join(", ");
-            let lines = joined.encode_utf16().count().div_ceil(50) + 1;
+            let lines = joined.chars().count().div_ceil(50) + 1;
             note(k, format!("{name}   {joined}"))
                 .max_lines(lines)
                 .selectable(true)
@@ -162,10 +184,10 @@ pub fn publish(v: &V, run: &Run) -> El {
             col().w_full().gap(8.0).children([
                 heading(
                     k,
-                    format!(
-                        "Published revision #{}",
-                        p.staged.as_deref().unwrap_or("null")
-                    ),
+                    match &p.staged {
+                        Some(staged) => format!("Published revision #{staged}"),
+                        None => "Published revision".into(),
+                    },
                 ),
                 text(format!("https://pvprank.win/f/{slug}")),
                 button(k, "open-public", "Open public page")
@@ -338,8 +360,8 @@ pub fn publish(v: &V, run: &Run) -> El {
         section.push(if p.confirming {
             col().w_full().gap(8.0).children([
                 text(format!(
-                    "Publish revision #{} with ranking set {set_id} as {account}? Everyone will be able to view and download it.",
-                    app.saved.as_ref().map_or("undefined", |s| s.id.as_str())
+                    "Publish {} with ranking set {set_id} as {account}? Everyone will be able to view and download it.",
+                    app.saved.as_ref().map_or_else(|| "this revision".into(), |s| format!("revision #{}", s.id))
                 )),
                 center().children([
                     action(PublishAction::Publish, "Confirm publication"),

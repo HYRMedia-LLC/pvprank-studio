@@ -1,7 +1,9 @@
 //! Formats and history: community and PvPRank formats, file import and export.
 
 use rune::{FileDialogOptions, Tx};
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 use studio_formats::Draft;
 use studio_library::Library as Revisions;
 
@@ -94,6 +96,28 @@ fn export_text(
     }
 }
 
+/// Writes a new `path` through a temporary file in its folder. The old file stays when
+/// `write` or the rename fails.
+fn replace_file(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) -> io::Result<()> {
+    let folder = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let mut temp = tempfile::NamedTempFile::new_in(folder)?;
+    // A temporary file is private. Keep the permissions of the old file, or use the usual ones.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path).map_or(0o644, |m| m.permissions().mode());
+        temp.as_file()
+            .set_permissions(std::fs::Permissions::from_mode(mode))?;
+    }
+    write(temp.as_file_mut())?;
+    temp.as_file().sync_all()?;
+    temp.persist(path).map_err(|e| e.error)?;
+    Ok(())
+}
+
 impl Studio {
     /// Reads the community formats.
     pub(super) fn browse_community(&mut self) {
@@ -143,6 +167,9 @@ impl Studio {
 
     /// Asks for a file of `kind` and imports it.
     pub fn import(&mut self, kind: ImportKind, tx: &mut Tx) {
+        if self.exchanging {
+            return;
+        }
         self.exchanging = true;
         self.exchange = "Select a file.".into();
         let options = FileDialogOptions {
@@ -162,6 +189,9 @@ impl Studio {
 
     /// Lists the formats published on PvPRank.
     pub fn browse_published(&mut self) {
+        if self.exchanging {
+            return;
+        }
         self.exchanging = true;
         self.exchange = "Loading public formats…".into();
         self.spawn(studio_exchange::published, |s, entries, _| match entries {
@@ -180,6 +210,9 @@ impl Studio {
 
     /// Reads the PvPRank format at `link` and previews it.
     pub fn fetch_format(&mut self, link: String) {
+        if self.exchanging {
+            return;
+        }
         self.exchanging = true;
         self.exchange = "Loading format…".into();
         self.spawn(
@@ -195,6 +228,9 @@ impl Studio {
 
     /// Exports the rules as `kind`. A GO search shows a preview first; the rest ask where to save.
     pub fn export(&mut self, kind: ExportKind) {
+        if self.exchanging {
+            return;
+        }
         self.exchanging = true;
         self.exchange = "Preparing export…".into();
         set_text(&mut self.search_preview, "");
@@ -214,13 +250,16 @@ impl Studio {
 
     /// Saves the previewed GO search.
     pub fn save_search(&mut self, tx: &mut Tx) {
+        if self.exchanging {
+            return;
+        }
         self.exchanging = true;
         self.exchange = "Choose a location.".into();
         let text = self.search_preview.text.clone();
         self.write(ExportKind::Search, text, tx);
     }
 
-    /// Asks where to save `text`, then writes it.
+    /// Asks where to save `text`, then writes it on a worker thread.
     fn write(&mut self, kind: ExportKind, text: String, tx: &mut Tx) {
         let (title, name) = export_file(kind);
         let extension = name.split('.').nth(1).unwrap_or_default();
@@ -234,17 +273,41 @@ impl Studio {
             ..Default::default()
         }
         .filter(title, &[extension]);
-        tx.save_file(options, move |s: &mut Studio, picked, _| {
-            let message = match picked {
-                Ok(None) => String::new(),
-                Err(e) => format!("Export failed. {e}"),
-                Ok(Some(path)) => match std::fs::write(&path, text) {
-                    Ok(()) if kind == ExportKind::Licenses => "Saved licenses.".into(),
-                    Ok(()) => format!("Saved {title}."),
-                    Err(e) => format!("Export failed. {e}"),
+        tx.save_file(options, move |s: &mut Studio, picked, _| match picked {
+            Ok(None) => s.exchanged(String::new()),
+            Err(e) => s.exchanged(format!("Export failed. {e}")),
+            Ok(Some(path)) => s.spawn(
+                move || replace_file(&path, |file| file.write_all(text.as_bytes())),
+                move |s, written, _| {
+                    s.exchanged(match written {
+                        Ok(()) if kind == ExportKind::Licenses => "Saved licenses.".into(),
+                        Ok(()) => format!("Saved {title}."),
+                        Err(e) => format!("Export failed. {e}"),
+                    })
                 },
-            };
-            s.exchanged(message);
+            ),
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_export_keeps_the_old_file() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("rankings.csv");
+        std::fs::write(&path, "old").unwrap();
+        let failed = replace_file(&path, |file| {
+            file.write_all(b"partial")?;
+            Err(io::Error::other("disk full"))
+        });
+        assert_eq!(failed.unwrap_err().to_string(), "disk full");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "old");
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+        replace_file(&path, |file| file.write_all(b"new")).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
     }
 }

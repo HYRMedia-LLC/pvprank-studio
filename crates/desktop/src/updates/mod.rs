@@ -2,7 +2,6 @@
 mod platform;
 #[cfg(target_os = "linux")]
 pub use platform::remember_appimage;
-#[cfg(target_os = "macos")]
 pub use platform::restart;
 use ring::signature::{ED25519, UnparsedPublicKey};
 use semver::Version;

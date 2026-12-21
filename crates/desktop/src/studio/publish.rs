@@ -25,6 +25,10 @@ impl Studio {
     /// Asks what PvPRank accepts for the rules, and the last public link of the revision.
     pub(super) fn ask_proposal(&mut self) {
         let (draft, version, revision) = (self.draft(), self.version, self.current_revision());
+        let p = &mut self.publication;
+        p.busy = true;
+        p.error.clear();
+        p.asking = Some(version);
         self.spawn(
             move || {
                 let accepted = studio_formats::prepare_pvprank(&draft)?.draft;
@@ -40,14 +44,26 @@ impl Studio {
                     slug,
                 })
             },
-            move |s, proposal, _| match proposal {
-                Ok(proposal) => {
-                    s.publication.busy = false;
-                    s.publication.proposal = (version == s.version).then_some(proposal);
-                }
-                Err(e) => s.publish_failed(e),
-            },
+            move |s, proposal, _| s.proposed(version, proposal),
         );
+    }
+
+    /// The answer to the proposal request of `version`. An answer for older rules or runs goes.
+    pub(super) fn proposed(&mut self, version: u64, proposal: Result<Proposal, String>) {
+        let p = &mut self.publication;
+        // A rule change ended the request, and another task may hold `busy` now.
+        if p.asking != Some(version) {
+            return;
+        }
+        p.asking = None;
+        p.busy = false;
+        if version != self.version {
+            return;
+        }
+        match proposal {
+            Ok(proposal) => p.proposal = Some(proposal),
+            Err(e) => self.publish_failed(e),
+        }
     }
 
     pub fn prepare(&mut self) {
@@ -55,8 +71,6 @@ impl Studio {
         if p.busy {
             return;
         }
-        p.busy = true;
-        p.error.clear();
         p.confirming = false;
         p.proposal = None;
         self.ask_proposal();
@@ -206,7 +220,11 @@ impl Studio {
             .as_ref()
             .and_then(|run| compared(run, &self.publication.remote));
         let (diff, omitted) = match compared {
-            Some((differences, omitted, _)) => (
+            Some(Comparison {
+                differences,
+                omitted,
+                ..
+            }) => (
                 differences
                     .iter()
                     .map(|r| format!("{}   #{} → #{}{}", r.name, r.rank, r.official, r.moves))
@@ -229,11 +247,20 @@ pub struct Difference {
     pub moves: String,
 }
 
-/// The official ranking beside the local one, and the eligible forms it leaves out.
-pub fn compared<'a>(
-    run: &'a Run,
-    remote: &Remote,
-) -> Option<(Vec<Difference>, Vec<&'a str>, usize)> {
+/// The official ranking beside the local one.
+pub struct Comparison<'a> {
+    /// The forms whose official rank or moves differ.
+    pub differences: Vec<Difference>,
+    /// The eligible forms that the official ranking leaves out.
+    pub omitted: Vec<&'a str>,
+    /// The forms in the official ranking.
+    pub total: usize,
+    /// The official forms that the local run does not have.
+    pub missing: Vec<String>,
+}
+
+/// Compares the official ranking of a review with the local run.
+pub fn compared<'a>(run: &'a Run, remote: &Remote) -> Option<Comparison<'a>> {
     let Remote::Review { rankings, .. } = remote else {
         return None;
     };
@@ -244,27 +271,29 @@ pub fn compared<'a>(
         .enumerate()
         .map(|(i, r)| (r.id.as_str(), (i + 1, r)))
         .collect();
-    let rows: Vec<Difference> = rankings
-        .iter()
-        .enumerate()
-        .filter_map(|(i, r)| {
-            let (rank, row) = local.get(r.species_id.as_str())?;
-            let moves = if row.moves.join(", ") == r.moveset.join(", ") {
-                String::new()
-            } else {
-                let names =
-                    |list: &[String]| list.iter().map(|m| title(m)).collect::<Vec<_>>().join(", ");
-                format!("  ·  {} → {}", names(&row.moves), names(&r.moveset))
-            };
-            Some(Difference {
+    let mut missing = Vec::new();
+    let mut differences = Vec::new();
+    for (i, r) in rankings.iter().enumerate() {
+        let Some((rank, row)) = local.get(r.species_id.as_str()) else {
+            missing.push(r.species_id.clone());
+            continue;
+        };
+        let moves = if row.moves == r.moveset {
+            String::new()
+        } else {
+            let names =
+                |list: &[String]| list.iter().map(|m| title(m)).collect::<Vec<_>>().join(", ");
+            format!("  ·  {} → {}", names(&row.moves), names(&r.moveset))
+        };
+        if *rank != i + 1 || !moves.is_empty() {
+            differences.push(Difference {
                 name: row.name.clone(),
                 rank: *rank,
                 official: i + 1,
                 moves,
-            })
-        })
-        .collect();
-    let total = rows.len();
+            });
+        }
+    }
     let ranked: HashSet<&str> = rankings.iter().map(|r| r.species_id.as_str()).collect();
     let omitted = run
         .report
@@ -273,9 +302,10 @@ pub fn compared<'a>(
         .filter(|r| !ranked.contains(r.id.as_str()))
         .map(|r| r.name.as_str())
         .collect();
-    let differences = rows
-        .into_iter()
-        .filter(|r| r.rank != r.official || !r.moves.is_empty())
-        .collect();
-    Some((differences, omitted, total))
+    Some(Comparison {
+        differences,
+        omitted,
+        total: rankings.len(),
+        missing,
+    })
 }

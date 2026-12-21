@@ -14,34 +14,18 @@ pub struct Editor {
     pub exceptions: String,
 }
 
-pub fn willpower() -> Draft {
-    Draft {
-        name: "Willpower Cup".into(),
-        cp: 1500,
-        level_cap: 50,
-        advanced: None,
-        shields: 1,
-        types: vec!["dark".into(), "psychic".into(), "fighting".into()],
-        excluded_types: vec![],
-        bans: vec!["gardevoir".into(), "zorua".into(), "zoroark".into()],
-        exceptions: vec![],
-        shadows: true,
-        megas: false,
-        moves: vec![],
-    }
-}
-
+/// The rules of a new format: the example's settings without its name, types or bans.
 pub fn blank() -> Draft {
     Draft {
         name: String::new(),
         types: vec![],
         bans: vec![],
-        ..willpower()
+        ..Draft::default()
     }
 }
 
 pub fn gardevoir_example(types: &[String]) -> bool {
-    let theme = willpower().types;
+    let theme = Draft::default().types;
     types.len() == theme.len() && theme.iter().all(|t| types.contains(t))
 }
 
@@ -139,7 +123,7 @@ mod tests {
         Revision {
             id: id.into(),
             parent: parent.map(Into::into),
-            draft: willpower(),
+            draft: Draft::default(),
             created: String::new(),
             data_sha256: String::new(),
             engine: String::new(),
@@ -164,7 +148,7 @@ mod tests {
 
     #[test]
     fn the_gardevoir_choices_replace_only_gardevoir_rules() {
-        let editor = edit(&willpower());
+        let editor = edit(&Draft::default());
         assert_eq!(
             gardevoir_ban(&editor, "regular").bans,
             "gardevoir_shadow, zorua, zoroark"

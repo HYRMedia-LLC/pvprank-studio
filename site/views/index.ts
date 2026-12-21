@@ -1,6 +1,8 @@
 import type { Html } from "effect/ui/html"
 import pkg from "../../package.json" with { type: "json" }
 import types from "../../crates/desktop/types.json" with { type: "json" }
+// The desktop app's default and smallest window sizes are the screenshot sizes.
+import studioWindow from "../../crates/desktop/window.json" with { type: "json" }
 import { guides, type Guide } from "../content/guides.ts"
 import results from "../results.json" with { type: "json" }
 import { icon, topicIcon, typeMark } from "./icons.ts"
@@ -8,8 +10,6 @@ import { icon, topicIcon, typeMark } from "./icons.ts"
 type H = Html.H<never>
 /** The type colors that Studio draws, from the desktop app's own table. */
 const colors: Record<string, string> = Object.fromEntries(types.map(t => [t.type, t.color]))
-/** The default and smallest window sizes in crates/desktop/src/main.rs: the screenshot sizes. */
-const studioWindow = { size: [1360, 880], minSize: [1080, 740] }
 const title = (word: string) => word.toLowerCase().split("_")
   .map(part => part.charAt(0).toUpperCase() + part.slice(1)).join(" ")
 const repo = "https://github.com/HYRMedia-LLC/pvprank-studio"

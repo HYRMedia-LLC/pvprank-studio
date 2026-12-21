@@ -1,12 +1,16 @@
 //! The open format: new formats, rule edits, undo, saved revisions, deletion and rule tools.
 
 use rune::Tx;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Mutex, PoisonError};
 use studio_formats::{Draft, MoveOverride};
 use studio_library::Library as Revisions;
 
 use super::*;
 use crate::draft::{gardevoir_example, ids, named, project_roots};
+
+/// Counts the appearance picks.
+static THEME_SAVES: AtomicU64 = AtomicU64::new(0);
 
 /// Runs one compute job at a time: an analysis, a search or an export.
 pub fn compute<T>(run: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
@@ -42,6 +46,7 @@ impl Studio {
         self.saving
             || self.exchanging
             || self.updates.open
+            || self.deletion.is_some()
             || self.tool.is_some()
             || self.editing_moves.is_some()
             || self.publication.busy
@@ -70,6 +75,9 @@ impl Studio {
             self.rule_section = None;
         }
         let p = &mut self.publication;
+        if p.asking.take().is_some() {
+            p.busy = false;
+        }
         p.proposal = None;
         p.confirming = false;
         p.error.clear();
@@ -78,7 +86,7 @@ impl Studio {
         self.applied_trial = None;
         self.editing_moves = None;
         self.exchange.clear();
-        self.version += 1;
+        self.next_version();
         self.job = None;
         self.suggestions = None;
         self.progress = None;
@@ -119,6 +127,10 @@ impl Studio {
         self.screen = Screen::League;
         self.sidebar.open = true;
         self.library = None;
+        // The rule pane and the Pokémon details belong to the workspace.
+        self.rule_section = None;
+        self.details = false;
+        self.open_select = None;
         self.setup = blank();
         set_text(&mut self.setup_name, "");
         self.setup_error.clear();
@@ -162,30 +174,54 @@ impl Studio {
         self.setup.name = self.setup_name.text.clone();
     }
 
-    /// Applies the saved appearance.
+    /// Applies the saved appearance, unless the designer already picked one.
     pub(super) fn load_theme(&mut self) {
         self.spawn(
             || {
-                rune::prefs::Prefs::open(APP_ID)
-                    .get::<String>("appearance")
-                    .and_then(|t| Appearance::parse(&t))
+                let prefs = rune::prefs::Prefs::open(APP_ID);
+                match prefs.get::<String>("appearance") {
+                    None if !prefs.contains("appearance") => Ok(Appearance::System),
+                    saved => saved
+                        .as_deref()
+                        .and_then(Appearance::parse)
+                        .ok_or("Cannot read the saved appearance. Studio uses System."),
+                }
             },
-            |s, theme, _| s.theme = theme.unwrap_or(Appearance::System),
+            |s, theme, _| {
+                if THEME_SAVES.load(Ordering::SeqCst) == 0 {
+                    (s.theme, s.theme_error) = match theme {
+                        Ok(theme) => (theme, String::new()),
+                        Err(e) => (Appearance::System, e.into()),
+                    };
+                    s.place_panes();
+                }
+            },
         );
     }
 
-    /// Applies `theme` and saves it.
+    /// Applies `theme` and saves it. Saves run one at a time, and a pick that a newer pick
+    /// replaced is not saved.
     pub fn set_theme(&mut self, theme: Appearance) {
+        self.theme = theme;
+        self.theme_error.clear();
+        self.place_panes();
+        let id = THEME_SAVES.fetch_add(1, Ordering::SeqCst) + 1;
         self.spawn(
             move || {
-                rune::prefs::Prefs::open(APP_ID)
-                    .set("appearance", theme.label())
-                    .map_err(|e| e.to_string())
+                static WRITE: Mutex<()> = Mutex::new(());
+                let _guard = WRITE.lock().unwrap_or_else(PoisonError::into_inner);
+                (THEME_SAVES.load(Ordering::SeqCst) == id).then(|| {
+                    rune::prefs::Prefs::open(APP_ID)
+                        .set("appearance", theme.label())
+                        .map_err(|e| e.to_string())
+                })
             },
             move |s, saved, _| {
-                s.theme = theme;
-                s.theme_error = saved.err().unwrap_or_default();
-                s.place_panes();
+                if let Some(saved) = saved
+                    && THEME_SAVES.load(Ordering::SeqCst) == id
+                {
+                    s.theme_error = saved.err().unwrap_or_default();
+                }
             },
         );
     }
@@ -250,7 +286,11 @@ impl Studio {
     }
 
     fn sheet_open(&self) -> bool {
-        self.updates.open || self.saving || self.library.is_some() || self.tool.is_some()
+        self.updates.open
+            || self.saving
+            || self.library.is_some()
+            || self.tool.is_some()
+            || self.deletion.is_some()
     }
 
     pub fn undo(&mut self) {
@@ -286,7 +326,7 @@ impl Studio {
 
     /// Saves the rules as a revision of the open format, or as a new format.
     pub fn save(&mut self, as_new: bool) {
-        if self.saving || self.library.is_some() || self.tool.is_some() {
+        if self.saving || self.library.is_some() || self.tool.is_some() || self.deletion.is_some() {
             return;
         }
         self.saving = true;
@@ -493,6 +533,7 @@ impl Studio {
             || self.library.is_some()
             || self.editing_moves.is_some()
             || self.tool.is_some()
+            || self.deletion.is_some()
         {
             return;
         }
@@ -631,7 +672,7 @@ fn advanced(editor: Editor, level: &str, json: &str) -> Checked {
     let value: serde_json::Value =
         match serde_json::from_str(if json.is_empty() { "{}" } else { json }) {
             Ok(v) => v,
-            Err(e) => return failed(format!("Invalid JSON. SyntaxError: {e}")),
+            Err(e) => return failed(format!("Invalid JSON. {e}")),
         };
     let Some(object) = value.as_object() else {
         return failed("Use a JSON object for advanced rules.");
@@ -655,11 +696,10 @@ fn advanced(editor: Editor, level: &str, json: &str) -> Checked {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::draft::willpower;
 
     #[test]
     fn advanced_rules_check_the_level_cap() {
-        let editor = edit(&willpower());
+        let editor = edit(&Draft::default());
         for level in ["0", "52", "1.5", "x", ""] {
             let Checked::Result(r) = advanced(editor.clone(), level, "") else {
                 panic!("{level}")

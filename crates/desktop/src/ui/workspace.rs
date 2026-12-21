@@ -248,25 +248,20 @@ pub fn view(app: &Studio, cx: &mut Cx<Studio>) -> El {
     } else {
         start::start(&v)
     };
-    let mut split = SplitView::new(main);
-    if let Some(slot) = &app.sidebar_pane {
-        split = split.sidebar(
-            &slot.state,
-            |s: &mut Studio| &mut s.sidebar_pane.as_mut().expect("sidebar").state,
-            start::sidebar(&v),
-        );
-    }
-    if let Some(slot) = &app.inspector_pane
-        && workspace_screen
-    {
+    let mut split = SplitView::new(main).sidebar(
+        &app.sidebar_pane.state,
+        |s: &mut Studio| &mut s.sidebar_pane.state,
+        start::sidebar(&v),
+    );
+    if workspace_screen {
         let content = if app.details {
             inspector::inspector(&v)
         } else {
             rules::rules(&v)
         };
         split = split.inspector(
-            &slot.state,
-            |s: &mut Studio| &mut s.inspector_pane.as_mut().expect("inspector").state,
+            &app.inspector_pane.state,
+            |s: &mut Studio| &mut s.inspector_pane.state,
             content,
         );
     }

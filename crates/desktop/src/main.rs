@@ -34,7 +34,35 @@ fn placeholder() -> Studio {
     unreachable!("App::init makes the state")
 }
 
+/// The default and smallest window sizes. The site's screenshots use the same file.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowSize {
+    size: (f32, f32),
+    min_size: (f32, f32),
+}
+
+fn window_size() -> WindowSize {
+    serde_json::from_str(include_str!("../window.json")).expect("window.json")
+}
+
+/// Gives the process the AppUserModelID of the Start menu shortcut, so that Windows groups
+/// the window with the shortcut on the taskbar. Rune does not set it on Windows.
+#[cfg(target_os = "windows")]
+fn set_app_user_model_id() {
+    use windows_sys::Win32::UI::Shell::SetCurrentProcessExplicitAppUserModelID;
+    // Windows takes a NUL-terminated UTF-16 string.
+    let id: Vec<u16> = studio::APP_ID.encode_utf16().chain([0]).collect();
+    // SAFETY: `id` is a NUL-terminated wide string that lives until the call returns.
+    let result = unsafe { SetCurrentProcessExplicitAppUserModelID(id.as_ptr()) };
+    if result < 0 {
+        eprintln!("studio: app id: HRESULT {result:#010x}");
+    }
+}
+
 fn main() {
+    #[cfg(target_os = "windows")]
+    set_app_user_model_id();
     #[cfg(target_os = "linux")]
     updates::remember_appimage();
     // The macOS bundle has its own icon.
@@ -42,16 +70,17 @@ fn main() {
     if let Err(e) = rune::set_app_icon(include_bytes!("../assets/AppIcon.png").to_vec()) {
         eprintln!("studio: icon: {e}");
     }
+    let size = window_size();
     let spec = AppSpec {
-        min_size: Some((1080.0, 740.0)),
+        min_size: Some(size.min_size),
         setup: Some(setup),
         poll: Some(poll),
         on_key: Some(on_key),
-        ..AppSpec::new("PvPRank Studio", (1360.0, 880.0), placeholder, ui::view)
+        ..AppSpec::new("PvPRank Studio", size.size, placeholder, ui::view)
     };
     let window = WindowOptions {
         resizable: true,
-        min_size: Some((1080.0, 740.0)),
+        min_size: Some(size.min_size),
         ..WindowOptions::default()
     };
     // macOS: the standard Edit (undo, clipboard, select all) and Window menus beside Studio's.

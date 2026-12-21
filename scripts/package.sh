@@ -4,10 +4,14 @@
 #
 #   scripts/package.sh [--runner target/release/studio-desktop] [--out dist]
 #
+# Without --runner, the script builds the release binary first.
 # WiX comes from WIX or PATH. appimagetool comes from APPIMAGETOOL or PATH.
+# Windows: when WINDOWS_CERTIFICATE_PATH names a .pfx file, signtool signs the executable and
+# the MSI, with WINDOWS_CERTIFICATE_PASSWORD and a timestamp from WINDOWS_TIMESTAMP_URL
+# (default DigiCert). signtool comes from SIGNTOOL, PATH or the newest Windows 10 SDK.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-runner=target/release/studio-desktop
+runner=
 out=dist
 while (($#)); do
   case "$1" in
@@ -16,12 +20,51 @@ while (($#)); do
     *) echo "Unknown option $1" >&2; exit 2 ;;
   esac
 done
+exe=
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) exe=.exe ;;
+esac
+if [[ -z "$runner" ]]; then
+  cargo build --release --locked -p studio-desktop
+  runner="target/release/studio-desktop$exe"
+fi
 version="$(node -p "require('./package.json').version")"
 assets=crates/desktop/assets
 mkdir -p "$out"
 
+# Signs a Windows file when a certificate is set. Unsigned is the default.
+sign_windows() {
+  [[ -n "${WINDOWS_CERTIFICATE_PATH:-}" ]] || return 0
+  local signtool="${SIGNTOOL:-}"
+  if [[ -z "$signtool" ]] && command -v signtool > /dev/null; then
+    signtool=signtool
+  fi
+  if [[ -z "$signtool" ]]; then
+    local programs kits candidate
+    programs="$(printenv 'ProgramFiles(x86)' || echo 'C:\Program Files (x86)')"
+    kits="$(cygpath -u "$programs")/Windows Kits/10/bin"
+    # The glob sorts the SDK versions. The last one is the newest.
+    for candidate in "$kits"/10.*/x64/signtool.exe; do
+      if [[ -f "$candidate" ]]; then signtool="$candidate"; fi
+    done
+  fi
+  if [[ -z "$signtool" ]]; then
+    echo "WINDOWS_CERTIFICATE_PATH is set but no signtool.exe was found (set SIGNTOOL)." >&2
+    exit 1
+  fi
+  local password=()
+  if [[ -n "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]]; then
+    password=(/p "$WINDOWS_CERTIFICATE_PASSWORD")
+  fi
+  # MSYS would read the /f, /p and /tr switches as paths.
+  MSYS2_ARG_CONV_EXCL='*' "$signtool" sign /f "$WINDOWS_CERTIFICATE_PATH" "${password[@]}" \
+    /fd SHA256 /tr "${WINDOWS_TIMESTAMP_URL:-http://timestamp.digicert.com}" /td SHA256 "$1"
+}
+
 case "$(uname -s)" in
   Darwin)
+    # The bundle script does not replace an app.
+    rm -rf "$out/PvPRank Studio.app"
     scripts/bundle-macos.sh "$runner" "$out"
     ;;
   MINGW* | MSYS* | CYGWIN*)
@@ -29,6 +72,7 @@ case "$(uname -s)" in
     rm -rf "$stage"
     mkdir -p "$stage"
     cp "$runner" "$stage/pvprank-studio.exe"
+    sign_windows "$stage/pvprank-studio.exe"
     cp "$assets/AppIcon.ico" "$stage/icon.ico"
     # The GUIDs stay the same in every release, so that a new MSI replaces the installed one.
     cat > "$stage/studio.wxs" <<WXS
@@ -67,6 +111,7 @@ case "$(uname -s)" in
 </Wix>
 WXS
     (cd "$stage" && "${WIX:-wix}" build -arch x64 -o "../PvPRank-Studio-$version-x64.msi" studio.wxs)
+    sign_windows "$out/PvPRank-Studio-$version-x64.msi"
     rm -rf "$stage"
     ;;
   Linux)
