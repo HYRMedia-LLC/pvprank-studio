@@ -508,10 +508,6 @@ pub fn area(
         .on_edit(access)
         .on_change(move |s: &mut Studio, _| changed.into_iter().for_each(|f| f(s)))
         .auto_grow(rows, max_rows.max(rows))
-        .on_submit(move |s: &mut Studio, _| {
-            access(s).insert("\n");
-            changed.into_iter().for_each(|f| f(s));
-        })
 }
 
 /// A text area under its label, as Kit's `Field` draws it.

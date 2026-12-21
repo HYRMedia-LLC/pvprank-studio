@@ -657,17 +657,16 @@ fn check(tool: ToolTab, editor: Editor, fields: [String; 5]) -> Checked {
     }
 }
 
-/// Reads a number as a designer types it: decimal, exponent, or a `0x`, `0o` or `0b` integer.
+/// Reads a number as a designer types it: decimal, exponent, or an unsigned `0x`, `0o` or `0b`
+/// integer.
 fn number(text: &str) -> Option<f64> {
-    let (sign, digits) = match text.strip_prefix('-') {
-        Some(rest) => (-1.0, rest),
-        None => (1.0, text.strip_prefix('+').unwrap_or(text)),
-    };
     let radix = |prefix: [&str; 2], base| {
-        prefix
-            .iter()
-            .find_map(|p| digits.strip_prefix(p))
-            .map(|d| u64::from_str_radix(d, base).ok().map(|n| sign * n as f64))
+        prefix.iter().find_map(|p| text.strip_prefix(p)).map(|d| {
+            (!d.is_empty() && d.chars().all(|c| c.is_digit(base)))
+                .then(|| u64::from_str_radix(d, base).ok())
+                .flatten()
+                .map(|n| n as f64)
+        })
     };
     radix(["0x", "0X"], 16)
         .or_else(|| radix(["0o", "0O"], 8))
@@ -754,7 +753,7 @@ mod tests {
     #[test]
     fn advanced_rules_check_the_level_cap() {
         let editor = edit(&Draft::default());
-        for level in ["0", "52", "1.5", "x", ""] {
+        for level in ["0", "52", "1.5", "x", "", "+0x28", "-0x28", "0x+28"] {
             let Checked::Result(r) = advanced(editor.clone(), level, "") else {
                 panic!("{level}")
             };

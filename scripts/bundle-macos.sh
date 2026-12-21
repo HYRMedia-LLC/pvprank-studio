@@ -60,6 +60,10 @@ cat > "$plist" <<PLIST
 PLIST
 
 # The Icon Composer catalog gives Assets.car for current macOS and AppIcon.icns for older systems.
+if ! xcrun --find actool >/dev/null 2>&1; then
+  echo "Install Xcode: actool compiles the app icon. Command Line Tools do not include it." >&2
+  exit 1
+fi
 xcrun actool "$PWD/crates/desktop/assets/AppIcon.icon" --compile "$resources" --platform macosx --target-device mac \
   --minimum-deployment-target "$(plutil -extract LSMinimumSystemVersion raw "$plist")" \
   --app-icon AppIcon --output-partial-info-plist "$work/icon.plist" --output-format human-readable-text

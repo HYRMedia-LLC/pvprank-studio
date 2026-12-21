@@ -41,7 +41,7 @@ The test does not send a format to PvPRank.
 Use `npm run package` to build a local desktop package for the current operating system.
 It builds the release binary of `studio-desktop`, runs [scripts/package.sh](scripts/package.sh) on it, and writes the package to `dist`.
 Use `--runner <path>` to package a binary that you built before. You can run the script again. It replaces the old package.
-Windows needs WiX 6. Linux needs `appimagetool`.
+macOS needs Xcode, because `actool` compiles the app icon. Windows needs WiX 6. Linux needs `appimagetool`.
 To sign the Windows executable and MSI, set `WINDOWS_CERTIFICATE_PATH` to a .pfx file and `WINDOWS_CERTIFICATE_PASSWORD` to its password.
 The script uses `signtool` from `SIGNTOOL`, `PATH`, or the newest Windows 10 SDK, and a timestamp from `WINDOWS_TIMESTAMP_URL`.
 Without a certificate, the package is not signed.
