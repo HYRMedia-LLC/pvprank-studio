@@ -9,6 +9,7 @@
 # Windows: when WINDOWS_CERTIFICATE_PATH names a .pfx file, signtool signs the executable and
 # the MSI, with WINDOWS_CERTIFICATE_PASSWORD and a timestamp from WINDOWS_TIMESTAMP_URL
 # (default DigiCert). signtool comes from SIGNTOOL, PATH or the newest Windows 10 SDK.
+# The WiX template is adapted from Effect Rune 0.3.0 (MIT). See scripts/LICENSE-effect-rune.txt.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 runner=

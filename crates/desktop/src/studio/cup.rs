@@ -657,13 +657,49 @@ fn check(tool: ToolTab, editor: Editor, fields: [String; 5]) -> Checked {
     }
 }
 
+/// Reads a number as a designer types it: decimal, exponent, or a `0x`, `0o` or `0b` integer.
+fn number(text: &str) -> Option<f64> {
+    let (sign, digits) = match text.strip_prefix('-') {
+        Some(rest) => (-1.0, rest),
+        None => (1.0, text.strip_prefix('+').unwrap_or(text)),
+    };
+    let radix = |prefix: [&str; 2], base| {
+        prefix
+            .iter()
+            .find_map(|p| digits.strip_prefix(p))
+            .map(|d| u64::from_str_radix(d, base).ok().map(|n| sign * n as f64))
+    };
+    radix(["0x", "0X"], 16)
+        .or_else(|| radix(["0o", "0O"], 8))
+        .or_else(|| radix(["0b", "0B"], 2))
+        .unwrap_or_else(|| text.parse::<f64>().ok().filter(|n| n.is_finite()))
+}
+
+/// Writes each whole JSON number, such as `2.0`, as an integer, so integer rule fields accept it.
+fn whole_numbers(value: serde_json::Value) -> serde_json::Value {
+    use serde_json::Value;
+    match value {
+        Value::Number(n) => match n.as_f64() {
+            Some(f) if n.is_f64() && f.fract() == 0.0 && f.abs() < 9.0e15 => Value::from(f as i64),
+            _ => Value::Number(n),
+        },
+        Value::Array(items) => Value::Array(items.into_iter().map(whole_numbers).collect()),
+        Value::Object(map) => Value::Object(
+            map.into_iter()
+                .map(|(k, v)| (k, whole_numbers(v)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 /// Applies a level cap and advanced JSON to the rules.
 fn advanced(editor: Editor, level: &str, json: &str) -> Checked {
     let level = level.trim();
     let level = if level.is_empty() {
         Some(0.0)
     } else {
-        level.parse::<f64>().ok()
+        number(level)
     };
     let Some(level) = level.filter(|l| l.fract() == 0.0 && (1.0..=51.0).contains(l)) else {
         return failed("Enter a whole number between 1 and 51.");
@@ -682,7 +718,7 @@ fn advanced(editor: Editor, level: &str, json: &str) -> Checked {
     next.draft.advanced = if object.is_empty() {
         None
     } else {
-        match serde_json::from_value(value.clone()) {
+        match serde_json::from_value(whole_numbers(value.clone())) {
             Ok(a) => Some(a),
             Err(e) => return failed(e.to_string()),
         }
@@ -736,5 +772,31 @@ mod tests {
             (41, true)
         );
         assert!(count > 0);
+    }
+
+    #[test]
+    fn advanced_rules_take_numbers_as_the_old_editor_did() {
+        let editor = edit(&Draft::default());
+        for (level, cap) in [
+            ("0x28", 40),
+            ("4e1", 40),
+            ("40.0", 40),
+            ("+40", 40),
+            ("0b101000", 40),
+        ] {
+            let Checked::Applied(next, _) = advanced(editor.clone(), level, "") else {
+                panic!("{level}")
+            };
+            assert_eq!(next.draft.level_cap, cap, "{level}");
+        }
+        let json = r#"{"roster":{"limits":[{"filter":{"type":"dark"},"max":2.0}]}}"#;
+        let Checked::Applied(next, count) = advanced(editor.clone(), "50", json) else {
+            panic!()
+        };
+        assert!(next.draft.advanced.is_some());
+        assert!(count > 0);
+        // A number with a fraction still fails where the rule needs a whole number.
+        let json = r#"{"roster":{"limits":[{"filter":{"type":"dark"},"max":2.5}]}}"#;
+        assert!(matches!(advanced(editor, "50", json), Checked::Result(r) if !r.ok));
     }
 }

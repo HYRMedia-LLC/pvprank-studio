@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Makes PvPRank Studio.app from the desktop binary. Run it from the repository root.
+# The Info.plist template is adapted from Effect Rune 0.3.0 (MIT). See scripts/LICENSE-effect-rune.txt.
 set -euo pipefail
 runner="${1:?Pass the Studio runner path}"
 out="${2:?Pass the output directory}"

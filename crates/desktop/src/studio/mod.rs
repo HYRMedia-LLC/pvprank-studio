@@ -31,34 +31,42 @@ use crate::updates::Offer;
 /// The id of Studio's folders and preferences.
 pub const APP_ID: &str = "win.pvprank.studio";
 
+/// An enum with a label for each variant. With `all`, it also lists its variants in order.
 macro_rules! choices {
     ($name:ident { $($variant:ident => $label:literal),* $(,)? }) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
         pub enum $name { $($variant),* }
-        // Not every list uses every helper.
-        #[allow(dead_code)]
         impl $name {
-            pub const ALL: &[$name] = &[$($name::$variant),*];
             pub fn label(self) -> &'static str {
                 match self { $($name::$variant => $label),* }
             }
-            pub fn parse(value: &str) -> Option<Self> {
-                Self::ALL.iter().copied().find(|v| v.label() == value)
-            }
+        }
+    };
+    (all $name:ident { $($variant:ident => $label:literal),* $(,)? }) => {
+        choices!($name { $($variant => $label),* });
+        impl $name {
+            pub const ALL: &[$name] = &[$($name::$variant),*];
         }
     };
 }
 
-choices!(Appearance { System => "System", Light => "Light", Dark => "Dark", Catppuccin => "Catppuccin" });
-choices!(Tab { Rankings => "Rankings", Balance => "Balance", Optimize => "Optimize", Compare => "Compare", Meta => "Meta", Publish => "Publish" });
-choices!(MatchFilter { All => "All", Losses => "Losses", Wins => "Wins", Flips => "Flips" });
+choices!(all Appearance { System => "System", Light => "Light", Dark => "Dark", Catppuccin => "Catppuccin" });
+choices!(all Tab { Rankings => "Rankings", Balance => "Balance", Optimize => "Optimize", Compare => "Compare", Meta => "Meta", Publish => "Publish" });
+choices!(all MatchFilter { All => "All", Losses => "Losses", Wins => "Wins", Flips => "Flips" });
 choices!(Library { Local => "Local", Community => "Community", PvPRank => "PvPRank", Export => "Export", Import => "Import" });
-choices!(ToolTab { Eligibility => "Eligibility", Roster => "Roster", Advanced => "Advanced" });
-choices!(ImportKind { Project => "project", Pvpoke => "pvpoke", Pvprank => "pvprank" });
+choices!(all ToolTab { Eligibility => "Eligibility", Roster => "Roster", Advanced => "Advanced" });
+choices!(all ImportKind { Project => "project", Pvpoke => "pvpoke", Pvprank => "pvprank" });
 choices!(ExportKind {
     Rankings => "rankings", Matrix => "matrix", Rulesheet => "rulesheet", Report => "report",
     Search => "search", Licenses => "licenses", Project => "project", Pvpoke => "pvpoke",
 });
+
+impl Appearance {
+    /// The appearance that `label` names.
+    pub fn parse(label: &str) -> Option<Self> {
+        Self::ALL.iter().copied().find(|v| v.label() == label)
+    }
+}
 
 impl Library {
     /// The tabs of the Formats and history sheet. Import has its own sheet.
