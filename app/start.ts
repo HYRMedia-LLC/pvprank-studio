@@ -3,7 +3,8 @@ import { Appearance, Msg, named, projectRoots, willpower, type Draft, type H, ty
 import { cap, center, colors, count, heading, label, line, note, title } from "./display.ts"
 import { updateLabel } from "./updates.ts"
 
-const Row = defineRuneContainer<{ selected: boolean, enabled: boolean }, null>("TableRow")
+// The row sends "open" on a press. A deletable row sends "delete" from its right-click menu.
+const Row = defineRuneContainer<{ selected: boolean, enabled: boolean, deletable?: boolean }, string>("TableRow")
 const leagues = [
   { name: "Little League", cp: 500, color: "#3fb4a4" },
   { name: "Great League", cp: 1500, color: "#6099ea" },
@@ -57,7 +58,8 @@ export function sidebar(h: H, model: Model) {
   const cup = (draft: Draft, key: string, id: string | null = null, active = !saved && draft.name === model.editor.name) => {
     const initials = draft.name.split(/\s+/).map(word => word[0]).join("").slice(0, 2).toUpperCase()
     const selected = screen === "workspace" && active
-    return Row<typeof Msg.Type>({ selected, enabled: !blocked }, () => Msg.Open({ draft, id }))
+    return Row<typeof Msg.Type>({ selected, enabled: !blocked, deletable: !!id },
+      event => id && event === "delete" ? Msg.DeleteFormat({ id }) : Msg.Open({ draft, id }))
       .key(key).style({ ...center, radius: 7, px: 10, h: 65, cursor: blocked ? "default" : "pointer", label: draft.name, help: draft.name }).children(
         h.col.style({ w: "full", gap: 5 }).children(
           h.row.style({ ...center, gap: 6 }).children(

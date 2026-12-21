@@ -329,15 +329,15 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       $.evolve({ library: "Local", formatPreview: null, link: "", libraryError: "", revisions: null, libraryQuery: "", exchange: "", preview: "" })
         .run(History.make({})),
     Listed: ({ model }, { revisions }) => ({ ...model, revisions }),
-    DeleteFormat: ({ model }, { open }) => {
-      if (!open) return model.deletion?.busy ? model : { ...model, deletion: null }
-      const { saved, revisions } = model
-      if (!saved || !revisions || cannotSwitch(model) || model.library) return model
+    DeleteFormat: ({ model }, { id }) => {
+      if (!id) return model.deletion?.busy ? model : { ...model, deletion: null }
+      const { revisions } = model
+      const revision = revisions?.find(r => r.id === id)
+      if (!revisions || !revision || model.deletion || cannotSwitch(model) || model.library) return model
       const roots = projectRoots(revisions)
-      const root = roots.get(saved.id)
-      if (!root) return model
+      const root = roots.get(id)
       const ids = revisions.filter(r => roots.get(r.id) === root).map(r => r.id)
-      return { ...model, deletion: { id: saved.id, name: saved.draft.name, ids, busy: false, error: "" } }
+      return { ...model, deletion: { id, name: revision.draft.name, ids, busy: false, error: "" } }
     },
     ConfirmDelete: $ => {
       const deletion = $.model.deletion

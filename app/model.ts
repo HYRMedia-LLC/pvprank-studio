@@ -214,7 +214,7 @@ export const Msg = UiSchema.TaggedEnum({
   Failed: { version: S.Number, message: S.String },
   Save: { asNew: S.Boolean }, Saved: { revision: Saved }, SaveFailed: { message: S.String },
   History: {}, Listed: { revisions: Revisions }, ListFailed: { message: S.String },
-  DeleteFormat: { open: S.Boolean }, ConfirmDelete: {}, Deleted: {}, DeleteFailed: { message: S.String },
+  DeleteFormat: { id: S.NullOr(S.String) }, ConfirmDelete: {}, Deleted: {}, DeleteFailed: { message: S.String },
   Open: { draft: Draft, id: S.NullOr(S.String) }, Close: {},
   Pin: {}, Unpin: {},
   RuleSection: { section: S.NullOr(RuleSection) },

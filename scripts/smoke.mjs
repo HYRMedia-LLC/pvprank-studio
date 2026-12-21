@@ -488,9 +488,16 @@ try {
     click(0.6, "recent-" + copyIds[0]), awaitField(1, six), click(1.4, "shadows"), click(1.8, "delete-format"),
     { t: 2, type: "move", key: "confirm-delete", wait_s: 30 }
   ], 2.6, { fresh: true }).has("Delete Willpower Six?", lost)
+  // Dismissing the right-click menu does nothing. On macOS and Windows the menu asks first.
+  const dismissed = render("delete-menu-cancel", [
+    { ...click(0.6, "recent-" + copyIds[0]), button: "secondary" }, { t: 0.8, type: "menu-cancel" }
+  ], 1.6, { fresh: true })
+  assert(!dismissed.element("confirm-delete") && !dismissed.element("run"))
+  // Right-click the sidebar entry. Studio deletes the format without opening it.
   const deleted = render("deleted", [
-    ...confirm, click(2.4, "confirm-delete"), { t: 2.6, type: "move", key: "league-1500", wait_s: 30 }
-  ], 3.2, { fresh: true })
+    { ...click(0.6, "recent-" + copyIds[0]), button: "secondary" }, { t: 0.8, type: "menu-pick", id: "delete" },
+    { t: 1, type: "move", key: "confirm-delete", wait_s: 30 }, click(1.4, "confirm-delete")
+  ], 2.2, { fresh: true })
   deleted.has("Choose a league")
   assert(!deleted.element("recent-" + copyIds[0]))
   assert(deleted.element(projectKey))

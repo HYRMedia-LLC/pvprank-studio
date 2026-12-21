@@ -41,7 +41,7 @@ function workspace(h: H, model: Model) {
         note(h, scenario(draft), { size: 13, truncate: true })
       ),
       model.saved ? h.kit.button.key("delete-format").prop("label", "Delete").prop("variant", "ghost")
-        .prop("disabled", !!job || model.saving || !model.revisions).on("press", Msg.DeleteFormat({ open: true })) : null,
+        .prop("disabled", !!job || model.saving || !model.revisions).on("press", Msg.DeleteFormat({ id: model.saved.id })) : null,
       h.kit.button.key("duplicate").prop("label", "Duplicate").prop("variant", "ghost")
         .prop("disabled", !!job || model.saving).on("press", Msg.Open({ draft: { ...draft, name: draft.name + " copy" }, id: null })),
       model.details || !model.inspector.open ? h.kit.button.key("show-rules").prop("label", "Cup rules")
@@ -96,7 +96,7 @@ export const view = (h: H, model: Model) =>
         h.menuItem.label("New format").keys("mod+n").disabled(model.updates.open || model.saving || model.job === "optimize").on("select", Msg.NewFormat()),
         h.menuItem.label("Formats and history").keys("mod+o").disabled(model.updates.open).on("select", Msg.History()),
         h.menuItem.label("Rule tools").disabled(model.screen !== "workspace" || model.updates.open).on("select", Msg.Tools()),
-        h.menuItem.label("Delete format…").disabled(model.screen !== "workspace" || model.updates.open || !model.saved || !model.revisions || !!model.job || model.saving).on("select", Msg.DeleteFormat({ open: true })),
+        h.menuItem.label("Delete format…").disabled(model.screen !== "workspace" || model.updates.open || !model.saved || !model.revisions || !!model.job || model.saving).on("select", Msg.DeleteFormat({ id: model.saved?.id ?? null })),
         h.menuItem.label("Save revision").keys("mod+s").disabled(model.screen !== "workspace" || model.updates.open || model.saving).on("select", Msg.Save({ asNew: false })),
         h.menuSeparator,
         h.menuItem.label("Run rankings").keys("mod+r").disabled(model.screen !== "workspace" || model.updates.open || !!model.job).on("select", Msg.Run()),
