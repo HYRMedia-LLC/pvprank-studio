@@ -86,7 +86,15 @@ impl Choices {
     }
 }
 
-fn candidates(draft: &Draft, choices: &Choices) -> Result<Vec<(String, String, Draft)>, String> {
+// Each exception admits a form outside the cup's types. Limit how far a
+// result can move from the theme of the starting rules.
+const MAX_EXCEPTIONS: usize = 3;
+
+fn candidates(
+    draft: &Draft,
+    choices: &Choices,
+    admit: bool,
+) -> Result<Vec<(String, String, Draft)>, String> {
     let mut edits = vec![];
     let ids = eligible(draft)?;
     let field: HashSet<_> = ids.iter().map(String::as_str).collect();
@@ -123,7 +131,11 @@ fn candidates(draft: &Draft, choices: &Choices) -> Result<Vec<(String, String, D
         let verb = if flag { "Ban" } else { "Allow" };
         edits.push((id.into(), format!("{verb} {label}"), trial));
     }
-    if let Some((id, name)) = outside_counter(draft, &field, &choices.leader)? {
+    if let Some((id, name)) = admit
+        .then(|| outside_counter(draft, &field, &choices.leader))
+        .transpose()?
+        .flatten()
+    {
         let mut trial = draft.clone();
         trial.exceptions.push(id);
         edits.push((
@@ -342,7 +354,12 @@ pub fn optimize_until(
         let mut tests = vec![];
         // A serial search reads the earlier reports before this error.
         let mut failure = None;
-        for (mut id, mut action, revised) in candidates(rules, choices)? {
+        let added = rules
+            .exceptions
+            .iter()
+            .filter(|id| !draft.exceptions.contains(id))
+            .count();
+        for (mut id, mut action, revised) in candidates(rules, choices, added < MAX_EXCEPTIONS)? {
             if edit_count(draft, &revised) != edits {
                 continue;
             }
@@ -466,6 +483,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_result_admits_at_most_three_new_exceptions() {
+        let draft = Draft::default();
+        let (_, search) = optimize_with_report(&draft).unwrap();
+        let added = |trial: &Trial| {
+            trial
+                .draft
+                .exceptions
+                .iter()
+                .filter(|id| !draft.exceptions.contains(id))
+                .count()
+        };
+        assert!(
+            search
+                .trials
+                .iter()
+                .all(|trial| added(trial) <= MAX_EXCEPTIONS)
+        );
+        assert!(
+            search
+                .trials
+                .iter()
+                .any(|trial| added(trial) == MAX_EXCEPTIONS)
+        );
+    }
+
     fn small_field(ids: &[&str]) -> Draft {
         Draft {
             types: vec![],
@@ -543,7 +586,7 @@ mod tests {
         }"#).unwrap();
         let report = analyze(&draft).unwrap();
         assert_eq!(report.threats[0].id, "primeape_shadow");
-        let edits = candidates(&draft, &Choices::from_report(&draft, &report)).unwrap();
+        let edits = candidates(&draft, &Choices::from_report(&draft, &report), true).unwrap();
         assert!(edits.iter().any(|(id, _, _)| id == "exception"));
         assert!(
             !edits

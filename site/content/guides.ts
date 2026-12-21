@@ -184,7 +184,7 @@ export const guides: Guide[] = [
       {
         title: "Test an alternative",
         steps: [
-          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of species bans, exceptions, and Shadow and Mega rules. It keeps the allowed and excluded types.",
+          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of species bans, exceptions, and Shadow and Mega rules. It keeps the allowed and excluded types and admits at most three forms by exception.",
           "Check the edits and the number of original species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. Open **Rule experiments** to see the order of the edits.",
           "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
           "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
@@ -441,8 +441,8 @@ export const guides: Guide[] = [
         title: "Inspect the best result",
         steps: [
           "Open **Optimize** and select **Test changes**. Let the search finish. Studio reports that it stopped after 32 tests without a better result.",
-          "Read the first alternative. Its 9 edits ban Murkrow and all Shadow forms, lift the Gardevoir ban, and admit six counters by exception. The Dark, Psychic, and Fighting types stay the same.",
-          "Check the species count. The new cup has 222 eligible species and keeps 215 of the original 217."
+          "Read the first alternative. Its 6 edits ban Murkrow and all Shadow forms, lift the Gardevoir ban, and admit three counters by exception. The Dark, Psychic, and Fighting types stay the same.",
+          "Check the species count. The new cup has 219 eligible species and keeps 215 of the original 217."
         ],
         note: "For this result, let Studio finish every test. If you select **Stop search**, you see only the alternatives that Studio has completed."
       },
@@ -450,7 +450,7 @@ export const guides: Guide[] = [
         title: "Decide which rules to keep",
         steps: [
           "Select **Try & rank** on the first alternative. Studio opens **Balance**. Wait for **Complete**.",
-          "Compare **Previous** and **Current**. Peak pressure falls to 41.83%, below the 50% target. Hard pairs fall to 57.19% and cycle exposure to 3.65%. Both stay above their targets.",
+          "Compare **Previous** and **Current**. Peak pressure falls to 42.34%, below the 50% target. Hard pairs fall to 57.37% and cycle exposure to 3.67%. Both stay above their targets.",
           "Open **Compare** to check which forms left. If you need to keep Shadow forms, select **Undo**, then **Run rankings**. To keep the edits instead, select **Save revision**."
         ],
         image: "experiments",

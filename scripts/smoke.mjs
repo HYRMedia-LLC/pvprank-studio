@@ -409,6 +409,7 @@ try {
   // The optimizer changes species and form rules. The types set the theme of the cup.
   for (const t of estimate.trials) {
     assert.deepEqual([t.draft.types, t.draft.excludedTypes], [base.draft.types, base.draft.excludedTypes], t.id)
+    assert(t.draft.exceptions.length <= base.draft.exceptions.length + 3, t.id)
   }
   const trial = cli(["analyze", "-"], JSON.stringify(estimate.trials[0].draft)).report
   assert.deepEqual(estimate.trials[0].balance, trial.balance)
