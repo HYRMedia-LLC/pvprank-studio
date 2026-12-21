@@ -33,7 +33,7 @@ const outcomes = {
       "The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."],
     legal: ["Legal roster  ·  Points 6"]
   },
-  optimize: { experiments: ["59.08%", "50.53%", "40.81%", "2.49%"] }
+  optimize: { experiments: ["59.08%", "57.19%", "41.83%", "3.65%"] }
 }
 for (const [slug, captures] of Object.entries(outcomes)) {
   const guide = guides.find(g => g.slug === "tutorials/" + slug)

@@ -4,7 +4,7 @@ import * as Effect from "effect/Effect"
 import * as S from "effect/Schema"
 import { component, RuneCommand, RuneHostFn, RunePrefs } from "@just-be/effect-rune"
 import {
-  Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, fitsBothPanes, gardevoirExample, initial, inputs, same, searchField, Appearance, Pokemon, ids, named, blank
+  Draft, type Editor, type UndoStep, Model, Msg, Progress, Report, Revisions, Suggestions, disconnected, edit, projectRoots, fitsBothPanes, gardevoirExample, initial, inputs, same, searchField, Appearance, Pokemon, ids, named, blank
 } from "./model.ts"
 import { CheckUpdates, ReleaseNotes, RestartStudio, installing, updateBusy, installBlock } from "./updates.ts"
 import { Connect, Prepare, Request, Visit, ready } from "./publish.ts"
@@ -45,6 +45,7 @@ const stopSearch = RuneHostFn.make("stopSearch", { args: S.Number, success: S.Nu
 const saveInput = { draft: Draft, parent: S.NullOr(S.String) }
 const save = RuneHostFn.make("save", { args: S.Struct(saveInput), success: S.String })
 const history = RuneHostFn.make("history", { args: S.Null, success: Revisions })
+const deleteProject = RuneHostFn.make("deleteProject", { args: S.String, success: S.Number })
 
 const args = { draft: Draft, version: S.Number }
 const Rank = Command.make("studio/Rank", { args }, ({ draft, version }) =>
@@ -76,6 +77,13 @@ const History = Command.make("studio/History", { args: {} }, () =>
   history(null).pipe(
     Effect.map(revisions => Msg.Listed({ revisions })),
     Effect.catch(e => Effect.succeed(Msg.ListFailed({ message: e.message })))
+  )
+)
+
+const Delete = Command.make("studio/Delete", { args: { id: S.String } }, ({ id }) =>
+  deleteProject(id).pipe(
+    Effect.as(Msg.Deleted()),
+    Effect.catch(e => Effect.succeed(Msg.DeleteFailed({ message: e.message })))
   )
 )
 
@@ -321,6 +329,34 @@ export const Studio = component({ name: "Studio", model: Model, message: Msg }).
       $.evolve({ library: "Local", formatPreview: null, link: "", libraryError: "", revisions: null, libraryQuery: "", exchange: "", preview: "" })
         .run(History.make({})),
     Listed: ({ model }, { revisions }) => ({ ...model, revisions }),
+    DeleteFormat: ({ model }, { open }) => {
+      if (!open) return model.deletion?.busy ? model : { ...model, deletion: null }
+      const { saved, revisions } = model
+      if (!saved || !revisions || cannotSwitch(model) || model.library) return model
+      const roots = projectRoots(revisions)
+      const root = roots.get(saved.id)
+      if (!root) return model
+      const ids = revisions.filter(r => roots.get(r.id) === root).map(r => r.id)
+      return { ...model, deletion: { id: saved.id, name: saved.draft.name, ids, busy: false, error: "" } }
+    },
+    ConfirmDelete: $ => {
+      const deletion = $.model.deletion
+      if (!deletion || deletion.busy) return $.model
+      return $.evolve({ deletion: { ...deletion, busy: true, error: "" } }).run(Delete.make({ id: deletion.id }))
+    },
+    Deleted: $ => {
+      const { deletion, saved } = $.model
+      const open = saved && deletion?.ids.includes(saved.id)
+      const closed = open ? {
+        ...invalidate($.model, edit(blank)), screen: "league" as const, hasCup: false, saved: null,
+        past: [], future: [], run: null, previous: null, pinned: null, setup: blank,
+        sidebar: { ...$.model.sidebar, open: true }
+      } : $.model
+      const revisions = $.model.revisions?.filter(r => !deletion?.ids.includes(r.id)) ?? null
+      return $.set({ ...closed, deletion: null, revisions }).run(History.make({}))
+    },
+    DeleteFailed: ({ model }, { message }) => model.deletion
+      ? { ...model, deletion: { ...model.deletion, busy: false, error: "Delete failed. " + message } } : model,
     ListFailed: ({ model }, { message }) => ({ ...model, libraryError: message }),
     LibraryTab: ($, { tab }) => {
       if ($.model.exchanging) return $.model

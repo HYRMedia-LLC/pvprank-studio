@@ -234,3 +234,34 @@ fn oversized_histories_and_damaged_local_data_cannot_be_exported_as_complete() {
     let copy = db.import_project(&text).unwrap();
     assert!(db.export_project(&copy.id).is_ok());
 }
+
+#[test]
+fn deleting_a_format_removes_its_whole_tree_and_keeps_other_formats() {
+    let db = library();
+    let mut draft = Draft::default();
+    let root = db.save(&draft, None).unwrap();
+    draft.shields = 0;
+    let branch = db.save(&draft, Some(&root)).unwrap();
+    draft.shields = 2;
+    let leaf = db.save(&draft, Some(&branch)).unwrap();
+    draft.name = "Other format".into();
+    let other = db.save(&draft, None).unwrap();
+    let receipt = crate::Publication {
+        format_id: "fmt_local".into(),
+        slug: "fixture".into(),
+        version: 1,
+        set_id: "set_local".into(),
+        snapshot: "fixture-data".into(),
+    };
+    db.record_publication(&leaf, &receipt).unwrap();
+    db.record_publication(&other, &receipt).unwrap();
+
+    assert_eq!(db.delete_project(&branch).unwrap(), 3);
+    let rows = db.history().unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].id, other);
+    assert_eq!(db.last_publication(&other).unwrap(), Some(receipt));
+    assert!(db.last_publication(&leaf).unwrap().is_none());
+    assert!(db.delete_project(&root).is_err());
+    assert!(db.delete_project("x").is_err());
+}

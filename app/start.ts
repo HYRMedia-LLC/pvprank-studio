@@ -1,5 +1,5 @@
 import { defineRuneContainer } from "@just-be/effect-rune"
-import { Appearance, Msg, named, willpower, type Draft, type H, type Model, type Revisions } from "./model.ts"
+import { Appearance, Msg, named, projectRoots, willpower, type Draft, type H, type Model, type Revisions } from "./model.ts"
 import { cap, center, colors, count, heading, label, line, note, title } from "./display.ts"
 import { updateLabel } from "./updates.ts"
 
@@ -36,12 +36,7 @@ function layers(h: H, index: number, color: string) {
 }
 
 function recentProjects(revisions: typeof Revisions.Type, saved: Model["saved"]) {
-  // History is newest first. Resolve parents before children, including branches.
-  const roots = new Map<string, string>()
-  for (let i = revisions.length - 1; i >= 0; i--) {
-    const { id, parent } = revisions[i]
-    roots.set(id, parent ? roots.get(parent) ?? parent : id)
-  }
+  const roots = projectRoots(revisions)
   const selected = saved && roots.get(saved.id)
   const projects = new Map<string, typeof revisions[number]>()
   for (const revision of revisions) {

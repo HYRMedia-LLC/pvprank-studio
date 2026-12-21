@@ -14,7 +14,11 @@ Use zero if the difference is negative. Add the three differences. For example, 
 and 55% peak pressure each add 0.1. A value below its limit cannot cancel a gap on another measure.
 This sum only sets the search order. It is not a measure of format health.
 
-1. At each step, test up to eight single edits. Skip an edit that reverses a previous step.
+The search keeps the allowed and excluded types, because they set the theme of the cup.
+Each edit bans a high-pressure species, restores a banned species, admits one counter by exception,
+or changes the Shadow or Mega rule.
+
+1. At each step, test up to six single edits. Skip an edit that reverses a previous step.
    Skip a repeated field and a field with fewer than three forms.
 2. Rank the full field for each candidate. Keep the same simulation settings.
    Stop at the first result that meets all three targets.
@@ -25,7 +29,7 @@ This sum only sets the search order. It is not a measure of format health.
    If the sum is equal, only a smaller maximum gap is an improvement.
    Continue from the best new result. Keep the other choices for later tests.
 5. If no test improves the best result, return to a previous choice.
-   Try a different combination of allowed types, Shadow rules and Mega rules first.
+   Try a different combination of Shadow and Mega rules first.
    Within each group, use the order in step 3. A temporary increase in a gap is permitted.
    Each path starts from its own rules and edit history.
 6. Stop if no choices remain. After the first return to a previous choice, stop after
@@ -80,7 +84,7 @@ Count each type, species, form, or roster constraint changed from the starting r
 
 1. For a revision, simulate the unchanged format first. Save its report and the list of affected matchups.
 2. For generation, construct legal starting formats from the brief. Check that at least one complete roster is possible.
-3. Try single edits first. Add or remove a type, ban or restore a species, or permit a specific form outside the allowed types.
+3. Try single edits first. Ban or restore a species, or permit a specific form outside the allowed types. Keep the type rules.
 4. Test Shadow and Mega policies, targeted counters, and roster limits. Keep distinct alternatives that meet all mandatory conditions.
 5. Combine promising edits within the budget. Skip repeated combinations using canonical rules and the complete input identity.
 6. Use Quick runs to sort candidates. Run the selected verification mode on each finalist and its baseline with equivalent settings.

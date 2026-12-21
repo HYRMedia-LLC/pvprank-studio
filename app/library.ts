@@ -156,6 +156,26 @@ function communityPanel(h: H, model: Model) {
   )
 }
 
+export function deleteFormat(h: H, model: Model) {
+  const deletion = model.deletion
+  if (!deletion) return null
+  const { name, ids, busy, error } = deletion
+  const revisions = ids.length === 1 ? "its only revision" : "all " + ids.length + " revisions and branches"
+  return h.kit.sheet.key("delete-sheet").prop("open", true).prop("title", "Delete " + (name || "Untitled cup") + "?")
+    .prop("description", "Studio removes " + revisions + " from this device. You cannot undo this.")
+    .prop("width", 420).on("close", Msg.DeleteFormat({ open: false })).children(
+      error ? note(h, error, { role: "alert", color: "danger", lines: 3, selectable: true }) : null,
+      note(h, "To keep a copy, export the project first.", { lines: 2 }),
+      h.row.style(center).children(
+        h.spacer,
+        h.kit.button.key("cancel-delete").prop("label", "Cancel").prop("variant", "ghost").prop("size", "large")
+          .prop("disabled", busy).on("press", Msg.DeleteFormat({ open: false })),
+        h.kit.button.key("confirm-delete").prop("label", busy ? "Deleting…" : "Delete format").prop("variant", "danger")
+          .prop("size", "large").prop("disabled", busy).on("press", Msg.ConfirmDelete())
+      )
+    )
+}
+
 export function library(h: H, model: Model) {
   if (!model.library) return null
   if (model.library === "Import") {
