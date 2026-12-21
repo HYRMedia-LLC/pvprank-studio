@@ -482,6 +482,12 @@ try {
   ]
   const asked = render("delete-confirm", confirm, 2.4, { fresh: true })
   asked.has("Delete Willpower Six?", "Studio removes all 3 revisions and branches from this device. You cannot undo this.")
+  const lost = "Your unsaved rule changes are also lost. An export contains only saved revisions."
+  assert(!read(join(home, "delete-confirm.json")).elements.some(e => e.text === lost))
+  render("delete-unsaved", [
+    click(0.6, "recent-" + copyIds[0]), awaitField(1, six), click(1.4, "shadows"), click(1.8, "delete-format"),
+    { t: 2, type: "move", key: "confirm-delete", wait_s: 30 }
+  ], 2.6, { fresh: true }).has("Delete Willpower Six?", lost)
   const deleted = render("deleted", [
     ...confirm, click(2.4, "confirm-delete"), { t: 2.6, type: "move", key: "league-1500", wait_s: 30 }
   ], 3.2, { fresh: true })

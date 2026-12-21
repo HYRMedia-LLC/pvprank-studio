@@ -161,10 +161,12 @@ export function deleteFormat(h: H, model: Model) {
   if (!deletion) return null
   const { name, ids, busy, error } = deletion
   const revisions = ids.length === 1 ? "its only revision" : "all " + ids.length + " revisions and branches"
+  const unsaved = !!model.saved && !same(model.saved.draft, inputs(model.editor))
   return h.kit.sheet.key("delete-sheet").prop("open", true).prop("title", "Delete " + (name || "Untitled cup") + "?")
     .prop("description", "Studio removes " + revisions + " from this device. You cannot undo this.")
     .prop("width", 420).on("close", Msg.DeleteFormat({ open: false })).children(
       error ? note(h, error, { role: "alert", color: "danger", lines: 3, selectable: true }) : null,
+      unsaved ? note(h, "Your unsaved rule changes are also lost. An export contains only saved revisions.", { color: "warning", lines: 2 }) : null,
       note(h, "To keep a copy, export the project first.", { lines: 2 }),
       h.row.style(center).children(
         h.spacer,

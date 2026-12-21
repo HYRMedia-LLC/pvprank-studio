@@ -16,8 +16,8 @@ This sum only sets the search order. It is not a measure of format health.
 
 The search keeps the allowed and excluded types, because they set the theme of the cup.
 Each edit bans a high-pressure species, restores a banned species, admits one counter by exception,
-or changes the Shadow or Mega rule. A result admits at most three forms by exception
-beyond the exceptions in the starting rules.
+or changes the Shadow or Mega rule. A result adds at most three exceptions
+to the exceptions in the starting rules.
 
 1. At each step, test up to six single edits. Skip an edit that reverses a previous step.
    Skip a repeated field and a field with fewer than three forms.

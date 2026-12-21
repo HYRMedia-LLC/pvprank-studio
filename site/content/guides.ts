@@ -184,7 +184,7 @@ export const guides: Guide[] = [
       {
         title: "Test an alternative",
         steps: [
-          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of species bans, exceptions, and Shadow and Mega rules. It keeps the allowed and excluded types and admits at most three forms by exception.",
+          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of species bans, exceptions, and Shadow and Mega rules. It keeps the allowed and excluded types and adds at most three exceptions.",
           "Check the edits and the number of original species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. Open **Rule experiments** to see the order of the edits.",
           "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
           "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
