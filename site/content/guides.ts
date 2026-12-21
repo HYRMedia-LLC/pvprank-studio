@@ -211,7 +211,7 @@ export const guides: Guide[] = [
         title: "Delete a format",
         steps: [
           "To keep a copy, export the project first.",
-          "Under **Recent**, right-click the format and select **Delete format**. You can also open the format and select **Delete** next to **Duplicate**. Studio shows the number of revisions that it will remove.",
+          "Under **Recent**, right-click the format. On macOS and Windows, select **Delete format** in the menu. On Linux, Studio shows the confirmation at once. You can also open the format and select **Delete** next to **Duplicate**. Studio shows the number of revisions that it will remove.",
           "Select **Delete format**. Studio removes all revisions and branches of the format from this computer. It does not change a format on PvPRank."
         ],
         note: "You cannot undo a deletion. In the CLI, `delete ID` removes the format that contains that revision."
