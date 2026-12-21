@@ -1,5 +1,5 @@
 import { type H, type Draft, type Model, type Run, Msg, baseline, inputs, same } from "./model.ts"
-import { center, count, heading, label, line, note, ratio, title, typeName } from "./display.ts"
+import { center, count, heading, label, line, note, ratio, title } from "./display.ts"
 
 type Balance = Run["report"]["balance"]
 type Target = Balance["hardPairs"]
@@ -107,11 +107,10 @@ function targetDetails(h: H, balance: Balance, compact = false) {
 function ruleChanges(h: H, model: Model, before: Draft, after: Draft, counts: NonNullable<Model["appliedTrial"]>, met?: number) {
   const added = (a: readonly string[], b: readonly string[]) => b.filter(x => !a.includes(x))
   const name = (id: string) => model.pokemon.find(p => p.id === id)?.name ?? title(id)
-  const row = (name: string, values: readonly string[], types = false) => values.length
+  const row = (name: string, values: readonly string[]) => values.length
     ? h.row.style({ w: "full", gap: 8, align: "start" }).children(
       note(h, name, { w: 90 }),
-      types ? h.row.style({ grow: 1, shrink: true, wrap: true, gap: 8 }).children(...values.map(t => typeName(h, t))) :
-        h.text.style({ size: 13, grow: 1, shrink: true, wrap: "anywhere" }).children(values.join(", "))
+      h.text.style({ size: 13, grow: 1, shrink: true, wrap: "anywhere" }).children(values.join(", "))
     ) : null
   const forms = []
   if (before.shadows !== after.shadows) forms.push(after.shadows ? "Allow Shadow" : "Ban Shadow")
@@ -122,8 +121,6 @@ function ruleChanges(h: H, model: Model, before: Draft, after: Draft, counts: No
       h.spacer, met === undefined ? null : targets(h, met)
     ),
     note(h, `Keeps ${counts.retainedSpecies} of ${counts.originalSpecies} original species  ·  ${counts.species} eligible after edits`),
-    row("Allow types", added(before.types, after.types), true),
-    row("Drop types", added(after.types, before.types), true),
     row("Forms", forms),
     row("Ban", added(before.bans, after.bans).map(name)),
     row("Lift ban", added(after.bans, before.bans).map(name)),

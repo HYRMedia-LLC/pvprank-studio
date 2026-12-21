@@ -88,6 +88,8 @@ enum Operation {
     },
     /// List revisions, or write one draft by ID.
     History { id: Option<String> },
+    /// Delete the format that contains this revision, including all branches.
+    Delete { id: String },
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -237,6 +239,9 @@ fn run(command: Operation) -> Result<(), String> {
             } else {
                 write(&revisions)
             }
+        }
+        Operation::Delete { id } => {
+            write(&json!({"deleted": Library::open()?.delete_project(&id)?}))
         }
     }
 }

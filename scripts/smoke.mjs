@@ -405,7 +405,12 @@ try {
   assert(estimate.backtracks > 0)
   assert.equal(estimate.backtrackLimit, 32)
   assert(estimate.trials[0].edits > 3)
-  assert(estimate.trials[0].balance.hardPairs.value < 0.53)
+  assert(estimate.trials[0].balance.hardPairs.value < 0.58)
+  // The optimizer changes species and form rules. The types set the theme of the cup.
+  for (const t of estimate.trials) {
+    assert.deepEqual([t.draft.types, t.draft.excludedTypes], [base.draft.types, base.draft.excludedTypes], t.id)
+    assert(t.draft.exceptions.length <= base.draft.exceptions.length + 3, t.id)
+  }
   const trial = cli(["analyze", "-"], JSON.stringify(estimate.trials[0].draft)).report
   assert.deepEqual(estimate.trials[0].balance, trial.balance)
   const balanced = cli(["optimize", "-"], JSON.stringify(cli(["community", "gymbreakers"])))
@@ -425,9 +430,10 @@ try {
     (100 * trial.cycleExposure).toFixed(2) + "%")
   const stopped = render("stopped", [
     click(1.6, "tabs/segment2"), click(2.1, "optimize"),
-    { t: 2.6, type: "move", key: "search-progress", wait_s: 30 }, click(4, "stop-search"),
-    { t: 4.6, type: "move", key: "optimize", wait_s: 30 }
-  ], 5.2)
+    // The Willpower search takes about two seconds. Stop it as soon as the first progress shows.
+    { t: 2.6, type: "move", key: "search-progress", wait_s: 30 }, click(2.7, "stop-search"),
+    { t: 3.3, type: "move", key: "optimize", wait_s: 30 }
+  ], 3.9)
   stopped.has("Complete", "Test changes")
   assert(stopped.element("try-0"))
   assert(!stopped.element("stop-search"))
@@ -466,7 +472,31 @@ try {
   ], 9.3)
   checkRankings(full, unrestricted)
   full.has("75  /  924")
-  console.log("Desktop rankings, revisions, balance, forecast, rule trials, CLI replay, open cup and PvPoke exchange passed.")
+  // Delete the imported copy from the sidebar entry. The original project must remain.
+  const copyIds = exported.revisions.map(r => r.id)
+  const kept = cli(["history"]).filter(r => !copyIds.includes(r.id))
+  const six = cli(["analyze", advanced]).report.rows.length
+  const confirm = [
+    click(0.6, "recent-" + copyIds[0]), awaitField(1, six), click(1.6, "delete-format"),
+    { t: 1.8, type: "move", key: "confirm-delete", wait_s: 30 }
+  ]
+  const asked = render("delete-confirm", confirm, 2.4, { fresh: true })
+  asked.has("Delete Willpower Six?", "Studio removes all 3 revisions and branches from this device. You cannot undo this.")
+  const lost = "Your unsaved rule changes are also lost. An export contains only saved revisions."
+  assert(!read(join(home, "delete-confirm.json")).elements.some(e => e.text === lost))
+  render("delete-unsaved", [
+    click(0.6, "recent-" + copyIds[0]), awaitField(1, six), click(1.4, "shadows"), click(1.8, "delete-format"),
+    { t: 2, type: "move", key: "confirm-delete", wait_s: 30 }
+  ], 2.6, { fresh: true }).has("Delete Willpower Six?", lost)
+  const deleted = render("deleted", [
+    ...confirm, click(2.4, "confirm-delete"), { t: 2.6, type: "move", key: "league-1500", wait_s: 30 }
+  ], 3.2, { fresh: true })
+  deleted.has("Choose a league")
+  assert(!deleted.element("recent-" + copyIds[0]))
+  assert(deleted.element(projectKey))
+  assert.deepEqual(cli(["history"]), kept)
+  assert.throws(() => cli(["delete", copyIds[0]]))
+  console.log("Desktop rankings, revisions, balance, forecast, rule trials, CLI replay, open cup, format deletion and PvPoke exchange passed.")
   rmSync(home, { recursive: true })
 } catch (error) {
   console.error("Inspect the test profile and Rune captures in", home)

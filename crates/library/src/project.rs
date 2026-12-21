@@ -132,6 +132,29 @@ pub(super) fn check_capacity(db: &rusqlite::Connection, parent: i64) -> Result<(
 }
 
 impl Library {
+    /// Delete every revision and publication link in the project that
+    /// contains this revision. Return the number of deleted revisions.
+    pub fn delete_project(&self, id: &str) -> Result<usize, String> {
+        let id = parse_id(id)?;
+        let tx = self.0.unchecked_transaction().map_err(error)?;
+        tx.execute(
+            &format!("{PROJECT_TREE} DELETE FROM publication WHERE revision IN tree"),
+            [id],
+        )
+        .map_err(error)?;
+        let deleted = tx
+            .execute(
+                &format!("{PROJECT_TREE} DELETE FROM revision WHERE id IN tree"),
+                [id],
+            )
+            .map_err(error)?;
+        if deleted == 0 {
+            return Err("Project revision not found.".into());
+        }
+        tx.commit().map_err(error)?;
+        Ok(deleted)
+    }
+
     pub fn export_project(&self, id: &str) -> Result<String, String> {
         let mut stmt = self
             .0

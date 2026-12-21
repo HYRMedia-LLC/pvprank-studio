@@ -154,6 +154,9 @@ fn main() {
                 Library::open()?.save(&s.draft, s.parent.as_deref())
             })
             .add_blocking("history", |(): ()| Library::open()?.history())
+            .add_blocking("deleteProject", |id: String| {
+                Library::open()?.delete_project(&id)
+            })
             .add_blocking("explain", |s: Explain| {
                 studio_formats::explain(&s.draft, &s.id)
             })

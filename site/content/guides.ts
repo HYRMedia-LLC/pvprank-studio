@@ -184,7 +184,7 @@ export const guides: Guide[] = [
       {
         title: "Test an alternative",
         steps: [
-          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of bans, exceptions, and type or form changes.",
+          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of species bans, exceptions, and Shadow and Mega rules. It keeps the allowed and excluded types and adds at most three exceptions.",
           "Check the edits and the number of original species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. Open **Rule experiments** to see the order of the edits.",
           "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
           "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
@@ -206,6 +206,15 @@ export const guides: Guide[] = [
           "Open **Formats & history** again. Check the parent ID under the new revision. To test a different idea, open the same parent and save another edit."
         ],
         note: "A project can hold 256 revisions across all branches. If you reach the limit, use **Save as new project** for the next edit."
+      },
+      {
+        title: "Delete a format",
+        steps: [
+          "To keep a copy, export the project first. Then open a saved revision of the format.",
+          "Select **Delete** next to **Duplicate**. Studio shows the number of revisions that it will remove.",
+          "Select **Delete format**. Studio removes all revisions and branches of the format from this computer. It does not change a format on PvPRank."
+        ],
+        note: "You cannot undo a deletion. In the CLI, `delete ID` removes the format that contains that revision."
       },
       {
         title: "Move a project to another computer",
@@ -432,8 +441,8 @@ export const guides: Guide[] = [
         title: "Inspect the best result",
         steps: [
           "Open **Optimize** and select **Test changes**. Let the search finish. Studio reports that it stopped after 32 tests without a better result.",
-          "Read the first alternative. Its 11 edits include a ban on Shadow forms and a change to allow Megas.",
-          "Check the species count. The new cup has 342 eligible species, but only 160 of the original 217 remain."
+          "Read the first alternative. Its 6 edits ban Murkrow and all Shadow forms, lift the Gardevoir ban, and admit three counters by exception. The Dark, Psychic, and Fighting types stay the same.",
+          "Check the species count. The new cup has 219 eligible species and keeps 215 of the original 217."
         ],
         note: "For this result, let Studio finish every test. If you select **Stop search**, you see only the alternatives that Studio has completed."
       },
@@ -441,11 +450,11 @@ export const guides: Guide[] = [
         title: "Decide which rules to keep",
         steps: [
           "Select **Try & rank** on the first alternative. Studio opens **Balance**. Wait for **Complete**.",
-          "Compare **Previous** and **Current**. Peak pressure falls to 40.81% and cycle exposure to 2.49%. Hard pairs fall to 50.53%, above the 45% target.",
+          "Compare **Previous** and **Current**. Peak pressure falls to 42.34%, below the 50% target. Hard pairs fall to 57.37% and cycle exposure to 3.67%. Both stay above their targets.",
           "Open **Compare** to check which forms left. If you need to keep Shadow forms, select **Undo**, then **Run rankings**. To keep the edits instead, select **Save revision**."
         ],
         image: "experiments",
-        alt: "Balance compares the original cup with the revised rules. The revised cup meets two of the three targets."
+        alt: "Balance compares the original cup with the revised rules. The revised cup meets one of the three targets."
       }
     ]
   }

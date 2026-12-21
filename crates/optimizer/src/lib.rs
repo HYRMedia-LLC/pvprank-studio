@@ -24,7 +24,7 @@ fn outside_counter(
     draft: &Draft,
     field: &HashSet<&str>,
     threat: &str,
-) -> Result<Option<(String, String, String)>, String> {
+) -> Result<Option<(String, String)>, String> {
     if draft.types.is_empty() {
         return Ok(None);
     }
@@ -54,11 +54,7 @@ fn outside_counter(
         .enumerate()
         .filter(|(i, _)| probe.matrix[*i][target] > probe.matrix[target][*i])
         .max_by_key(|(i, _)| probe.matrix[*i][target]);
-    Ok(best.and_then(|(_, r)| {
-        r.types
-            .first()
-            .map(|ty| (r.id.clone(), r.name.clone(), ty.clone()))
-    }))
+    Ok(best.map(|(_, r)| (r.id.clone(), r.name.clone())))
 }
 
 // A saved alternative only needs the threats used to generate its next edits.
@@ -90,7 +86,15 @@ impl Choices {
     }
 }
 
-fn candidates(draft: &Draft, choices: &Choices) -> Result<Vec<(String, String, Draft)>, String> {
+// Each exception admits a form outside the cup's types. Limit how far a
+// result can move from the theme of the starting rules.
+const MAX_EXCEPTIONS: usize = 3;
+
+fn candidates(
+    draft: &Draft,
+    choices: &Choices,
+    admit: bool,
+) -> Result<Vec<(String, String, Draft)>, String> {
     let mut edits = vec![];
     let ids = eligible(draft)?;
     let field: HashSet<_> = ids.iter().map(String::as_str).collect();
@@ -108,7 +112,11 @@ fn candidates(draft: &Draft, choices: &Choices) -> Result<Vec<(String, String, D
     if let Some(ban) = draft.bans.first() {
         let mut trial = draft.clone();
         trial.bans.remove(0);
-        edits.push(("unban".into(), format!("Remove the {ban} ban"), trial));
+        let gm = snapshot()?;
+        let name = gm
+            .pokemon_by_id(ban)
+            .map_or(ban.as_str(), |p| &p.species_name);
+        edits.push(("unban".into(), format!("Lift the {name} ban"), trial));
     }
     for (id, label, flag) in [
         ("shadows", "Shadows", draft.shadows),
@@ -123,16 +131,11 @@ fn candidates(draft: &Draft, choices: &Choices) -> Result<Vec<(String, String, D
         let verb = if flag { "Ban" } else { "Allow" };
         edits.push((id.into(), format!("{verb} {label}"), trial));
     }
-    if draft.types.len() > 1 {
-        let mut trial = draft.clone();
-        let ty = trial.types.remove(0);
-        edits.push((
-            "remove-type".into(),
-            format!("Remove {ty} from allowed types"),
-            trial,
-        ));
-    }
-    if let Some((id, name, ty)) = outside_counter(draft, &field, &choices.leader)? {
+    if let Some((id, name)) = admit
+        .then(|| outside_counter(draft, &field, &choices.leader))
+        .transpose()?
+        .flatten()
+    {
         let mut trial = draft.clone();
         trial.exceptions.push(id);
         edits.push((
@@ -140,9 +143,6 @@ fn candidates(draft: &Draft, choices: &Choices) -> Result<Vec<(String, String, D
             format!("Admit {name} by exception"),
             trial,
         ));
-        let mut trial = draft.clone();
-        trial.types.push(ty.clone());
-        edits.push(("add-type".into(), format!("Allow the {ty} type"), trial));
     }
     Ok(edits)
 }
@@ -226,8 +226,7 @@ fn edit_count(start: &Draft, end: &Draft) -> usize {
         a.iter().filter(|id| !b.contains(id)).count()
             + b.iter().filter(|id| !a.contains(id)).count()
     };
-    changes(&start.types, &end.types)
-        + changes(&start.bans, &end.bans)
+    changes(&start.bans, &end.bans)
         + changes(&start.exceptions, &end.exceptions)
         + usize::from(start.shadows != end.shadows)
         + usize::from(start.megas != end.megas)
@@ -244,14 +243,12 @@ struct Branch {
 #[derive(Default)]
 struct Frontier {
     pending: Vec<Branch>,
-    expanded: HashSet<(Vec<String>, bool, bool)>,
+    expanded: HashSet<(bool, bool)>,
 }
 
 impl Frontier {
-    fn profile(draft: &Draft) -> (Vec<String>, bool, bool) {
-        let mut types = draft.types.clone();
-        types.sort();
-        (types, draft.shadows, draft.megas)
+    fn profile(draft: &Draft) -> (bool, bool) {
+        (draft.shadows, draft.megas)
     }
 
     fn next(
@@ -357,7 +354,12 @@ pub fn optimize_until(
         let mut tests = vec![];
         // A serial search reads the earlier reports before this error.
         let mut failure = None;
-        for (mut id, mut action, revised) in candidates(rules, choices)? {
+        let added = rules
+            .exceptions
+            .iter()
+            .filter(|id| !draft.exceptions.contains(id))
+            .count();
+        for (mut id, mut action, revised) in candidates(rules, choices, added < MAX_EXCEPTIONS)? {
             if edit_count(draft, &revised) != edits {
                 continue;
             }
@@ -481,6 +483,32 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_result_admits_at_most_three_new_exceptions() {
+        let draft = Draft::default();
+        let (_, search) = optimize_with_report(&draft).unwrap();
+        let added = |trial: &Trial| {
+            trial
+                .draft
+                .exceptions
+                .iter()
+                .filter(|id| !draft.exceptions.contains(id))
+                .count()
+        };
+        assert!(
+            search
+                .trials
+                .iter()
+                .all(|trial| added(trial) <= MAX_EXCEPTIONS)
+        );
+        assert!(
+            search
+                .trials
+                .iter()
+                .any(|trial| added(trial) == MAX_EXCEPTIONS)
+        );
+    }
+
     fn small_field(ids: &[&str]) -> Draft {
         Draft {
             types: vec![],
@@ -558,7 +586,7 @@ mod tests {
         }"#).unwrap();
         let report = analyze(&draft).unwrap();
         assert_eq!(report.threats[0].id, "primeape_shadow");
-        let edits = candidates(&draft, &Choices::from_report(&draft, &report)).unwrap();
+        let edits = candidates(&draft, &Choices::from_report(&draft, &report), true).unwrap();
         assert!(edits.iter().any(|(id, _, _)| id == "exception"));
         assert!(
             !edits
@@ -702,10 +730,14 @@ mod tests {
                 .filter(|t| t.edits == 1)
                 .all(|single| compare_gaps(&best.balance, &single.balance).is_lt())
         );
+        // The allowed and excluded types set the theme of the cup.
+        for trial in &trials {
+            assert_eq!(trial.draft.types, draft.types, "{}", trial.id);
+            assert_eq!(trial.draft.excluded_types, draft.excluded_types);
+        }
         let exception = trials.iter().find(|e| e.id == "exception").unwrap();
         assert_eq!(exception.draft.exceptions.len(), 1);
         assert!(!exception.improves_all);
-        assert!(trials.iter().any(|t| t.id == "add-type" && t.improves_all));
         assert_eq!(exception.pairs, 335 * 334 / 2);
         let report = analyze(&exception.draft).unwrap();
         assert_eq!(exception.hard_pairs, report.hard_pairs);

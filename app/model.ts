@@ -50,6 +50,17 @@ export const Suggestions = S.Struct({
 const Saved = S.Struct({ id: S.String, draft: Draft })
 export const Revision = S.Struct({ ...Saved.fields, parent: S.NullOr(S.String), created: S.String })
 export const Revisions = S.Array(Revision)
+/** Map each revision ID to the ID of the first revision in its format. */
+export function projectRoots(revisions: typeof Revisions.Type) {
+  // History is newest first. Resolve parents before children, including branches.
+  const roots = new Map<string, string>()
+  for (let i = revisions.length - 1; i >= 0; i--) {
+    const { id, parent } = revisions[i]
+    roots.set(id, parent ? roots.get(parent) ?? parent : id)
+  }
+  return roots
+}
+const Deletion = S.Struct({ id: S.String, name: S.String, ids: strings, busy: S.Boolean, error: S.String })
 export const Community = S.Array(S.Struct({
   id: S.String, author: S.String, source: S.String, snapshot: S.String, draft: Draft
 }))
@@ -164,7 +175,7 @@ export const Model = S.Struct({
   exchanging: S.Boolean, preview: S.String,
   published: S.NullOr(Published), link: S.String, formatPreview: S.NullOr(FormatPreview),
   tool: S.NullOr(ToolTab), fields: ToolFields, checking: S.Boolean, result: S.NullOr(Result),
-  saving: S.Boolean, saveError: S.String, exchange: S.String, editingMoves: S.NullOr(MoveSet),
+  saving: S.Boolean, saveError: S.String, deletion: S.NullOr(Deletion), exchange: S.String, editingMoves: S.NullOr(MoveSet),
   round: S.Number, page: S.Number, matchPage: S.Number,
   tab: Tab, typeFilter: TypeFilter, ruleSection: S.NullOr(RuleSection), query: S.String, selected: S.String,
   matchQuery: S.String, matchFilter: MatchFilter, opponent: S.String,
@@ -203,6 +214,7 @@ export const Msg = UiSchema.TaggedEnum({
   Failed: { version: S.Number, message: S.String },
   Save: { asNew: S.Boolean }, Saved: { revision: Saved }, SaveFailed: { message: S.String },
   History: {}, Listed: { revisions: Revisions }, ListFailed: { message: S.String },
+  DeleteFormat: { open: S.Boolean }, ConfirmDelete: {}, Deleted: {}, DeleteFailed: { message: S.String },
   Open: { draft: Draft, id: S.NullOr(S.String) }, Close: {},
   Pin: {}, Unpin: {},
   RuleSection: { section: S.NullOr(RuleSection) },
@@ -227,7 +239,7 @@ export const initial: Model = {
   updates: { open: false, previews: true, offer: null, percent: 0, message: "", stage: "idle" },
   publication: disconnected, suggestions: null, library: null, revisions: null, libraryError: "", community: null, communityError: "",
   published: null, link: "", formatPreview: null,
-  libraryQuery: "", saving: false, saveError: "", exchange: "", exchanging: false, preview: "", editingMoves: null,
+  libraryQuery: "", saving: false, saveError: "", deletion: null, exchange: "", exchanging: false, preview: "", editingMoves: null,
   tool: null, fields: tools, checking: false, result: null,
   round: 1, page: 0, matchPage: 0,
   tab: "Rankings", typeFilter: "types", ruleSection: null, query: "", selected: "",
