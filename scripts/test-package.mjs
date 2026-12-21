@@ -43,7 +43,7 @@ if (process.platform === "win32") {
 try {
   assert(existsSync(app), "Cannot find the installed desktop app.")
   const tree = join(home, "tree.json")
-  const args = ["--", "--scale", "1", "--realtime", "--at", "8", "--tree", tree, "--snap", join(home, "cup.png")]
+  const args = ["--scale", "1", "--realtime", "--at", "8", "--tree", tree, "--snap", join(home, "cup.png")]
   const script = join(home, "format.events")
   const click = (t, key) => ({ t, type: "click", key, wait_s: 30 })
   const start = [click(0.2, "start-willpower"), { t: 0.5, type: "move", key: "field-334", wait_s: 60 }]

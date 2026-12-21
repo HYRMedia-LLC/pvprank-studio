@@ -26,14 +26,14 @@ pub enum Action {
     Disconnect,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Ranked {
     pub species_id: String,
     pub moveset: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Clone, Serialize, Deserialize)]
 #[serde(
     tag = "stage",
     rename_all = "camelCase",

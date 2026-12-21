@@ -1,0 +1,20 @@
+[
+  { "type": "bug", "color": "#93a33d" },
+  { "type": "dark", "color": "#8d7682" },
+  { "type": "dragon", "color": "#7662c8" },
+  { "type": "electric", "color": "#e3b633" },
+  { "type": "fairy", "color": "#d575a4" },
+  { "type": "fighting", "color": "#cc634e" },
+  { "type": "fire", "color": "#e67c3c" },
+  { "type": "flying", "color": "#8299ce" },
+  { "type": "ghost", "color": "#8464a4" },
+  { "type": "grass", "color": "#64ad66" },
+  { "type": "ground", "color": "#bc9063" },
+  { "type": "ice", "color": "#53b5c4" },
+  { "type": "normal", "color": "#9a9da6" },
+  { "type": "poison", "color": "#aa69b9" },
+  { "type": "psychic", "color": "#dd6488" },
+  { "type": "rock", "color": "#b1a166" },
+  { "type": "steel", "color": "#738fa3" },
+  { "type": "water", "color": "#518fc8" }
+]

@@ -39,16 +39,20 @@ It also checks the publication preview and saves the required roster rules local
 The test does not send a format to PvPRank.
 
 Use `npm run package` to build a local desktop package for the current operating system.
+It runs [scripts/package.sh](scripts/package.sh) on `target/release/studio-desktop` and writes the package to `dist`.
+Windows needs WiX 6. Linux needs `appimagetool`.
 An ad hoc macOS signature is for local testing only. The [release checks](#k-qualify-a-build) still apply.
 
 ### Check the desktop icon
 
-Edit [AppIcon.icon](app/AppIcon.icon) in Icon Composer. Check the shield and all three plates
+Edit [AppIcon.icon](crates/desktop/assets/AppIcon.icon) in Icon Composer. Check the shield and all three plates
 in the default, dark, and tinted previews. Export the default macOS icon at 512 × 512 pixels
-to `dist/icon.png`. Convert it to 8-bit sRGB for the static icon in Rune packages.
+to `dist/icon.png`. Convert it to 8-bit sRGB for the window icon on Windows and Linux.
+Then make the Windows and Linux package icons from it, and commit all three files.
 
 ```sh
-sips -m "/System/Library/ColorSync/Profiles/sRGB Profile.icc" dist/icon.png --out app/AppIcon.png
+sips -m "/System/Library/ColorSync/Profiles/sRGB Profile.icc" dist/icon.png --out crates/desktop/assets/AppIcon.png
+scripts/make-icons.sh
 ```
 
 To check the layered icon on a Mac, use Xcode 26 or later. After the native test, run

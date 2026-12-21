@@ -31,7 +31,6 @@ const rerun = t => [
   click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-true", wait_s: 90 }
 ]
 const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
-const bundle = join(home, "app.js")
 
 function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false } = {}) {
   const path = join(home, name)
@@ -43,8 +42,8 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
     launch.push(click(scroll ? 0.5 : 0.1, "start-willpower"), awaitField(scroll ? 0.8 : 0.5, 334))
   }
   writeFileSync(path + ".events", JSON.stringify([...launch, ...events]))
-  run(bin("studio-desktop"), ["--size", size, "--theme", theme, bundle,
-    "--", "--scale", String(scale), ...(process.platform === "darwin" ? ["--chrome"] : []), "--realtime", "--script", path + ".events", "--at", String(at),
+  run(bin("studio-desktop"), ["--size", size, "--theme", theme,
+    "--scale", String(scale), ...(process.platform === "darwin" ? ["--chrome"] : []), "--realtime", "--script", path + ".events", "--at", String(at),
     "--tree", path + ".json", "--snap", path + ".png"])
   const tree = read(path + ".json")
   if (proof) {
@@ -225,7 +224,6 @@ function checkRankings(view, report) {
 
 try {
   run("cargo", ["build", "--locked", "--release", "-p", "studio-desktop", "-p", "studio-cli"], { stdio: "inherit" })
-  run(process.execPath, ["node_modules/@just-be/effect-rune/cli/main.js", "bundle", "app/main.ts", "-o", bundle, "--no-sourcemap"])
   const original = "examples/willpower.json"
   const revised = "examples/charm.json"
   const base = cli(["analyze", original, "--matrix"])

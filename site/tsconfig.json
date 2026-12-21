@@ -1,9 +1,4 @@
 {
   "extends": "../tsconfig.json",
-  "compilerOptions": {
-    "lib": ["es2023", "dom"],
-    "types": ["node"],
-    "resolveJsonModule": true
-  },
   "include": ["**/*.ts"]
 }

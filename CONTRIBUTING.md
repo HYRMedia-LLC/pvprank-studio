@@ -35,7 +35,7 @@ node scripts/github-settings.mjs --check
 
 The check reports each live setting that differs from the files. A ruleset that is not in the files is also drift.
 Workflows can use only GitHub actions and `Swatinem/rust-cache`, pinned to a full commit SHA.
-Dependabot proposes updates each month. Update the Rune, effect-rune, and `pvpoke-rust` pins by hand.
+Dependabot proposes updates each month. Update the Rune and `pvpoke-rust` pins by hand.
 CodeQL default setup must stay off. While it is on, GitHub rejects the results of the [CodeQL workflow](.github/workflows/codeql.yml). The script turns default setup off, and the check reports it as drift if it is on.
 
 To move from default setup to the workflow, do these steps in this order:

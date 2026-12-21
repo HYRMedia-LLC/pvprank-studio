@@ -1,0 +1,250 @@
+//! Formats and history: community and PvPRank formats, file import and export.
+
+use rune::{FileDialogOptions, Tx};
+use std::path::PathBuf;
+use studio_formats::Draft;
+use studio_library::Library as Revisions;
+
+use super::cup::compute;
+use super::*;
+
+/// The title of each import dialog.
+pub fn import_title(kind: ImportKind) -> &'static str {
+    match kind {
+        ImportKind::Project => "Import Studio project",
+        ImportKind::Pvpoke => "Import PvPoke settings",
+        ImportKind::Pvprank => "Import PvPRank format",
+    }
+}
+
+/// The name of each export and the file name Studio suggests.
+pub fn export_file(kind: ExportKind) -> (&'static str, &'static str) {
+    match kind {
+        ExportKind::Project => ("Studio project", "project.json"),
+        ExportKind::Pvpoke => ("PvPoke JSON", "cup.json"),
+        ExportKind::Rankings => ("Rankings CSV", "rankings.csv"),
+        ExportKind::Matrix => ("Matrix CSV", "matrix.csv"),
+        ExportKind::Rulesheet => ("Rulesheet", "rulesheet.md"),
+        ExportKind::Report => ("Balance report", "report.md"),
+        ExportKind::Search => ("GO search", "search.txt"),
+        ExportKind::Licenses => ("Save licenses", "licenses.txt"),
+    }
+}
+
+/// What an import or a format fetch gives.
+enum Imported {
+    /// A format to review before it opens.
+    Preview(FormatPreview),
+    /// A format to open: a saved revision, or a local draft.
+    Open(Draft, Option<String>),
+    /// A message, such as a file that is too large.
+    Message(String),
+}
+
+fn preview(draft: Draft) -> Result<Imported, String> {
+    let count = studio_formats::eligible(&draft)?.len();
+    Ok(Imported::Preview(FormatPreview { draft, count }))
+}
+
+fn read_import(kind: ImportKind, path: PathBuf) -> Result<Imported, String> {
+    let file = std::fs::metadata(&path).ok();
+    if !file.is_some_and(|f| f.is_file() && f.len() <= 4 * 1024 * 1024) {
+        return Ok(Imported::Message(
+            "Import failed. Select a file of 4 MiB or less.".into(),
+        ));
+    }
+    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
+    match kind {
+        ImportKind::Pvprank => preview(studio_formats::import_pvprank(&text)?),
+        ImportKind::Project => {
+            let revision = Revisions::open()?.import_project(&text)?;
+            Ok(Imported::Open(revision.draft, Some(revision.id)))
+        }
+        ImportKind::Pvpoke => Ok(Imported::Open(studio_formats::import_pvpoke(&text)?, None)),
+    }
+}
+
+/// The text of export `kind`. `revision` is the saved revision of the rules, if any.
+fn export_text(
+    draft: &Draft,
+    kind: ExportKind,
+    revision: Option<String>,
+) -> Result<String, String> {
+    let failed = |e: String| format!("Export failed. {e}");
+    match kind {
+        ExportKind::Project => match revision {
+            None => Err("Save a revision before you export a project.".into()),
+            Some(id) => Revisions::open()
+                .and_then(|db| db.export_project(&id))
+                .map_err(failed),
+        },
+        ExportKind::Pvpoke => studio_formats::export_pvpoke(draft).map_err(failed),
+        _ => compute(|| {
+            if let Some(id) = &revision
+                && !Revisions::open()?
+                    .history()?
+                    .iter()
+                    .any(|r| &r.id == id && r.draft == *draft)
+            {
+                return Err("Save the current rules before exporting this revision.".into());
+            }
+            studio_exchange::export(draft, kind.label(), revision.as_deref())
+        })
+        .map_err(failed),
+    }
+}
+
+impl Studio {
+    /// Reads the community formats.
+    pub(super) fn browse_community(&mut self) {
+        self.spawn(studio_exchange::community, |s, cups, _| match cups {
+            Ok(cups) => s.community = Some(cups),
+            Err(e) => s.community_error = e,
+        });
+    }
+
+    pub fn library_tab(&mut self, tab: Library) {
+        if self.exchanging {
+            return;
+        }
+        self.library = Some(tab);
+        self.exchange.clear();
+        self.community_error.clear();
+        if tab == Library::Community && self.community.is_none() {
+            self.browse_community();
+        }
+    }
+
+    /// Opens the import sheet.
+    pub fn import_rules(&mut self) {
+        self.library = Some(Library::Import);
+        self.exchange.clear();
+        self.format_preview = None;
+    }
+
+    /// The end of an exchange: `message` shows, if any.
+    fn exchanged(&mut self, message: String) {
+        self.exchange = message;
+        self.exchanging = false;
+    }
+
+    fn imported(&mut self, imported: Result<Imported, String>, failure: &str) {
+        match imported {
+            Ok(Imported::Preview(preview)) => {
+                self.library = Some(Library::PvPRank);
+                self.format_preview = Some(preview);
+                self.exchanged(String::new());
+            }
+            Ok(Imported::Open(draft, id)) => self.open_format(draft, id),
+            Ok(Imported::Message(message)) => self.exchanged(message),
+            Err(e) => self.exchanged(format!("{failure}{e}")),
+        }
+    }
+
+    /// Asks for a file of `kind` and imports it.
+    pub fn import(&mut self, kind: ImportKind, tx: &mut Tx) {
+        self.exchanging = true;
+        self.exchange = "Select a file.".into();
+        let options = FileDialogOptions {
+            title: import_title(kind).into(),
+            ..Default::default()
+        }
+        .filter("JSON", &["json"]);
+        tx.open_file(options, move |s: &mut Studio, picked, _| match picked {
+            Ok(None) => s.exchanged(String::new()),
+            Err(e) => s.exchanged(format!("Import failed. {e}")),
+            Ok(Some(path)) => s.spawn(
+                move || read_import(kind, path),
+                |s, imported, _| s.imported(imported, "Import failed. "),
+            ),
+        });
+    }
+
+    /// Lists the formats published on PvPRank.
+    pub fn browse_published(&mut self) {
+        self.exchanging = true;
+        self.exchange = "Loading public formats…".into();
+        self.spawn(studio_exchange::published, |s, entries, _| match entries {
+            Ok(entries) => {
+                s.published = Some(entries);
+                s.exchanged(String::new());
+            }
+            Err(e) => s.exchanged(e),
+        });
+    }
+
+    /// The designer typed a PvPRank link.
+    pub fn link_edited(&mut self) {
+        self.exchange.clear();
+    }
+
+    /// Reads the PvPRank format at `link` and previews it.
+    pub fn fetch_format(&mut self, link: String) {
+        self.exchanging = true;
+        self.exchange = "Loading format…".into();
+        self.spawn(
+            move || studio_exchange::import_published(&link).and_then(preview),
+            |s, imported, _| s.imported(imported, ""),
+        );
+    }
+
+    pub fn back_to_formats(&mut self) {
+        self.format_preview = None;
+        self.exchange.clear();
+    }
+
+    /// Exports the rules as `kind`. A GO search shows a preview first; the rest ask where to save.
+    pub fn export(&mut self, kind: ExportKind) {
+        self.exchanging = true;
+        self.exchange = "Preparing export…".into();
+        set_text(&mut self.search_preview, "");
+        let (draft, revision) = (self.draft(), self.current_revision());
+        self.spawn(
+            move || export_text(&draft, kind, revision),
+            move |s, text, tx| match text {
+                Ok(text) if kind == ExportKind::Search => {
+                    set_text(&mut s.search_preview, &text);
+                    s.exchanged(String::new());
+                }
+                Ok(text) => s.write(kind, text, tx),
+                Err(e) => s.exchanged(e),
+            },
+        );
+    }
+
+    /// Saves the previewed GO search.
+    pub fn save_search(&mut self, tx: &mut Tx) {
+        self.exchanging = true;
+        self.exchange = "Choose a location.".into();
+        let text = self.search_preview.text.clone();
+        self.write(ExportKind::Search, text, tx);
+    }
+
+    /// Asks where to save `text`, then writes it.
+    fn write(&mut self, kind: ExportKind, text: String, tx: &mut Tx) {
+        let (title, name) = export_file(kind);
+        let extension = name.split('.').nth(1).unwrap_or_default();
+        let options = FileDialogOptions {
+            title: if kind == ExportKind::Licenses {
+                title.into()
+            } else {
+                format!("Export {title}")
+            },
+            file_name: Some(name.into()),
+            ..Default::default()
+        }
+        .filter(title, &[extension]);
+        tx.save_file(options, move |s: &mut Studio, picked, _| {
+            let message = match picked {
+                Ok(None) => String::new(),
+                Err(e) => format!("Export failed. {e}"),
+                Ok(Some(path)) => match std::fs::write(&path, text) {
+                    Ok(()) if kind == ExportKind::Licenses => "Saved licenses.".into(),
+                    Ok(()) => format!("Saved {title}."),
+                    Err(e) => format!("Export failed. {e}"),
+                },
+            };
+            s.exchanged(message);
+        });
+    }
+}

@@ -1,5 +1,5 @@
-# Security updates use the same rules. Update the Rune, effect-rune, and engine pins by hand:
-# they must move together, and AGENTS.md requires a result comparison before an engine update.
+# Security updates use the same rules. Update the Rune and engine pins by hand: the Rune crates
+# and patches must move together, and AGENTS.md requires a result comparison before an engine update.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -16,7 +16,6 @@ updates:
       interval: monthly
     labels: [dependencies]
     ignore:
-      - dependency-name: "@just-be/effect-rune"
       # CI and the scripts run on Node 24. Keep the types on the same major version.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
@@ -30,8 +29,6 @@ updates:
     labels: [dependencies]
     ignore:
       - dependency-name: pvpoke-rust
-      - dependency-name: effect-rune
-      - dependency-name: effect-rune-runner
       - dependency-name: rune
       - dependency-name: wgpu-hal
       - dependency-name: naga

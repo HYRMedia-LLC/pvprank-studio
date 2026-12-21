@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# Makes PvPRank Studio.app from the desktop binary. Run it from the repository root.
 set -euo pipefail
 runner="${1:?Pass the Studio runner path}"
 out="${2:?Pass the output directory}"
@@ -13,11 +14,52 @@ if [[ -e "$out/PvPRank Studio.app" ]]; then
   exit 1
 fi
 
-# Rune creates the bundle with a static icon. Install the Icon Composer
-# catalog and the legacy ICNS before the final signature.
-npm run package -- --runner "$runner" --out "$work" --sign -
-rm "$resources/AppIcon.icns"
-xcrun actool "$PWD/app/AppIcon.icon" --compile "$resources" --platform macosx --target-device mac \
+version="$(node -p "require('./package.json').version")"
+mkdir -p "$app/Contents/MacOS" "$resources"
+cp "$runner" "$app/Contents/MacOS/pvprank-studio"
+chmod 755 "$app/Contents/MacOS/pvprank-studio"
+printf 'APPL????' > "$app/Contents/PkgInfo"
+cat > "$plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>PvPRank Studio</string>
+	<key>CFBundleExecutable</key>
+	<string>pvprank-studio</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
+	<key>CFBundleIdentifier</key>
+	<string>win.pvprank.studio</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>PvPRank Studio</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$version</string>
+	<key>CFBundleVersion</key>
+	<string>$version</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>11.0</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© $(date +%Y) HYRMedia LLC</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+	<key>NSSupportsAutomaticGraphicsSwitching</key>
+	<true/>
+</dict>
+</plist>
+PLIST
+
+# The Icon Composer catalog gives Assets.car for current macOS and AppIcon.icns for older systems.
+xcrun actool "$PWD/crates/desktop/assets/AppIcon.icon" --compile "$resources" --platform macosx --target-device mac \
   --minimum-deployment-target "$(plutil -extract LSMinimumSystemVersion raw "$plist")" \
   --app-icon AppIcon --output-partial-info-plist "$work/icon.plist" --output-format human-readable-text
 plutil -insert CFBundleIconName -string "$(plutil -extract CFBundleIconName raw "$work/icon.plist")" "$plist"

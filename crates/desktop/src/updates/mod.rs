@@ -37,19 +37,12 @@ struct Asset {
     size: u64,
 }
 
-#[derive(Serialize, Deserialize, Debug, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, PartialEq, Clone)]
 pub struct Offer {
-    version: String,
-    prerelease: bool,
-    size: u64,
-    supported: bool,
-}
-
-#[derive(Serialize)]
-#[serde(untagged)]
-pub enum Event {
-    Progress(u64),
-    Finished(String),
+    pub version: String,
+    pub prerelease: bool,
+    pub size: u64,
+    pub supported: bool,
 }
 
 fn package(version: &str, os: &str, arch: &str) -> Result<String, String> {

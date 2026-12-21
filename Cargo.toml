@@ -30,7 +30,7 @@ opt-level = 2
 [profile.test.package.pvpoke-rust]
 opt-level = 3
 
-# Cargo only reads dependency patches from the workspace root. Match the adapter's Rune revision.
+# Cargo only reads dependency patches from the workspace root. Match the Rune revision in crates/desktop.
 [patch.crates-io]
 wgpu-hal = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }
 naga = { git = "https://github.com/anomalyco/rune", rev = "45e2375524e64ba4b45ea3f1800056c8a6774f91" }

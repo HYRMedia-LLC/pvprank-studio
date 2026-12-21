@@ -7,9 +7,8 @@ This document specifies the 1.0 design. The [roadmap](ROADMAP.md) identifies the
 
 | Component | Owns | Can depend on |
 | --- | --- | --- |
-| `app/` | Effect UI model, messages, commands, subscriptions, and Rune views | Typed host services |
-| `site/` | Public guides, download links, and the Willpower Cup example | Effect UI HTML renderer, shared display values, and verified local results |
-| `crates/desktop` | Native windows, host calls, files, keychain, and job events | Effect Rune, application services |
+| `site/` | Public guides, download links, and the Willpower Cup example | Effect UI HTML renderer, the desktop type colors, and verified local results |
+| `crates/desktop` | The window, its state and views, files, keychain, menus, updates, and background jobs | Rune, Rune Kit, application services |
 | `crates/cli` | Command arguments, progress on stderr, and machine-readable results on stdout | Application services |
 | `crates/formats` | Rule validation, eligibility reasons, roster limits, and import fidelity | Public game data and the engine |
 | `crates/analysis` | Scenario plans, field models, results, diagnostics, and score explanations | Formats and the engine |
@@ -31,21 +30,21 @@ The [verification skill](.agents/skills/verify/SKILL.md) checks the guides again
 
 ## Native host
 
-Use [Effect UI](https://ui.effect.website/) for the TypeScript component model.
-Use [Effect Rune](https://github.com/just-be-dev/effect-rune) to render the components in Rune.
-Pin the adapter, its Rust host, the Rune revision, and the Effect version together.
-The native host links the public Rust library. A user does not need a web server or a separate engine installation.
+The desktop app is one Rust binary. [Rune](https://github.com/anomalyco/rune) draws the window, and Rune Kit supplies the controls.
+Pin the Rune revision in `Cargo.toml`. The binary links the public Rust library.
+A user does not need a web server or a separate engine installation.
 
-Commands send validated requests to Rust. The UI thread never waits for a battle.
-The UI owns selection, open panes, and unsaved edits. The Rust service owns job state and durable results.
-Return a request identifier with each result. Discard late results for a different revision or a superseded request.
+The `Studio` state in `crates/desktop/src/studio` holds the open format, its results, the text fields, and the panes.
+Event handlers in the views call its methods directly. Each view in `crates/desktop/src/ui` is a function of the state.
+A long operation runs on a worker thread and sends its result back through the app handle. The UI thread never waits for a battle.
+Only one ranking or optimizer job runs at a time. The optimizer stops at the next safe point when the designer selects **Stop search**.
+Each rule change increments a version. Studio discards a late result for an earlier version.
 
 ### Quick analysis in the development build
 
 The CLI writes the optional numeric matrix in rank order. Each row and column uses the same form ID.
-The desktop host encodes each rating from 0 to 1,000 as two base-36 digits.
-It sends one string per row. This keeps the full field within the JavaScript heap limit.
-The inspector decodes only the selected matchups. It reads both directions independently.
+The desktop app keeps the matrix from the analysis in memory and reads ratings from it directly.
+The inspector reads both directions of a matchup independently.
 
 ## Records and identity
 
@@ -112,7 +111,7 @@ Its private code, data, and credentials stay outside this repository.
 
 | Choice | Reason | Check |
 | --- | --- | --- |
-| Native Rune host with a direct Rust binding | A local run can work offline without a server process. | Run a clean installation without a network connection. |
+| Native Rust app on Rune | A local run can work offline without a server process, and the view calls the Rust operations without a bridge. | Run a clean installation without a network connection. |
 | One Rust implementation for both clients | A project should produce the same results in automation and on screen. | Compare normalized output for identical inputs. |
 | Immutable revisions and a separate result cache | A game update must not change an old decision. | Restore a revision after an update and rerun it. |
 | Server-generated public rankings | Players need the exact rankings that PvPRank will serve. | Review the service result before the public page changes. |

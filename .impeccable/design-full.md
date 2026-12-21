@@ -93,7 +93,7 @@ Rune supplies the platform palette. System follows the operating system. Light a
 | Text and primary button fill | primary | dark-ink | #cdd6f4 |
 | Secondary text | muted | dark-muted | #a6adc8 |
 
-In Catppuccin, use lavender for the accent, #313247 for pressed rows, and #323246 for quiet borders. The native host defines the palette in `crates/desktop/src/appearance.rs`. Use the type colors in `app/display.ts` beside the type names. Water blue identifies a type. It does not indicate selection.
+In Catppuccin, use lavender for the accent, #313247 for pressed rows, and #323246 for quiet borders. The native host defines the palette in `crates/desktop/src/appearance.rs`. Use the type colors in `crates/desktop/types.json` beside the type names. Water blue identifies a type. It does not indicate selection.
 
 ## Typography
 
@@ -111,7 +111,7 @@ Use the system font for names and instructions. Use the monospace face for score
 
 The desktop window starts at 1360 × 880 points. Check the minimum size of 1080 × 740. The sidebar and inspector start at 232 and 308 points. Give the remaining space to the results. When the results pane is narrower than 860 points, put the types below the form name.
 
-Center new format controls in a 520-point column. Show the 18 types in three columns. Keep the eligibility count beside **Create format**. The workspace uses a 16-point gap between sections. See `app/start.ts`, `app/view.ts`, and `app/rankings.ts`.
+Center new format controls in a 520-point column. Show the 18 types in three columns. Keep the eligibility count beside **Create format**. The workspace uses a 16-point gap between sections. See `crates/desktop/src/ui/start.rs`, `crates/desktop/src/ui/workspace.rs`, and `crates/desktop/src/ui/rankings.rs`.
 
 ## Elevation & Depth
 
@@ -129,7 +129,7 @@ Use the field radius for search and type choices. Use the row radius for cup and
 - **Ranking row.** Keep the whole row selectable. Open details in the inspector. Return to the rules when the user closes details. Keep the numeric columns aligned when a name wraps or truncates.
 - **Rule group.** Keep the league, types, Shadow, and Mega controls together. Use a separate group for **Bans** and **Exceptions**. Give each remove button an accessible name that includes the form.
 
-Use native hover, keyboard focus, pressed, and disabled states. A hover effect must not replace the selection indicator. See `app/rules.ts` and `crates/desktop/src/controls.rs`.
+Use native hover, keyboard focus, pressed, and disabled states. A hover effect must not replace the selection indicator. See `crates/desktop/src/ui/rules.rs` and `crates/desktop/src/ui/mod.rs`.
 
 ## Do's and Don'ts
 
@@ -151,7 +151,7 @@ The main task is to compare a proposed rule with the current cup. Keep the rule,
 
 ## Window and navigation
 
-Use Effect UI with Rune for native desktop windows. Keep the primary workflow in one window.
+Use Rune and Rune Kit from Rust for native desktop windows. Keep the primary workflow in one window.
 
 | Area | Content and behavior |
 | --- | --- |
