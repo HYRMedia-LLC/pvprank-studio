@@ -45,31 +45,34 @@ fn reading(t: &Target) -> String {
     }
 }
 
-const METRICS: [(&str, &str, &str); 3] = [
-    (
-        "hardPairs",
-        "Hard pairs",
-        "One-sided matchups with a winning rating of 700 or more.",
-    ),
-    (
-        "pressure",
-        "Peak pressure",
-        "How strongly the most dominant form limits your choices.",
-    ),
-    (
-        "cycleExposure",
-        "Cycle exposure",
-        "How common and decisive rock-paper-scissors matchups are.",
-    ),
-];
-
-pub(super) fn target(b: &Balance, key: &str) -> Target {
-    match key {
-        "hardPairs" => b.hard_pairs,
-        "pressure" => b.pressure,
-        _ => b.cycle_exposure,
-    }
+/// A balance target: its element key, its name, what it measures, and its value in a report.
+struct Metric {
+    key: &'static str,
+    name: &'static str,
+    meaning: &'static str,
+    of: fn(&Balance) -> Target,
 }
+
+const METRICS: [Metric; 3] = [
+    Metric {
+        key: "hardPairs",
+        name: "Hard pairs",
+        meaning: "One-sided matchups with a winning rating of 700 or more.",
+        of: |b| b.hard_pairs,
+    },
+    Metric {
+        key: "pressure",
+        name: "Peak pressure",
+        meaning: "How strongly the most dominant form limits your choices.",
+        of: |b| b.pressure,
+    },
+    Metric {
+        key: "cycleExposure",
+        name: "Cycle exposure",
+        meaning: "How common and decisive rock-paper-scissors matchups are.",
+        of: |b| b.cycle_exposure,
+    },
+];
 
 pub(super) fn targets(k: &Kit, met: usize) -> El {
     let mut dots: Vec<El> = (0..METRICS.len())
@@ -150,9 +153,15 @@ pub(super) fn comparison(
         head.push(end(k, "Change", 82.0));
     }
     let mut out = vec![center().children(head), line(k)];
-    for (key, name, meaning) in METRICS {
-        let t = target(now, key);
-        let old = before.and_then(|b| target(b, key).value);
+    for Metric {
+        key,
+        name,
+        meaning,
+        of,
+    } in METRICS
+    {
+        let t = of(now);
+        let old = before.and_then(|b| of(b).value);
         let delta = t.value.zip(old).map(|(v, o)| (v - o) * 100.0);
         let change = match delta {
             None => "N/A".to_owned(),
@@ -181,7 +190,7 @@ pub(super) fn comparison(
         left.extend(gauge(k, &t, if changes { 136.0 } else { 194.0 }));
         let mut cells = vec![col().grow(1.0).shrink().min_w(0.0).gap(5.0).children(left)];
         if let Some(b) = before {
-            cells.push(end(k, reading(&target(b, key)), 66.0));
+            cells.push(end(k, reading(&of(b)), 66.0));
         }
         cells.push(
             text_label(k, reading(&t), 13.0)
@@ -222,8 +231,11 @@ pub(super) fn target_details(k: &Kit, balance: &Balance, compact: bool) -> El {
     if !compact {
         out.push(heading_at(k, "Balance targets", 15.0));
     }
-    for (key, name, meaning) in METRICS {
-        let t = target(balance, key);
+    for Metric {
+        name, meaning, of, ..
+    } in METRICS
+    {
+        let t = of(balance);
         let goal = if compact {
             format!("  ·  Goal ≤ {}", limit(t.good))
         } else {
