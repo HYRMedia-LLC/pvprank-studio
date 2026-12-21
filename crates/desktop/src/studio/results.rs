@@ -54,7 +54,7 @@ impl Studio {
     }
 
     pub fn run_rankings(&mut self) {
-        if self.job.is_none() {
+        if self.job.is_none() && !self.sheet_open() {
             self.next_version();
             self.error.clear();
             self.rank(self.draft());
@@ -238,6 +238,9 @@ impl Studio {
 
     /// Mod+F: the rankings search.
     pub fn find(&mut self, tx: &mut Tx) {
+        if self.sheet_open() {
+            return;
+        }
         self.tab = Tab::Rankings;
         tx.focus("search", false);
     }

@@ -694,15 +694,20 @@ impl Studio {
         false
     }
 
-    /// Escape closes the open rule section, then the opponent, then the Pokémon details. A
-    /// sheet in front of the workspace takes Escape itself.
-    fn escape(&mut self, tx: &mut Tx) -> bool {
-        let sheet = self.library.is_some()
+    /// A sheet is in front of the window. Rune still sends keys to `on_key` while a dialog is
+    /// open, so each shortcut and menu item checks this.
+    pub fn sheet_open(&self) -> bool {
+        self.library.is_some()
             || self.tool.is_some()
             || self.editing_moves.is_some()
             || self.updates.open
-            || self.deletion.is_some();
-        if sheet || self.screen != Screen::Workspace || !self.inspector.open {
+            || self.deletion.is_some()
+    }
+
+    /// Escape closes the open rule section, then the opponent, then the Pokémon details. A
+    /// sheet in front of the workspace takes Escape itself.
+    fn escape(&mut self, tx: &mut Tx) -> bool {
+        if self.sheet_open() || self.screen != Screen::Workspace || !self.inspector.open {
             return false;
         }
         if self.rule_section.is_some() && !self.details {
@@ -792,6 +797,99 @@ mod tests {
         s.open_history();
         s.open_tools();
         assert_eq!((s.library, s.tool), (None, None));
+    }
+
+    /// The primary modifier and `c`, as Rune reports it on this platform.
+    fn chord(c: char, shift: bool) -> KeyEvent {
+        KeyEvent {
+            key: rune::Key::Command(c),
+            mods: rune::Mods {
+                shift,
+                cmd: true,
+                ctrl: !cfg!(target_os = "macos"),
+                ..rune::Mods::default()
+            },
+        }
+    }
+
+    /// Opens sheet `i` of the five sheets that can be in front of the workspace.
+    fn open_sheet(s: &mut Studio, i: usize) {
+        match i {
+            0 => s.library = Some(Library::Local),
+            1 => s.tool = Some(ToolTab::Eligibility),
+            2 => {
+                s.editing_moves = Some(MoveOverride {
+                    id: "gardevoir".into(),
+                    fast: "CHARM".into(),
+                    charged: vec![],
+                })
+            }
+            3 => s.updates.open = true,
+            _ => {
+                s.deletion = Some(Deletion {
+                    id: "1".into(),
+                    name: "Cup".into(),
+                    ids: vec!["1".into()],
+                    busy: false,
+                    error: String::new(),
+                })
+            }
+        }
+    }
+
+    #[test]
+    fn shortcuts_do_nothing_behind_a_sheet() {
+        let mut tx = Tx::default();
+        for i in 0..5 {
+            let mut s = studio();
+            s.screen = Screen::Workspace;
+            s.tab = Tab::Balance;
+            let mut renamed = s.editor.clone();
+            renamed.draft.name = "Renamed".into();
+            s.change(renamed, false);
+            s.undo();
+            s.redo();
+            open_sheet(&mut s, i);
+            assert!(s.sheet_open(), "sheet {i}");
+            let version = s.version;
+            for (c, shift) in [
+                ('f', false),
+                ('z', false),
+                ('z', true),
+                ('s', false),
+                ('r', false),
+            ] {
+                assert!(!s.on_key(&chord(c, shift), &mut tx), "sheet {i}: {c}");
+            }
+            // The commands also refuse when a control calls them.
+            s.find(&mut tx);
+            s.undo();
+            s.redo();
+            s.save(false);
+            s.run_rankings();
+            assert_eq!(s.tab, Tab::Balance, "sheet {i}");
+            assert_eq!((s.past.len(), s.future.len()), (1, 0), "sheet {i}");
+            assert_eq!(s.editor.draft.name, "Renamed", "sheet {i}");
+            assert!(!s.saving, "sheet {i}");
+            assert_eq!((s.version, s.job), (version, None), "sheet {i}");
+            assert!(s.sheet_open(), "sheet {i}");
+            for menu in menus::menus(&s) {
+                for entry in menu.entries {
+                    if let menus::MenuEntry::Item { label, enabled, .. } = entry {
+                        assert!(!enabled, "sheet {i}: {label}");
+                    }
+                }
+            }
+        }
+        // With no sheet, Find and Undo act.
+        let mut s = studio();
+        s.screen = Screen::Workspace;
+        s.tab = Tab::Balance;
+        s.change(s.editor.clone(), false);
+        assert!(s.on_key(&chord('z', false), &mut tx));
+        assert!(s.past.is_empty());
+        s.find(&mut tx);
+        assert_eq!(s.tab, Tab::Rankings);
     }
 
     #[test]

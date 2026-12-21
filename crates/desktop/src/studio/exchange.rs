@@ -103,14 +103,19 @@ fn replace_file(path: &Path, write: impl FnOnce(&mut File) -> io::Result<()>) ->
         Some(p) if !p.as_os_str().is_empty() => p,
         _ => Path::new("."),
     };
-    let mut temp = tempfile::NamedTempFile::new_in(folder)?;
-    // A temporary file is private. Keep the permissions of the old file, or use the usual ones.
+    let mut builder = tempfile::Builder::new();
+    // A temporary file is private. A new file gets 0666 less the umask, as `fs::write` gives,
+    // and an old file keeps its permissions.
     #[cfg(unix)]
-    {
+    let old = {
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(path).map_or(0o644, |m| m.permissions().mode());
-        temp.as_file()
-            .set_permissions(std::fs::Permissions::from_mode(mode))?;
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+        std::fs::metadata(path).ok().map(|m| m.permissions())
+    };
+    let mut temp = builder.tempfile_in(folder)?;
+    #[cfg(unix)]
+    if let Some(permissions) = old {
+        temp.as_file().set_permissions(permissions)?;
     }
     write(temp.as_file_mut())?;
     temp.as_file().sync_all()?;
@@ -309,5 +314,26 @@ mod tests {
         replace_file(&path, |file| file.write_all(b"new")).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
         assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 1);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_export_keeps_the_mode_of_the_old_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("project.json");
+        let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        std::fs::write(&path, "old").unwrap();
+        for restricted in [0o600, 0o640, 0o400] {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(restricted)).unwrap();
+            replace_file(&path, |file| file.write_all(b"new")).unwrap();
+            assert_eq!(mode(&path), restricted);
+        }
+        // A new file gets the same mode as `fs::write` gives under this umask.
+        let usual = folder.path().join("usual.txt");
+        std::fs::write(&usual, "").unwrap();
+        let new = folder.path().join("new.csv");
+        replace_file(&new, |file| file.write_all(b"new")).unwrap();
+        assert_eq!(mode(&new), mode(&usual));
     }
 }

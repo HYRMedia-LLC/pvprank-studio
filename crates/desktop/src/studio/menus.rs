@@ -23,8 +23,7 @@ pub enum MenuEntry {
 /// The menus, with each item's state now.
 pub fn menus(s: &Studio) -> Vec<Menu> {
     let workspace = s.screen == Screen::Workspace;
-    // A sheet in front of the window: Software updates or a delete confirmation.
-    let open = s.updates.open || s.deletion.is_some();
+    let open = s.sheet_open();
     let item = |label, keys, enabled, run| MenuEntry::Item {
         label,
         keys,
@@ -99,12 +98,9 @@ pub fn menus(s: &Studio) -> Vec<Menu> {
         },
         Menu {
             title: "Help",
-            entries: vec![item(
-                "Software updates…",
-                None,
-                s.deletion.is_none(),
-                |s, _| s.show_updates(true),
-            )],
+            entries: vec![item("Software updates…", None, !open, |s, _| {
+                s.show_updates(true)
+            })],
         },
     ]
 }

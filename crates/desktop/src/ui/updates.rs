@@ -72,7 +72,7 @@ pub fn updates(v: &V) -> Option<El> {
         if u.stage == UpdateStage::Installing {
             body.push(note(k, "Keep Studio open. Follow any installer prompts.").max_lines(2));
         }
-        if !block.is_empty()
+        if let Some(block) = &block
             && ((u.stage == UpdateStage::Available && supported)
                 || (u.stage == UpdateStage::Installed && app.mac))
         {
@@ -109,14 +109,14 @@ pub fn updates(v: &V) -> Option<El> {
         if u.stage == UpdateStage::Installed && app.mac {
             actions.push(
                 button(k, "restart-studio", "Restart Studio")
-                    .disabled(!block.is_empty())
+                    .disabled(block.is_some())
                     .variant(ButtonVariant::Submit)
                     .on(|s, _| s.restart()),
             );
         } else if u.stage == UpdateStage::Available && supported {
             actions.push(
                 button(k, "install-update", "Download and install")
-                    .disabled(!block.is_empty())
+                    .disabled(block.is_some())
                     .variant(ButtonVariant::Submit)
                     .on(|s, _| s.install_update()),
             );

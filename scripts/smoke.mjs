@@ -487,10 +487,18 @@ try {
     { t: 2, type: "move", key: "confirm-delete", wait_s: 30 }
   ], 2.6, { fresh: true }).has("Delete Willpower Six?", lost)
   // Dismissing the right-click menu does nothing. On macOS and Windows the menu asks first.
-  const dismissed = render("delete-menu-cancel", [
-    { ...click(0.6, "recent-" + copyIds[0]), button: "secondary" }, { t: 0.8, type: "menu-cancel" }
-  ], 1.6, { fresh: true })
+  // Linux has no native pop-up menu, so a right-click opens the confirmation. Cancel it there.
+  const rightClick = { ...click(0.6, "recent-" + copyIds[0]), button: "secondary" }
+  const dismissed = process.platform === "linux"
+    ? render("delete-menu-cancel", [
+      rightClick, { t: 0.8, type: "move", key: "cancel-delete", wait_s: 30 }, click(1, "cancel-delete")
+    ], 1.8, { fresh: true })
+    : render("delete-menu-cancel", [rightClick, { t: 0.8, type: "menu-cancel" }], 1.6, { fresh: true })
   assert(!dismissed.element("confirm-delete") && !dismissed.element("run"))
+  if (process.platform === "linux") {
+    assert(dismissed.element("recent-" + copyIds[0]))
+    assert(cli(["history"]).some(r => r.id === copyIds[0]))
+  }
   // Right-click the sidebar entry. Studio deletes the format without opening it.
   const deleted = render("deleted", [
     { ...click(0.6, "recent-" + copyIds[0]), button: "secondary" }, { t: 0.8, type: "menu-pick", id: "delete" },

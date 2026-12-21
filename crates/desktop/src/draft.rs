@@ -69,15 +69,89 @@ pub fn named(draft: &Draft) -> Draft {
     }
 }
 
-pub fn gardevoir_ban(editor: &Editor, choice: &str) -> Editor {
+const GARDEVOIR: [&str; 2] = ["gardevoir", "gardevoir_shadow"];
+
+/// The Gardevoir form bans.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GardevoirForms {
+    /// Regular Gardevoir is banned. Shadow Gardevoir can enter.
+    Banned,
+    /// Shadow Gardevoir is banned. Regular Gardevoir can enter.
+    Regular,
+    /// No Gardevoir ban.
+    Both,
+}
+
+impl GardevoirForms {
+    pub const ALL: [Self; 3] = [Self::Banned, Self::Regular, Self::Both];
+
+    /// The bans of `draft`.
+    pub fn of(draft: &Draft) -> Self {
+        if draft.bans.iter().any(|b| b == "gardevoir") {
+            Self::Banned
+        } else if draft.bans.iter().any(|b| b == "gardevoir_shadow") {
+            Self::Regular
+        } else {
+            Self::Both
+        }
+    }
+}
+
+/// The fast move of both Gardevoir forms.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GardevoirFast {
+    /// The engine chooses the moves.
+    Auto,
+    Confusion,
+    Charm,
+    /// Other move overrides that no choice gives.
+    Custom,
+}
+
+impl GardevoirFast {
+    /// The choices that the editor shows.
+    pub const CHOICES: [Self; 3] = [Self::Auto, Self::Confusion, Self::Charm];
+
+    fn move_id(self) -> Option<&'static str> {
+        match self {
+            Self::Confusion => Some("CONFUSION"),
+            Self::Charm => Some("CHARM"),
+            Self::Auto | Self::Custom => None,
+        }
+    }
+
+    /// The Gardevoir move overrides of `draft`.
+    pub fn of(draft: &Draft) -> Self {
+        let moves: Vec<_> = draft
+            .moves
+            .iter()
+            .filter(|o| GARDEVOIR.contains(&o.id.as_str()))
+            .collect();
+        let Some(first) = moves.first() else {
+            return Self::Auto;
+        };
+        let preset = moves.len() == 2
+            && moves.iter().all(|o| {
+                o.fast == first.fast
+                    && o.charged.iter().any(|c| c == "SYNCHRONOISE")
+                    && o.charged.iter().any(|c| c == "TRIPLE_AXEL")
+            });
+        Self::CHOICES
+            .into_iter()
+            .find(|c| preset && c.move_id() == Some(first.fast.as_str()))
+            .unwrap_or(Self::Custom)
+    }
+}
+
+pub fn gardevoir_ban(editor: &Editor, choice: GardevoirForms) -> Editor {
     let mut bans: Vec<String> = ids(&editor.bans)
         .into_iter()
-        .filter(|id| id != "gardevoir" && id != "gardevoir_shadow")
+        .filter(|id| !GARDEVOIR.contains(&id.as_str()))
         .collect();
     match choice {
-        "ban" => bans.insert(0, "gardevoir".into()),
-        "regular" => bans.insert(0, "gardevoir_shadow".into()),
-        _ => {}
+        GardevoirForms::Banned => bans.insert(0, "gardevoir".into()),
+        GardevoirForms::Regular => bans.insert(0, "gardevoir_shadow".into()),
+        GardevoirForms::Both => {}
     }
     Editor {
         bans: bans.join(", "),
@@ -85,12 +159,14 @@ pub fn gardevoir_ban(editor: &Editor, choice: &str) -> Editor {
     }
 }
 
-pub fn gardevoir_move(editor: &Editor, fast: &str) -> Editor {
-    let forms = ["gardevoir", "gardevoir_shadow"];
+/// Sets the fast move of both Gardevoir forms. Auto and Custom remove the overrides.
+pub fn gardevoir_move(editor: &Editor, fast: GardevoirFast) -> Editor {
     let mut next = editor.clone();
-    next.draft.moves.retain(|m| !forms.contains(&m.id.as_str()));
-    if fast != "auto" {
-        for id in forms {
+    next.draft
+        .moves
+        .retain(|m| !GARDEVOIR.contains(&m.id.as_str()));
+    if let Some(fast) = fast.move_id() {
+        for id in GARDEVOIR {
             next.draft.moves.push(MoveOverride {
                 id: id.into(),
                 fast: fast.into(),
@@ -149,13 +225,23 @@ mod tests {
     #[test]
     fn the_gardevoir_choices_replace_only_gardevoir_rules() {
         let editor = edit(&Draft::default());
+        let regular = gardevoir_ban(&editor, GardevoirForms::Regular);
+        assert_eq!(regular.bans, "gardevoir_shadow, zorua, zoroark");
         assert_eq!(
-            gardevoir_ban(&editor, "regular").bans,
-            "gardevoir_shadow, zorua, zoroark"
+            GardevoirForms::of(&inputs(&regular)),
+            GardevoirForms::Regular
         );
-        assert_eq!(gardevoir_ban(&editor, "both").bans, "zorua, zoroark");
-        let charm = gardevoir_move(&editor, "CHARM");
+        let both = gardevoir_ban(&editor, GardevoirForms::Both);
+        assert_eq!(both.bans, "zorua, zoroark");
+        assert_eq!(GardevoirForms::of(&inputs(&both)), GardevoirForms::Both);
+        let charm = gardevoir_move(&editor, GardevoirFast::Charm);
         assert_eq!(charm.draft.moves.len(), 2);
-        assert!(gardevoir_move(&charm, "auto").draft.moves.is_empty());
+        assert_eq!(GardevoirFast::of(&charm.draft), GardevoirFast::Charm);
+        let auto = gardevoir_move(&charm, GardevoirFast::Auto);
+        assert!(auto.draft.moves.is_empty());
+        assert_eq!(GardevoirFast::of(&auto.draft), GardevoirFast::Auto);
+        let mut custom = charm.draft.clone();
+        custom.moves[0].fast = "CONFUSION".into();
+        assert_eq!(GardevoirFast::of(&custom), GardevoirFast::Custom);
     }
 }

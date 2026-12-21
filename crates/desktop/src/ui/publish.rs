@@ -78,8 +78,9 @@ fn review(v: &V, run: &Run, remote: &Remote) -> El {
             note(
                 k,
                 format!(
-                    "{} official forms are not in the local run: {}. Run the local rankings again before you publish.",
+                    "{} official {} not in the local run: {}. Run the local rankings again before you publish.",
                     count(missing.len()),
+                    if missing.len() == 1 { "form is" } else { "forms are" },
                     missing.join(", ")
                 ),
             )

@@ -5,7 +5,9 @@ use rune_kit::shell::SidebarRow;
 use rune_kit::{ButtonVariant, Checkbox, ControlSize, Kit, Switch, glyphs};
 
 use super::*;
-use crate::draft::{Editor, gardevoir_ban, gardevoir_example, gardevoir_move, inputs};
+use crate::draft::{
+    Editor, GardevoirFast, GardevoirForms, gardevoir_ban, gardevoir_example, gardevoir_move, inputs,
+};
 use crate::studio::{Pokemon, RuleSection, SpeciesKind, Studio, TypeFilter};
 
 /// A handler that opens `section` of the pane, or the overview.
@@ -365,48 +367,23 @@ fn gardevoir_editor(v: &V) -> El {
     let k = v.k;
     let editor = &v.app.editor;
     let draft = inputs(editor);
-    let ban = if draft.bans.iter().any(|b| b == "gardevoir") {
-        0
-    } else if draft.bans.iter().any(|b| b == "gardevoir_shadow") {
-        1
-    } else {
-        2
-    };
-    let moves: Vec<_> = draft
-        .moves
-        .iter()
-        .filter(|o| o.id == "gardevoir" || o.id == "gardevoir_shadow")
-        .collect();
-    let preset = moves.len() == 2
-        && moves.iter().all(|o| {
-            o.fast == moves[0].fast
-                && o.charged.iter().any(|c| c == "SYNCHRONOISE")
-                && o.charged.iter().any(|c| c == "TRIPLE_AXEL")
-        });
-    let fast = if moves.is_empty() {
-        "auto".to_owned()
-    } else if preset {
-        moves[0].fast.clone()
-    } else {
-        "custom".to_owned()
-    };
-    const BANS: [&str; 3] = ["ban", "regular", "both"];
-    const MOVES: [&str; 3] = ["auto", "CONFUSION", "CHARM"];
+    let ban = GardevoirForms::of(&draft);
+    let fast = GardevoirFast::of(&draft);
     let e1 = editor.clone();
     let bans = segmented(
         &["Banned", "Regular", "Both"],
-        Some(ban),
+        GardevoirForms::ALL.iter().position(|c| *c == ban),
         "Gardevoir forms",
-        move |s, i, _| s.edit_rules(gardevoir_ban(&e1, BANS[i])),
+        move |s, i, _| s.edit_rules(gardevoir_ban(&e1, GardevoirForms::ALL[i])),
     )
     .fit()
     .build(k);
     let e2 = editor.clone();
     let moves = segmented(
         &["Auto", "Confusion", "Charm"],
-        MOVES.iter().position(|m| *m == fast),
+        GardevoirFast::CHOICES.iter().position(|c| *c == fast),
         "Gardevoir fast move",
-        move |s, i, _| s.edit_rules(gardevoir_move(&e2, MOVES[i])),
+        move |s, i, _| s.edit_rules(gardevoir_move(&e2, GardevoirFast::CHOICES[i])),
     )
     .fit()
     .build(k);
@@ -421,10 +398,10 @@ fn gardevoir_editor(v: &V) -> El {
             keyed(moves, "fast"),
             note(
                 k,
-                match fast.as_str() {
-                    "auto" => "The engine chooses moves for each form.",
-                    "CONFUSION" | "CHARM" => "Both forms use Synchronoise and Triple Axel as charged moves.",
-                    _ => "Custom moves are set. A choice here replaces them for both forms.",
+                match fast {
+                    GardevoirFast::Auto => "The engine chooses moves for each form.",
+                    GardevoirFast::Confusion | GardevoirFast::Charm => "Both forms use Synchronoise and Triple Axel as charged moves.",
+                    GardevoirFast::Custom => "Custom moves are set. A choice here replaces them for both forms.",
                 },
             ),
         ]),

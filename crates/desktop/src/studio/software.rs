@@ -21,27 +21,29 @@ impl Studio {
         )
     }
 
-    /// Why Studio cannot install the update or restart now, or nothing.
-    pub fn install_block(&self) -> String {
+    /// Why Studio cannot install the update or restart now, if it cannot.
+    pub fn install_block(&self) -> Option<String> {
         let action = if self.updates.stage == UpdateStage::Installed {
             "restarting Studio"
         } else {
             "installing the update"
         };
         if self.saving || self.job.is_some() || self.publication.busy {
-            return format!("Wait for the current task to finish before {action}.");
+            return Some(format!(
+                "Wait for the current task to finish before {action}."
+            ));
         }
         if self.screen == Screen::Setup {
-            return format!("Finish the new format or return to the league list before {action}.");
+            return Some(format!(
+                "Finish the new format or return to the league list before {action}."
+            ));
         }
         let saved = self
             .saved
             .as_ref()
             .map_or_else(Draft::default, |s| s.draft.clone());
-        if self.has_cup && self.draft() != saved {
-            return format!("Save your revision before {action}.");
-        }
-        String::new()
+        (self.has_cup && self.draft() != saved)
+            .then(|| format!("Save your revision before {action}."))
     }
 
     /// The label of the Updates button.
@@ -60,11 +62,9 @@ impl Studio {
 
     /// Opens or closes the Software updates sheet. It stays open while an update installs.
     pub fn show_updates(&mut self, open: bool) {
-        let blocked = self.updates.stage == UpdateStage::Installing
-            || self.library.is_some()
-            || self.tool.is_some()
-            || self.editing_moves.is_some()
-            || self.deletion.is_some();
+        // Another sheet is in front of the window.
+        let other = self.sheet_open() && !self.updates.open;
+        let blocked = self.updates.stage == UpdateStage::Installing || other;
         if !blocked {
             self.updates.open = open;
         }
@@ -127,7 +127,7 @@ impl Studio {
         let supported = self.updates.offer.as_ref().is_some_and(|o| o.supported);
         if self.updates.stage == UpdateStage::Available
             && supported
-            && self.install_block().is_empty()
+            && self.install_block().is_none()
         {
             self.updates.stage = UpdateStage::Installing;
             self.updates.percent = 0;
@@ -160,7 +160,7 @@ impl Studio {
     pub fn restart(&mut self) {
         if !(self.mac
             && self.updates.stage == UpdateStage::Installed
-            && self.install_block().is_empty())
+            && self.install_block().is_none())
         {
             return;
         }

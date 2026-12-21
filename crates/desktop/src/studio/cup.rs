@@ -21,6 +21,30 @@ pub fn compute<T>(run: impl FnOnce() -> Result<T, String>) -> Result<T, String> 
     run()
 }
 
+/// The saved appearance. No saved appearance is System. A value that Studio cannot read, or a
+/// preferences file that Rune could not parse and moved to `prefs.json.bad`, is an error.
+fn saved_theme(prefs: &rune::prefs::Prefs) -> Result<Appearance, &'static str> {
+    let unreadable = "Cannot read the saved appearance. Studio uses System.";
+    match prefs.get::<String>("appearance") {
+        None if !prefs.contains("appearance") => {
+            let moved = prefs.path().is_some_and(|path| {
+                let mut bad = path.as_os_str().to_owned();
+                bad.push(".bad");
+                std::path::Path::new(&bad).exists()
+            });
+            if moved {
+                Err(unreadable)
+            } else {
+                Ok(Appearance::System)
+            }
+        }
+        saved => saved
+            .as_deref()
+            .and_then(Appearance::parse)
+            .ok_or(unreadable),
+    }
+}
+
 /// The pretty JSON of the advanced rules, or `{}`.
 pub fn advanced_json(draft: &Draft) -> String {
     match &draft.advanced {
@@ -177,16 +201,7 @@ impl Studio {
     /// Applies the saved appearance, unless the designer already picked one.
     pub(super) fn load_theme(&mut self) {
         self.spawn(
-            || {
-                let prefs = rune::prefs::Prefs::open(APP_ID);
-                match prefs.get::<String>("appearance") {
-                    None if !prefs.contains("appearance") => Ok(Appearance::System),
-                    saved => saved
-                        .as_deref()
-                        .and_then(Appearance::parse)
-                        .ok_or("Cannot read the saved appearance. Studio uses System."),
-                }
-            },
+            || saved_theme(&rune::prefs::Prefs::open(APP_ID)),
             |s, theme, _| {
                 if THEME_SAVES.load(Ordering::SeqCst) == 0 {
                     (s.theme, s.theme_error) = match theme {
@@ -285,19 +300,11 @@ impl Studio {
         self.species_index = 0;
     }
 
-    fn sheet_open(&self) -> bool {
-        self.updates.open
-            || self.saving
-            || self.library.is_some()
-            || self.tool.is_some()
-            || self.deletion.is_some()
-    }
-
     pub fn undo(&mut self) {
         let Some(target) = self.past.last().cloned() else {
             return;
         };
-        if self.sheet_open() {
+        if self.saving || self.sheet_open() {
             return;
         }
         let back = self.undo_step(target.project.is_some());
@@ -313,7 +320,7 @@ impl Studio {
         let Some(target) = self.future.first().cloned() else {
             return;
         };
-        if self.sheet_open() {
+        if self.saving || self.sheet_open() {
             return;
         }
         let rest = self.future[1..].to_vec();
@@ -326,7 +333,7 @@ impl Studio {
 
     /// Saves the rules as a revision of the open format, or as a new format.
     pub fn save(&mut self, as_new: bool) {
-        if self.saving || self.library.is_some() || self.tool.is_some() || self.deletion.is_some() {
+        if self.saving || self.sheet_open() {
             return;
         }
         self.saving = true;
@@ -529,12 +536,7 @@ impl Studio {
 
     /// Opens the rule tools on the Eligibility tab, with the level cap and advanced rules.
     pub fn open_tools(&mut self) {
-        if self.updates.open
-            || self.library.is_some()
-            || self.editing_moves.is_some()
-            || self.tool.is_some()
-            || self.deletion.is_some()
-        {
+        if self.sheet_open() {
             return;
         }
         self.tool = Some(ToolTab::Eligibility);
@@ -696,6 +698,24 @@ fn advanced(editor: Editor, level: &str, json: &str) -> Checked {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_truncated_preferences_file_shows_the_appearance_error() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("prefs.json");
+        let open = || rune::prefs::Prefs::at(&path);
+        assert_eq!(saved_theme(&open()), Ok(Appearance::System));
+        open().set("appearance", "Dark").unwrap();
+        assert_eq!(saved_theme(&open()), Ok(Appearance::Dark));
+        open().set("appearance", "Sepia").unwrap();
+        assert!(saved_theme(&open()).is_err());
+        std::fs::write(&path, r#"{"appearance": "Da"#).unwrap();
+        assert!(saved_theme(&open()).is_err());
+        assert!(folder.path().join("prefs.json.bad").exists());
+        // A new pick replaces the error.
+        open().set("appearance", "Light").unwrap();
+        assert_eq!(saved_theme(&open()), Ok(Appearance::Light));
+    }
 
     #[test]
     fn advanced_rules_check_the_level_cap() {

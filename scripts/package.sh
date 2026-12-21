@@ -26,7 +26,7 @@ case "$(uname -s)" in
 esac
 if [[ -z "$runner" ]]; then
   cargo build --release --locked -p studio-desktop
-  runner="target/release/studio-desktop$exe"
+  runner="${CARGO_TARGET_DIR:-target}/release/studio-desktop$exe"
 fi
 version="$(node -p "require('./package.json').version")"
 assets=crates/desktop/assets
@@ -56,16 +56,27 @@ sign_windows() {
   if [[ -n "${WINDOWS_CERTIFICATE_PASSWORD:-}" ]]; then
     password=(/p "$WINDOWS_CERTIFICATE_PASSWORD")
   fi
-  # MSYS would read the /f, /p and /tr switches as paths.
-  MSYS2_ARG_CONV_EXCL='*' "$signtool" sign /f "$WINDOWS_CERTIFICATE_PATH" "${password[@]}" \
-    /fd SHA256 /tr "${WINDOWS_TIMESTAMP_URL:-http://timestamp.digicert.com}" /td SHA256 "$1"
+  # MSYS would read the /f, /p and /tr switches as paths, so it converts no argument. Give
+  # signtool Windows paths for the certificate and the file.
+  local certificate="$WINDOWS_CERTIFICATE_PATH" file="$1"
+  if command -v cygpath > /dev/null; then
+    certificate="$(cygpath -w "$certificate")"
+    file="$(cygpath -w "$file")"
+  fi
+  MSYS2_ARG_CONV_EXCL='*' "$signtool" sign /f "$certificate" "${password[@]}" \
+    /fd SHA256 /tr "${WINDOWS_TIMESTAMP_URL:-http://timestamp.digicert.com}" /td SHA256 "$file"
 }
 
 case "$(uname -s)" in
   Darwin)
-    # The bundle script does not replace an app.
+    # The bundle script does not replace an app. Build into a new folder, and replace the old
+    # app only after the build succeeds.
+    staging="$(mktemp -d "$out/.studio-app.XXXXXXXX")"
+    trap 'rm -rf "$staging"' EXIT
+    scripts/bundle-macos.sh "$runner" "$staging"
     rm -rf "$out/PvPRank Studio.app"
-    scripts/bundle-macos.sh "$runner" "$out"
+    mv "$staging/PvPRank Studio.app" "$out/"
+    echo "Replaced $out/PvPRank Studio.app"
     ;;
   MINGW* | MSYS* | CYGWIN*)
     stage="$out/msi"
