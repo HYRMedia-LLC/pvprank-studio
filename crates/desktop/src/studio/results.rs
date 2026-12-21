@@ -1,19 +1,18 @@
 //! Runs and their results: rankings, the optimizer search, the comparison and the inspector.
 
 use rune::Tx;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use studio_formats::Draft;
 
 use super::cup::compute;
 use super::*;
 
-/// The version whose search must stop.
-static STOP_SEARCH: AtomicU64 = AtomicU64::new(0);
-/// The version whose search runs, or 0.
-static SEARCH: AtomicU64 = AtomicU64::new(0);
-/// The current version. A ranking that waits for the compute worker does not run once its
-/// version is old.
-static LIVE: AtomicU64 = AtomicU64::new(0);
+/// The local wall-clock time as `HH:MM:SS`.
+fn clock() -> String {
+    let since = rune::time::system_now().duration_since(rune::time::UNIX_EPOCH);
+    let now = rune::time::LocalTime::at(since.map_or(0, |d| d.as_millis() as i64));
+    format!("{:02}:{:02}:{:02}", now.hour, now.minute, now.second)
+}
 
 /// Every battle rating of a report is from 0 to 1000.
 fn check_ratings(matrix: &[Vec<i32>]) -> Result<(), String> {
@@ -27,17 +26,18 @@ impl Studio {
     /// Starts a new version of the rules and runs. Results of older versions go.
     pub(super) fn next_version(&mut self) {
         self.version += 1;
-        LIVE.store(self.version, Ordering::Relaxed);
+        self.versions.rules.store(self.version, Ordering::Relaxed);
     }
 
     /// Ranks `draft` for the current version.
     pub fn rank(&mut self, draft: Draft) {
         self.job = Some(Job::Analyze);
         let version = self.version;
+        let versions = self.versions.clone();
         self.spawn(
             move || {
                 compute(|| {
-                    if LIVE.load(Ordering::Relaxed) != version {
+                    if versions.rules.load(Ordering::Relaxed) != version {
                         return Ok(None);
                     }
                     let report = studio_analysis::analyze(&draft)?;
@@ -86,7 +86,7 @@ impl Studio {
         self.run = Some(Run {
             draft,
             report,
-            time: studio_library::clock(),
+            time: clock(),
         });
         self.previous = previous;
         self.selected = selected;
@@ -142,18 +142,20 @@ impl Studio {
     /// Runs the search of `version`, and ends the one before. A late result of an old search
     /// is dropped.
     pub(super) fn start_search(&mut self, version: Option<u64>) {
-        SEARCH.store(version.unwrap_or(0), Ordering::Relaxed);
+        self.versions
+            .search
+            .store(version.unwrap_or(0), Ordering::Relaxed);
         let Some(version) = version else { return };
         let draft = self.draft();
-        let handle = self.handle.clone();
+        let (handle, versions) = (self.handle.clone(), self.versions.clone());
         std::thread::spawn(move || {
-            let live = || SEARCH.load(Ordering::Relaxed) == version;
+            let live = || versions.search.load(Ordering::Relaxed) == version;
             let result = compute(|| {
                 if !live() {
                     return Ok(None);
                 }
                 studio_optimizer::optimize_until(&draft, |progress| {
-                    if !live() || STOP_SEARCH.load(Ordering::Relaxed) == version {
+                    if !live() || versions.stop_search.load(Ordering::Relaxed) == version {
                         return false;
                     }
                     handle.update(move |s: &mut Studio, _| {
@@ -184,7 +186,9 @@ impl Studio {
     pub fn stop_search(&mut self) {
         if self.job == Some(Job::Optimize) && !self.stopping {
             self.stopping = true;
-            STOP_SEARCH.store(self.version, Ordering::Relaxed);
+            self.versions
+                .stop_search
+                .store(self.version, Ordering::Relaxed);
         }
     }
 

@@ -35,7 +35,7 @@ pub fn menus(s: &Studio) -> Vec<Menu> {
         && s.saved.is_some()
         && s.revisions.is_some()
         && s.job.is_none()
-        && !s.saving;
+        && !s.cannot_switch();
     vec![
         Menu {
             title: "Cup",
@@ -43,12 +43,15 @@ pub fn menus(s: &Studio) -> Vec<Menu> {
                 item(
                     "New format",
                     Some("mod+n"),
-                    !(open || s.saving || s.job == Some(Job::Optimize)),
+                    !open && !s.cannot_switch(),
                     |s, _| s.new_format(),
                 ),
-                item("Formats and history", Some("mod+o"), !open, |s, _| {
-                    s.open_history()
-                }),
+                item(
+                    "Formats and history",
+                    Some("mod+o"),
+                    !open && !s.cannot_switch(),
+                    |s, _| s.open_history(),
+                ),
                 item("Rule tools", None, workspace && !open, |s, _| {
                     s.open_tools()
                 }),

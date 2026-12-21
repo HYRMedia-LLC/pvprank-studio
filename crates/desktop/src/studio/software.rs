@@ -1,13 +1,10 @@
 //! Software updates: the check on GitHub Releases, installation and restart.
 
 use rune::Tx;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 
 use super::*;
 use crate::updates;
-
-/// The installation that runs, or 0.
-static INSTALL: AtomicU64 = AtomicU64::new(0);
 
 impl Studio {
     /// A check or an installation is running, or an installed update waits for a restart.
@@ -136,16 +133,20 @@ impl Studio {
 
     /// Installs `offer` as installation `id`, and stops the installation before.
     pub(super) fn start_install(&mut self, id: u64, offer: Option<Offer>) {
-        INSTALL.store(if offer.is_some() { id } else { 0 }, Ordering::Relaxed);
+        self.versions
+            .install
+            .store(if offer.is_some() { id } else { 0 }, Ordering::Relaxed);
         let Some(offer) = offer else { return };
-        let handle = self.handle.clone();
+        let (handle, versions) = (self.handle.clone(), self.versions.clone());
         std::thread::spawn(move || {
-            let live = || INSTALL.load(Ordering::Relaxed) == id;
-            let result = updates::install(offer, |percent| {
-                if live() {
-                    handle.update(move |s: &mut Studio, _| s.updates.percent = percent);
-                }
-                live()
+            let live = || versions.install.load(Ordering::Relaxed) == id;
+            let result = caught(|| {
+                updates::install(offer, |percent| {
+                    if live() {
+                        handle.update(move |s: &mut Studio, _| s.updates.percent = percent);
+                    }
+                    live()
+                })
             });
             if live() {
                 handle.update(move |s: &mut Studio, _| match result {

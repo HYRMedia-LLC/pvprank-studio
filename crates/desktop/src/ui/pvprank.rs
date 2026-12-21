@@ -199,12 +199,7 @@ pub fn panel(v: &V) -> El {
     if let Some(preview) = &app.format_preview {
         return review(v, preview);
     }
-    let link = input(&app.link, |s| &mut s.link, Studio::link_edited)
-        .clear_button()
-        .on_action(|s: &mut Studio, _| {
-            s.link.replace_text("");
-            s.link_edited();
-        })
+    let link = clearable(&app.link, |s| &mut s.link, Studio::link_edited)
         .placeholder("https://pvprank.win/f/…")
         .disabled(app.exchanging);
     let mut out = vec![

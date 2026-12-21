@@ -33,13 +33,6 @@ pub struct Publication {
 
 pub struct Library(Connection);
 
-/// The local wall-clock time as `HH:MM:SS`. SQLite reads the time zone from the system.
-pub fn clock() -> String {
-    Connection::open_in_memory()
-        .and_then(|db| db.query_row("SELECT time('now', 'localtime')", [], |row| row.get(0)))
-        .unwrap_or_default()
-}
-
 fn error(e: impl std::fmt::Display) -> String {
     format!("Cannot access local revisions. {e}")
 }

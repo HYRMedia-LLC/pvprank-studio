@@ -10,6 +10,7 @@ mod results;
 mod software;
 
 pub use cup::advanced_json;
+use cup::caught;
 pub use exchange::{export_file, import_title};
 pub use publish::{Comparison, compared};
 
@@ -18,6 +19,7 @@ use rune_kit::PaneState;
 use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::AtomicU64;
 use studio_analysis::Report;
 use studio_exchange::publication::State as Remote;
 use studio_exchange::{Community, Published};
@@ -323,8 +325,25 @@ pub fn set_text(edit: &mut TextEdit, value: &str) {
     }
 }
 
+/// The versions that worker threads read to learn if their work is still wanted.
+#[derive(Default)]
+pub struct Versions {
+    /// The current version of the rules. A ranking that waits for the compute worker does not
+    /// run once its version is old.
+    rules: AtomicU64,
+    /// The version whose search runs, or 0.
+    search: AtomicU64,
+    /// The version whose search must stop.
+    stop_search: AtomicU64,
+    /// The installation that runs, or 0.
+    install: AtomicU64,
+    /// The count of appearance picks.
+    theme_saves: AtomicU64,
+}
+
 pub struct Studio {
     pub handle: AppHandle<Studio>,
+    versions: Arc<Versions>,
     pub mac: bool,
     pub width: f32,
     pub theme: Appearance,
@@ -461,6 +480,7 @@ impl Studio {
         };
         let mut s = Studio {
             handle,
+            versions: Arc::default(),
             mac: cfg!(target_os = "macos"),
             width: crate::window_size().size.0,
             theme: Appearance::System,
@@ -555,12 +575,12 @@ impl Studio {
     /// Runs `work` on a worker thread, then `done` with its result on the window's thread.
     pub fn spawn<T: Send + 'static>(
         &self,
-        work: impl FnOnce() -> T + Send + 'static,
-        done: impl FnOnce(&mut Studio, T, &mut Tx) + Send + 'static,
+        work: impl FnOnce() -> Result<T, String> + Send + 'static,
+        done: impl FnOnce(&mut Studio, Result<T, String>, &mut Tx) + Send + 'static,
     ) {
         let handle = self.handle.clone();
         std::thread::spawn(move || {
-            let result = work();
+            let result = caught(work);
             handle.update(move |s: &mut Studio, tx| done(s, result, tx));
         });
     }
@@ -805,6 +825,47 @@ mod tests {
         s.open_history();
         s.open_tools();
         assert_eq!((s.library, s.tool), (None, None));
+    }
+
+    #[test]
+    fn a_pvprank_request_disables_the_menu_items_that_it_blocks() {
+        let mut s = studio();
+        s.screen = Screen::Workspace;
+        let open = s.draft();
+        s.saved = Some(Saved {
+            id: "1".into(),
+            draft: open.clone(),
+        });
+        s.revisions = Some(vec![studio_library::Revision {
+            id: "1".into(),
+            parent: None,
+            draft: open.clone(),
+            created: String::new(),
+            data_sha256: String::new(),
+            engine: String::new(),
+            method: String::new(),
+        }]);
+        let enabled = |s: &Studio, item: &str| {
+            menus::menus(s).into_iter().flat_map(|m| m.entries).any(|entry| {
+                matches!(entry, menus::MenuEntry::Item { label, enabled: true, .. } if label == item)
+            })
+        };
+        let items = ["New format", "Formats and history", "Delete format…"];
+        for item in items {
+            assert!(enabled(&s, item), "{item}");
+        }
+        s.publication.busy = true;
+        for item in items {
+            assert!(!enabled(&s, item), "{item}");
+        }
+        // The commands refuse too, and another format does not replace the open one.
+        s.new_format();
+        s.open_history();
+        s.ask_delete("1");
+        s.open_format(Draft::default(), None);
+        assert!(s.screen == Screen::Workspace);
+        assert!(s.library.is_none() && s.deletion.is_none());
+        assert!(s.draft() == open);
     }
 
     /// The primary modifier and `c`, as Rune reports it on this platform.

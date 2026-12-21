@@ -1,7 +1,7 @@
 //! The open format: new formats, rule edits, undo, saved revisions, deletion and rule tools.
 
 use rune::Tx;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::Ordering;
 use std::sync::{Mutex, PoisonError};
 use studio_formats::{Draft, MoveOverride};
 use studio_library::Library as Revisions;
@@ -9,16 +9,26 @@ use studio_library::Library as Revisions;
 use super::*;
 use crate::draft::{gardevoir_example, ids, named, project_roots};
 
-/// Counts the appearance picks.
-static THEME_SAVES: AtomicU64 = AtomicU64::new(0);
-
 /// Runs one compute job at a time: an analysis, a search or an export.
 pub fn compute<T>(run: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
     static JOB: Mutex<()> = Mutex::new(());
-    let _guard = JOB
-        .lock()
-        .map_err(|_| "The analysis worker stopped. Restart Studio.")?;
-    run()
+    // A panic is caught inside the lock, so it does not poison the lock for the next job.
+    let _guard = JOB.lock().unwrap_or_else(PoisonError::into_inner);
+    caught(run)
+}
+
+/// Runs `work` and turns a panic into an error, so the task that waits for the result ends.
+pub fn caught<T>(work: impl FnOnce() -> Result<T, String>) -> Result<T, String> {
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)).unwrap_or_else(|panic| {
+        let why = panic
+            .downcast_ref::<&str>()
+            .copied()
+            .or_else(|| panic.downcast_ref::<String>().map(String::as_str))
+            .unwrap_or("no details");
+        Err(format!(
+            "An internal error stopped the task: {why}. Try again."
+        ))
+    })
 }
 
 /// The saved appearance. No saved appearance is System. A value that Studio cannot read, or a
@@ -199,12 +209,12 @@ impl Studio {
     /// Applies the saved appearance, unless the designer already picked one.
     pub(super) fn load_theme(&mut self) {
         self.spawn(
-            || saved_theme(&rune::prefs::Prefs::open(APP_ID)),
+            || Ok(saved_theme(&rune::prefs::Prefs::open(APP_ID))?),
             |s, theme, _| {
-                if THEME_SAVES.load(Ordering::SeqCst) == 0 {
+                if s.versions.theme_saves.load(Ordering::SeqCst) == 0 {
                     (s.theme, s.theme_error) = match theme {
                         Ok(theme) => (theme, String::new()),
-                        Err(e) => (Appearance::System, e.into()),
+                        Err(e) => (Appearance::System, e),
                     };
                     s.place_panes();
                 }
@@ -218,21 +228,21 @@ impl Studio {
         self.theme = theme;
         self.theme_error.clear();
         self.place_panes();
-        let id = THEME_SAVES.fetch_add(1, Ordering::SeqCst) + 1;
+        let id = self.versions.theme_saves.fetch_add(1, Ordering::SeqCst) + 1;
+        let versions = self.versions.clone();
         self.spawn(
             move || {
                 static WRITE: Mutex<()> = Mutex::new(());
                 let _guard = WRITE.lock().unwrap_or_else(PoisonError::into_inner);
-                (THEME_SAVES.load(Ordering::SeqCst) == id).then(|| {
+                if versions.theme_saves.load(Ordering::SeqCst) == id {
                     rune::prefs::Prefs::open(APP_ID)
                         .set("appearance", theme.label())
-                        .map_err(|e| e.to_string())
-                })
+                        .map_err(|e| e.to_string())?;
+                }
+                Ok(())
             },
             move |s, saved, _| {
-                if let Some(saved) = saved
-                    && THEME_SAVES.load(Ordering::SeqCst) == id
-                {
+                if s.versions.theme_saves.load(Ordering::SeqCst) == id {
                     s.theme_error = saved.err().unwrap_or_default();
                 }
             },
@@ -468,9 +478,14 @@ impl Studio {
         self.list_revisions();
     }
 
+    /// True while a format cannot replace the open one.
+    pub fn cannot_open_format(&self) -> bool {
+        self.saving || self.job == Some(Job::Optimize) || self.publication.busy
+    }
+
     /// Opens `draft` in the workspace and ranks it: a saved revision `id`, or a new local draft.
     pub fn open_format(&mut self, draft: Draft, id: Option<String>) {
-        if self.saving || self.job == Some(Job::Optimize) {
+        if self.cannot_open_format() {
             return;
         }
         let had_cup = self.has_cup;
@@ -576,10 +591,10 @@ impl Studio {
         ]
         .map(|e| e.text.clone());
         self.spawn(
-            move || check(tool, editor, fields),
+            move || Ok(check(tool, editor, fields)),
             |s, checked, _| {
                 s.checking = false;
-                match checked {
+                match checked.unwrap_or_else(failed) {
                     Checked::Result(result) => s.result = Some(result),
                     Checked::Applied(editor, count) => {
                         if inputs(&editor) != s.draft() {
@@ -731,6 +746,21 @@ fn advanced(editor: Editor, level: &str, json: &str) -> Checked {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_panic_ends_its_task_with_an_error_and_the_next_job_runs() {
+        let stopped = compute::<()>(|| panic!("broken matrix"));
+        assert_eq!(
+            stopped.unwrap_err(),
+            "An internal error stopped the task: broken matrix. Try again."
+        );
+        let stopped = caught::<()>(|| panic!("row {}", 3));
+        assert_eq!(
+            stopped.unwrap_err(),
+            "An internal error stopped the task: row 3. Try again."
+        );
+        assert_eq!(compute(|| Ok(7)), Ok(7));
+    }
 
     #[test]
     fn a_truncated_preferences_file_shows_the_appearance_error() {
