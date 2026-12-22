@@ -52,10 +52,6 @@ fn word(outcome: Outcome) -> &'static str {
     }
 }
 
-fn shield_words(n: i32) -> String {
-    format!("{n} shield{}", if n == 1 { "" } else { "s" })
-}
-
 /// The box of a result. The shape gives the result without the color.
 fn result_box(k: &Kit, outcome: Option<Outcome>, rating: String) -> El {
     let (fill, color) = match outcome {

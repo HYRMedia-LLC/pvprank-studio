@@ -589,6 +589,10 @@ pub fn labelled_area(k: &Kit, key: &str, area: rune_kit::TextArea, label: &str) 
     )
 }
 
+pub fn shield_words(n: i32) -> String {
+    format!("{n} shield{}", if n == 1 { "" } else { "s" })
+}
+
 /// A whole number without a decimal point, and any other number in its shortest form.
 pub fn plain_number(n: f64) -> String {
     if n == 0.0 {

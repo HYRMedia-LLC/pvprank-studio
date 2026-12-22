@@ -1,5 +1,5 @@
-pub mod conditions;
 mod changes;
+pub mod conditions;
 pub use changes::changes;
 mod eligibility;
 mod official;

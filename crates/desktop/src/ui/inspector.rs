@@ -265,6 +265,29 @@ pub fn inspector(v: &V) -> El {
     ])
 }
 
+/// The result of a battle at 0, 1 and 2 shields. A count without completed battles shows "…".
+fn at_each_shield_count(v: &V, subject: &str, opponent: &str) -> Option<El> {
+    let (app, k) = (v.app, v.k);
+    let rows = &app.run.as_ref()?.report.rows;
+    let index = |id: &str| rows.iter().position(|row| row.id == id);
+    let (a, b) = (index(subject)?, index(opponent)?);
+    let lines = (0..3).map(|shields| {
+        let ratings = app.ratings_at(shields).map(|m| (m[a][b], m[b][a]));
+        let (result, text) = ratings.map_or(("…", String::new()), |(a, b)| {
+            (outcome(a, b), format!("{a}  /  {b}"))
+        });
+        center().key(format!("shields-{shields}")).children([
+            note(k, shield_words(shields)).w(76.0),
+            label(k, result),
+            spacer(),
+            rune::text(text)
+                .font(sized(k.ty.mono, 12.0, None))
+                .color(k.c.text_base),
+        ])
+    });
+    Some(col().w_full().gap(6.0).children(lines))
+}
+
 struct Matchup<'a> {
     row: &'a Entry,
     /// The official Overall rank of the opponent.
@@ -374,6 +397,9 @@ fn matchups(v: &V, run: &Run, base_run: Option<&Run>, index: usize) -> El {
             k,
             format!("The first rating belongs to {}.", subject.name),
         ));
+        if !app.before {
+            out.extend(at_each_shield_count(v, &subject.id, &sel.row.id));
+        }
         out.push(line(k));
         out.push(heading_at(k, "Opponent moves", 15.0));
         let moves = 0..sel.row.moves.len();
