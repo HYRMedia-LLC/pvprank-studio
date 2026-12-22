@@ -3705,7 +3705,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "studio-analysis"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "pvpoke-rust",
  "serde",
@@ -3715,7 +3715,7 @@ dependencies = [
 
 [[package]]
 name = "studio-cli"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "clap",
  "serde",
@@ -3729,7 +3729,7 @@ dependencies = [
 
 [[package]]
 name = "studio-desktop"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "hex",
  "ring",
@@ -3752,7 +3752,7 @@ dependencies = [
 
 [[package]]
 name = "studio-exchange"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "getrandom 0.4.4",
  "hex",
@@ -3767,7 +3767,7 @@ dependencies = [
 
 [[package]]
 name = "studio-formats"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "pvpoke-rust",
  "serde",
@@ -3776,7 +3776,7 @@ dependencies = [
 
 [[package]]
 name = "studio-library"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "directories",
  "hex",
@@ -3790,7 +3790,7 @@ dependencies = [
 
 [[package]]
 name = "studio-optimizer"
-version = "0.3.9"
+version = "0.3.10"
 dependencies = [
  "serde",
  "serde_json",
