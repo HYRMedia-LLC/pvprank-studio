@@ -132,10 +132,15 @@ pub fn measure(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Summary
         return summary;
     }
 
-    let rating = |a: usize, b: usize| matrix[field[a]][field[b]];
+    // The optimizer calls this for many fields. One small block is faster to read than the matrix.
+    let block: Vec<i32> = field
+        .iter()
+        .flat_map(|a| field.iter().map(|b| matrix[*a][*b]))
+        .collect();
+    let rating = |a: usize, b: usize| block[a * n + b];
     let mut half_points = vec![0usize; n];
     let mut hard_wins = vec![0usize; n];
-    let mut wins_by_severity = vec![Vec::new(); 501];
+    let mut wins = Vec::with_capacity(n * (n - 1) / 2);
     for i in 0..n {
         for j in i + 1..n {
             summary.pairs += 1;
@@ -155,8 +160,22 @@ pub fn measure(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Summary
                 summary.hard_pairs += 1;
             }
             let severity = (rating.clamp(500, 1000) - 500) as usize;
-            wins_by_severity[severity].push((winner, loser));
+            wins.push((severity, winner, loser));
         }
+    }
+    let mut starts = [0usize; 501];
+    for (severity, ..) in &wins {
+        starts[*severity] += 1;
+    }
+    let mut start = 0;
+    for slot in starts.iter_mut().rev() {
+        (*slot, start) = (start, start + *slot);
+    }
+    // The strongest win comes first. Wins with the same severity keep their order.
+    let mut ordered = vec![(0, 0); wins.len()];
+    for (severity, winner, loser) in wins {
+        ordered[starts[severity]] = (winner, loser);
+        starts[severity] += 1;
     }
 
     let opponents = (n - 1) as f64;
@@ -165,7 +184,7 @@ pub fn measure(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Summary
         .map(|points| points as f64 / (2.0 * opponents))
         .collect();
     let mut counters = vec![0; n];
-    for &(winner, loser) in wins_by_severity.iter().flatten() {
+    for &(winner, loser) in &ordered {
         if mean_points[winner] >= MIN_COUNTER_MEAN_POINTS {
             counters[loser] += 1;
         }
@@ -184,22 +203,21 @@ pub fn measure(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Summary
     summary
         .threats
         .sort_by(|a, b| b.pressure.total_cmp(&a.pressure));
-    count_cycles_by_weakest_edge(rows, matrix, field, &wins_by_severity, &mut summary);
+    count_cycles_by_weakest_edge(rows, field, rating, &ordered, &mut summary);
     summary
 }
 
 fn count_cycles_by_weakest_edge(
     rows: &[String],
-    matrix: &[Vec<i32>],
     field: &[usize],
-    wins_by_severity: &[Vec<(usize, usize)>],
+    rating: impl Fn(usize, usize) -> i32,
+    wins: &[(usize, usize)],
     summary: &mut Summary,
 ) {
-    let rating = |a: usize, b: usize| matrix[field[a]][field[b]];
     let mut severity_sum = 0u64;
     let mut beats = vec![vec![0u64; field.len().div_ceil(64)]; field.len()];
     let mut loses_to = beats.clone();
-    for &(a, b) in wins_by_severity.iter().rev().flatten() {
+    for &(a, b) in wins {
         for (word, (&wins, &losses)) in beats[b].iter().zip(&loses_to[a]).enumerate() {
             let mut closing_vertices = wins & losses;
             let count = u64::from(closing_vertices.count_ones());

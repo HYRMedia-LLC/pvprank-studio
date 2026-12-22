@@ -23,6 +23,15 @@ impl Field {
     pub fn members(&self) -> &[usize] {
         &self.members
     }
+
+    /// The same value for two fields of a `Battles` with the same members.
+    pub fn key(&self) -> Vec<u64> {
+        let mut key = vec![0; self.points.len().div_ceil(64)];
+        for i in &self.members {
+            key[i / 64] |= 1 << (i % 64);
+        }
+        key
+    }
 }
 
 impl Battles {

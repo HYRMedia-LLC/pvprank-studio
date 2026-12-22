@@ -21,17 +21,21 @@ The search keeps all rules of the designer. It never lifts a ban, changes a type
 Each edit bans one species, bans all Shadow or all Mega forms, or admits one form by exception.
 The search samples up to 48 forms outside the field. A result has up to 10 edits and up to three new exceptions.
 
-1. At each step, add each possible edit to the four best results of the previous step.
-   Skip a repeated set of edits and a field with fewer than three forms.
+1. Test each single edit. A ban must remove one of the strongest 200 forms.
+   An exception must not admit a form that a ban or another rule keeps out.
+   Skip a field that the search already tested and a field with fewer than three forms.
+   Add the same edits to the best results of the previous step.
+   The second step tests about 10,000 pairs, which is each pair in a cup with up to 100 single edits.
+   Each later step runs about 1,000 tests.
 2. Put the smallest sum first. For equal sums, prefer the smallest maximum gap.
    Then prefer more original species and finally the first candidate ID in lexical order.
    Count each Pokédex number once.
-3. Stop at the first step with a result that meets all three targets. This result has the fewest edits that the search found.
+3. Stop at the first step with a result that meets all three targets. A result with one edit, or with two edits in a cup with up to 100 single edits, has the fewest possible edits of these types.
 4. Stop after 10 edits. Subtract 0.02 for each edit from the decrease in the sum.
    Recommend the result with the largest difference. If no difference is above zero, keep the current rules.
 
 Studio shows the recommended result first. The other alternatives show the best result for each number of edits.
-Studio omits an alternative if fewer edits give an equal or smaller sum.
+Studio omits an alternative if the starting rules or fewer edits give an equal or smaller sum.
 The report gives the number of tested candidates and the stop reason.
 Select **Stop search** to keep the completed tests. The best result up to the stop remains available.
 If you change the draft during a search, Studio discards the results for the old rules.

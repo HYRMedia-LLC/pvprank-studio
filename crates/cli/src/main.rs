@@ -154,7 +154,7 @@ fn write(data: &impl Serialize) -> Result<(), String> {
 }
 
 fn summary(draft: &Draft, r: &Report) -> serde_json::Value {
-    json!({"draft":draft,"forms":r.rows.len(),"hardPairFraction":r.hard_pairs as f64/r.pairs as f64,
+    json!({"draft":draft,"forms":r.rows.len(),"measured":r.measured,"hardPairFraction":r.hard_pairs as f64/r.pairs as f64,
         "cycleExposure":r.cycle_exposure,"cycleCount":r.cycle_count,"highestPressure":r.threats[0]})
 }
 

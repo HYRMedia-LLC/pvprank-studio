@@ -15,8 +15,13 @@ const MAX_EXCEPTIONS: usize = 3;
 /// How many forms outside the cup's types the search can admit.
 const OUTSIDE_FORMS: usize = 48;
 
-/// How many results of a step the next step continues from.
-const BEAM: usize = 4;
+/// About how many pairs of edits the search tests. This is every pair in a cup with up to 100
+/// single edits. In a larger cup the pairs start from the best single edits.
+const PAIR_TESTS: usize = 10_000;
+
+/// About how many tests each later step runs. It continues from the best results of the step
+/// before.
+const STEP_TESTS: usize = 1_000;
 
 /// The part of a goal that each edit must win back on average. A result with less than this
 /// changes the cup without a clear effect.
@@ -133,10 +138,37 @@ struct State {
     action: String,
 }
 
-fn compare(a: &State, b: &State) -> Ordering {
+/// A tested edit of the state at `parent`.
+struct Candidate {
+    parent: usize,
+    edit: Edit,
+    field: Field,
+    balance: Balance,
+    retained: usize,
+    id: String,
+}
+
+fn compare(a: &Candidate, b: &Candidate) -> Ordering {
     compare_gaps(&a.balance, &b.balance)
         .then_with(|| b.retained.cmp(&a.retained))
         .then_with(|| a.id.cmp(&b.id))
+}
+
+/// Applies `f` to each item on all cores. The results keep the order of the items.
+fn parallel<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    let threads = thread::available_parallelism().map_or(1, usize::from);
+    let part = items.len().div_ceil(threads).max(1);
+    let f = &f;
+    thread::scope(|scope| {
+        let parts: Vec<_> = items
+            .chunks(part)
+            .map(|part| scope.spawn(move || part.iter().map(f).collect::<Vec<_>>()))
+            .collect();
+        let join = |part: thread::ScopedJoinHandle<'_, Vec<R>>| {
+            part.join().unwrap_or_else(|panic| resume_unwind(panic))
+        };
+        parts.into_iter().flat_map(join).collect()
+    })
 }
 
 /// The battles between all forms that an edit can admit.
@@ -146,44 +178,47 @@ struct Pool {
     dex: Vec<i32>,
     /// Forms that an exception can admit.
     outside: Vec<String>,
+    /// All forms that only the types of the cup keep out.
+    admissible: HashSet<usize>,
     /// The species of the starting rules.
     original: HashSet<i32>,
 }
 
+/// The Pokédex number of each form.
+fn dex<'a>(ids: impl Iterator<Item = &'a String>) -> Result<Vec<i32>, String> {
+    let gm = snapshot()?;
+    ids.map(|id| {
+        gm.pokemon_by_id(id)
+            .map(|form| form.dex)
+            .ok_or_else(|| format!("Unknown ranked form {id}."))
+    })
+    .collect()
+}
+
 impl Pool {
-    fn new(draft: &Draft) -> Result<Self, String> {
-        let inside = eligible(draft)?;
+    fn new(draft: &Draft, inside: &[String], original: HashSet<i32>) -> Result<Self, String> {
         let mut outside = vec![];
+        let mut kept_out = vec![];
         if !draft.types.is_empty() {
             let mut open = draft.clone();
             open.types.clear();
             outside = eligible(&open)?;
             let inside: HashSet<_> = inside.iter().collect();
             outside.retain(|id| !inside.contains(id));
+            kept_out.clone_from(&outside);
             let step = outside.len().div_ceil(OUTSIDE_FORMS).max(1);
             outside = outside.into_iter().step_by(step).collect();
         }
         let mut every = draft.clone();
         every.exceptions.extend(outside.iter().cloned());
         let battles = Battles::run(&every)?;
-        let gm = snapshot()?;
-        let dex = battles
-            .ids()
-            .iter()
-            .map(|id| {
-                gm.pokemon_by_id(id)
-                    .map(|form| form.dex)
-                    .ok_or_else(|| format!("Unknown ranked form {id}."))
-            })
-            .collect::<Result<_, _>>()?;
-        let mut pool = Self {
+        Ok(Self {
+            admissible: kept_out.iter().filter_map(|id| battles.index(id)).collect(),
+            dex: dex(battles.ids().iter())?,
             battles,
-            dex,
             outside,
-            original: HashSet::new(),
-        };
-        pool.original = pool.species(&pool.battles.field(&inside)?);
-        Ok(pool)
+            original,
+        })
     }
 
     fn species(&self, field: &Field) -> HashSet<i32> {
@@ -201,34 +236,42 @@ impl Pool {
             .collect()
     }
 
-    /// The changes to test on `state`, and the field after each one. The starting rules have
-    /// `exceptions` exceptions.
-    fn edits(&self, exceptions: usize, state: &State) -> Result<Vec<(Edit, Field)>, String> {
+    /// The changes to test on `state`. The starting rules have `exceptions` exceptions.
+    fn edits(&self, exceptions: usize, state: &State) -> Vec<Edit> {
         let draft = &state.draft;
-        let mut found = vec![];
-        for i in self.battles.strongest(&state.field) {
-            let id = &self.battles.ids()[i];
-            if !draft.is_exception(id) {
-                let field = self.battles.without(&state.field, &self.banned(state, id));
-                found.push((Edit::Ban(id.clone()), field));
-            }
-        }
-        let mut others = vec![];
+        let strongest = self.battles.strongest(&state.field).into_iter();
+        let mut edits: Vec<_> = strongest
+            .map(|i| &self.battles.ids()[i])
+            .filter(|id| !draft.is_exception(id))
+            .cloned()
+            .map(Edit::Ban)
+            .collect();
         if draft.shadows {
-            others.push(Edit::BanShadows);
+            edits.push(Edit::BanShadows);
         }
         if draft.megas {
-            others.push(Edit::BanMegas);
+            edits.push(Edit::BanMegas);
         }
         if draft.exceptions.len() < exceptions + MAX_EXCEPTIONS {
             let new = |id: &&String| !draft.exceptions.contains(id);
-            others.extend(self.outside.iter().filter(new).cloned().map(Edit::Admit));
+            edits.extend(self.outside.iter().filter(new).cloned().map(Edit::Admit));
         }
-        for edit in others {
-            let field = self.battles.field(&eligible(&edit.apply(draft))?)?;
-            found.push((edit, field));
+        edits
+    }
+
+    /// The field after `edit`. An exception can also admit the Shadow form of its species. The
+    /// result is `None` if a ban or another rule of the designer keeps that form out.
+    fn field(&self, state: &State, edit: &Edit) -> Result<Option<Field>, String> {
+        if let Edit::Ban(id) = edit {
+            let gone = self.banned(state, id);
+            return Ok(Some(self.battles.without(&state.field, &gone)));
         }
-        Ok(found)
+        let field = self.battles.field(&eligible(&edit.apply(&state.draft))?)?;
+        let allowed = field
+            .members()
+            .iter()
+            .all(|i| self.admissible.contains(i) || state.field.members().binary_search(i).is_ok());
+        Ok(allowed.then_some(field))
     }
 
     fn action(&self, state: &State, edit: &Edit) -> Result<String, String> {
@@ -250,45 +293,18 @@ impl Pool {
         })
     }
 
-    /// The balance of each field, in order.
-    fn balances(&self, fields: &[(Edit, Field)]) -> Vec<Balance> {
-        let threads = thread::available_parallelism().map_or(1, usize::from);
-        let part = fields.len().div_ceil(threads).max(1);
-        thread::scope(|scope| {
-            let parts: Vec<_> = fields
-                .chunks(part)
-                .map(|part| {
-                    let balance = |(_, field): &(Edit, Field)| self.battles.balance(field);
-                    scope.spawn(move || part.iter().map(balance).collect::<Vec<_>>())
-                })
-                .collect();
-            let join = |part: thread::ScopedJoinHandle<'_, Vec<Balance>>| {
-                part.join().unwrap_or_else(|panic| resume_unwind(panic))
-            };
-            parts.into_iter().flat_map(join).collect()
-        })
-    }
-
-    /// `state` after `edit`, which leaves `field`.
-    fn next(
-        &self,
-        state: &State,
-        edit: &Edit,
-        field: Field,
-        balance: Balance,
-    ) -> Result<State, String> {
-        let mut id = edit.id();
-        let mut action = self.action(state, edit)?;
+    /// The rules after `found`, an edit of `state`.
+    fn next(&self, state: &State, found: Candidate) -> Result<State, String> {
+        let mut action = self.action(state, &found.edit)?;
         if !state.id.is_empty() {
-            id = format!("{}+{id}", state.id);
             action = format!("{} → {action}", state.action);
         }
         Ok(State {
-            draft: edit.apply(&state.draft),
-            balance,
-            retained: self.species(&field).intersection(&self.original).count(),
-            field,
-            id,
+            draft: found.edit.apply(&state.draft),
+            balance: found.balance,
+            retained: found.retained,
+            field: found.field,
+            id: found.id,
             action,
         })
     }
@@ -306,14 +322,14 @@ impl Pool {
     }
 }
 
-/// Keeps the trials that have a smaller gap than each trial with fewer edits. `best` has the
+/// Keeps the trials that have a smaller gap than `base` and each trial with fewer edits. `best` has the
 /// best trial for each number of edits. Puts the recommended trial first, and tells whether
 /// there is one.
 fn recommend(base: &Balance, best: Vec<Trial>) -> (bool, Vec<Trial>) {
     let mut trials: Vec<Trial> = vec![];
     for trial in best {
-        let last = trials.last().map(|t| &t.balance);
-        if last.is_none_or(|last| compare_gaps(&trial.balance, last).is_lt()) {
+        let last = trials.last().map_or(base, |t| &t.balance);
+        if compare_gaps(&trial.balance, last).is_lt() {
             trials.push(trial);
         }
     }
@@ -342,11 +358,14 @@ pub fn optimize_until(
     mut keep_going: impl FnMut(Progress) -> bool,
 ) -> Result<(Report, Search), String> {
     let base = analyze(draft)?;
+    let original: HashSet<_> = dex(base.rows.iter().map(|row| &row.id))?
+        .into_iter()
+        .collect();
     let mut search = Search {
         edit_limit: MAX_EDITS,
         tested: 0,
         stop: Stop::NoImprovement,
-        original_species: 0,
+        original_species: original.len(),
         improved: false,
         trials: vec![],
     };
@@ -359,54 +378,83 @@ pub fn optimize_until(
         edits,
         balance,
     };
-    if base.balance.met < 3 && !keep_going(start(0, base.balance, 0)) {
-        search.stop = Stop::Stopped;
-        return Ok((base, search));
-    }
-    let pool = Pool::new(draft)?;
-    search.original_species = pool.original.len();
     if base.balance.met == 3 {
         search.stop = Stop::TargetsMet;
         return Ok((base, search));
     }
-
-    let field = pool.battles.field(&eligible(draft)?)?;
-    let mut seen = HashSet::from([field.members().to_vec()]);
+    if !keep_going(start(0, base.balance, 0)) {
+        search.stop = Stop::Stopped;
+        return Ok((base, search));
+    }
+    let inside = eligible(draft)?;
+    let pool = Pool::new(draft, &inside, original)?;
+    let field = pool.battles.field(&inside)?;
+    let mut seen = HashSet::from([field.key()]);
     let mut beam = vec![State {
         draft: draft.clone(),
-        balance: pool.battles.balance(&field),
-        retained: pool.original.len(),
+        balance: base.balance,
+        retained: search.original_species,
         field,
         id: String::new(),
         action: String::new(),
     }];
     let mut best: Vec<Trial> = vec![];
     let mut leader = (0, base.balance);
+    let mut singles = 0;
     for edits in 1..=MAX_EDITS {
-        let mut found: Vec<State> = vec![];
+        let mut found: Vec<Candidate> = vec![];
         let mut stopped = false;
-        for state in &beam {
-            let mut tests = pool.edits(draft.exceptions.len(), state)?;
-            tests.retain(|(_, field)| {
-                field.members().len() >= 3 && seen.insert(field.members().to_vec())
-            });
-            let balances = pool.balances(&tests);
-            for ((edit, field), balance) in tests.into_iter().zip(balances) {
-                let next = pool.next(state, &edit, field, balance)?;
-                search.tested += 1;
-                if compare_gaps(&next.balance, &leader.1).is_lt() {
-                    leader = (edits, next.balance);
+        for (parent, state) in beam.iter().enumerate() {
+            let changes = pool.edits(draft.exceptions.len(), state);
+            let fields = parallel(&changes, |edit| pool.field(state, edit));
+            let mut tests = vec![];
+            for (edit, field) in changes.into_iter().zip(fields) {
+                if let Some(field) = field?
+                    && field.members().len() >= 3
+                    && seen.insert(field.key())
+                {
+                    tests.push((edit, field));
                 }
-                found.push(next);
             }
+            let results = parallel(&tests, |(_, field)| {
+                let kept = pool.species(field).intersection(&pool.original).count();
+                (pool.battles.balance(field), kept)
+            });
+            search.tested += tests.len();
+            for ((edit, field), (balance, retained)) in tests.into_iter().zip(results) {
+                if compare_gaps(&balance, &leader.1).is_lt() {
+                    leader = (edits, balance);
+                }
+                let mut id = edit.id();
+                if !state.id.is_empty() {
+                    id = format!("{}+{id}", state.id);
+                }
+                found.push(Candidate {
+                    parent,
+                    edit,
+                    field,
+                    balance,
+                    retained,
+                    id,
+                });
+            }
+            if edits == 1 {
+                singles = found.len();
+            }
+            // The next step tests about `singles` edits on each result that this step keeps.
+            let tests = if edits == 1 { PAIR_TESTS } else { STEP_TESTS };
+            found.sort_by(compare);
+            found.truncate((tests / singles.max(1)).max(1));
             if !keep_going(start(leader.0, leader.1, search.tested)) {
                 stopped = true;
                 break;
             }
         }
-        found.sort_by(compare);
-        found.truncate(BEAM);
-        if let Some(first) = found.first() {
+        beam = found
+            .into_iter()
+            .map(|found| pool.next(&beam[found.parent], found))
+            .collect::<Result<_, _>>()?;
+        if let Some(first) = beam.first() {
             best.push(pool.trial(first, edits));
         }
         if leader.1.met == 3 {
@@ -417,13 +465,12 @@ pub fn optimize_until(
             search.stop = Stop::Stopped;
             break;
         }
-        if found.is_empty() {
+        if beam.is_empty() {
             break;
         }
         if edits == MAX_EDITS {
             search.stop = Stop::EditLimit;
         }
-        beam = found;
     }
     (search.improved, search.trials) = recommend(&base.balance, best);
     Ok((base, search))
@@ -606,6 +653,59 @@ mod tests {
     }
 
     #[test]
+    fn an_exception_does_not_bring_back_a_banned_form() {
+        let ids = [
+            "zigzagoon_galarian",
+            "linoone_galarian",
+            "pawniard",
+            "primeape",
+            "primeape_shadow",
+        ];
+        let mut draft = small_field(&ids);
+        draft.types = vec!["dark".into()];
+        draft.advanced.as_mut().unwrap().expand_exceptions = true;
+        let admits = |draft: &Draft| {
+            let (_, search) = optimize_with_report(draft).unwrap();
+            search
+                .trials
+                .iter()
+                .any(|t| t.id.contains("admit-primeape"))
+        };
+        assert!(admits(&draft));
+        draft.bans = vec!["primeape_shadow".into()];
+        assert!(!admits(&draft));
+    }
+
+    #[test]
+    fn two_edits_that_meet_the_goals_come_before_a_longer_result() {
+        // The single bans with the smallest gaps lead to a result with four bans.
+        let draft = small_field(&[
+            "sirfetchd",
+            "delphox",
+            "jirachi",
+            "mienfoo",
+            "kubfu",
+            "krokorok",
+            "poliwrath",
+            "crabominable",
+            "flittle",
+        ]);
+        let (_, search) = optimize_with_report(&draft).unwrap();
+        assert_eq!(search.stop, Stop::TargetsMet);
+        assert_eq!(search.trials[0].edits, 2);
+        assert_eq!(analyze(&search.trials[0].draft).unwrap().balance.met, 3);
+    }
+
+    #[test]
+    fn a_result_without_a_smaller_gap_is_not_an_alternative() {
+        let ids = ["lunatone", "celebi", "quaquaval", "hydreigon"];
+        let (_, search) = optimize_with_report(&small_field(&ids)).unwrap();
+        assert_eq!(search.stop, Stop::NoImprovement);
+        assert!(search.tested > 0);
+        assert!(!search.improved && search.trials.is_empty());
+    }
+
+    #[test]
     fn the_search_never_bans_an_exception() {
         let draft = import_pvprank(r#"{
             "league":1500,"levelCap":50,"allowedTypes":["ice"],"bannedTypes":["fighting"],
@@ -667,6 +767,7 @@ mod tests {
         assert_eq!(best.edits, 3);
         assert_eq!(gaps(&best.balance), gaps(&balance));
         let (_, none) = optimize_until(&draft, |_| false).unwrap();
+        assert_eq!(none.original_species, 217);
         assert_eq!((none.stop, none.tested), (Stop::Stopped, 0));
         assert!(none.trials.is_empty());
     }

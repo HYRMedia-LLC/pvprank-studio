@@ -19,7 +19,13 @@ fn outcome(s: &Search) -> String {
         Stop::MissingExposure => {
             "Add a third eligible form to test cycle exposure and optimize the cup.".into()
         }
-        Stop::NoImprovement => "No more combinations to test with these edits.".into(),
+        Stop::NoImprovement if s.improved => {
+            "No more combinations to test. The best one gives the most for its size.".into()
+        }
+        Stop::NoImprovement => {
+            "No more combinations to test, and none is worth the change. Keep the current rules."
+                .into()
+        }
         Stop::EditLimit if s.improved => format!(
             "No result with up to {} edits meets all three targets. The best one gives the most for its size.",
             s.edit_limit
@@ -210,7 +216,7 @@ pub fn optimize(v: &V, run: &Run) -> El {
         } else if stale {
             "Test changes ranks your edited cup first. It then searches for rules that meet all three targets.".to_owned()
         } else if item.is_some() {
-            "Best comes first. The others show the best result for each number of edits. Studio never lifts your bans or turns Shadow or Mega on.".to_owned()
+            if suggestions.is_some_and(|s| s.improved) { "Best comes first. The others show the best result for each number of edits. Studio never lifts your bans or turns Shadow or Mega on." } else { "Each result improves the balance a little, but not enough for its number of edits." }.to_owned()
         } else {
             "Lower is better. A rule change can improve one target and worsen another.".to_owned()
         };

@@ -374,9 +374,10 @@ pub fn compare(v: &V, run: &Run) -> El {
             note(
                 k,
                 format!(
-                    "{} forms  ·  {} hard",
+                    "{} forms  ·  {} hard in the strongest {}",
                     count(report.rows.len()),
-                    ratio(report.hard_pairs as f64, report.pairs as f64)
+                    ratio(report.hard_pairs as f64, report.pairs as f64),
+                    report.measured
                 ),
             ),
             note(
