@@ -13,6 +13,8 @@ pub struct ListedName {
     pub result: NameResult,
     /// The forms to add. Empty until the designer settles an unclear name.
     pub chosen: Vec<String>,
+    /// The designer included the other forms. They are not the same on each tab.
+    pub all_forms: bool,
 }
 
 /// Whether the text of the species search is a list of names.
@@ -29,11 +31,10 @@ impl Studio {
             set_text(&mut self.species_search, "");
         }
         self.species_searched();
-        // The other forms of a species are not the same on each list.
         let draft = self.draft();
         for name in &mut self.listed {
             if let NameResult::Form(id) = &name.result
-                && name.chosen.len() > 1
+                && name.all_forms
                 && let Ok(all) = species_forms(&draft, kind, id)
             {
                 name.chosen = all;
@@ -52,15 +53,16 @@ impl Studio {
                 let same = before
                     .iter_mut()
                     .find(|b| b.text == name.text && b.result == name.result);
-                let chosen = match (same, &name.result) {
-                    (Some(same), _) => std::mem::take(&mut same.chosen),
-                    (None, NameResult::Form(id)) => vec![id.clone()],
-                    _ => vec![],
+                let (chosen, all_forms) = match (same, &name.result) {
+                    (Some(same), _) => (std::mem::take(&mut same.chosen), same.all_forms),
+                    (None, NameResult::Form(id)) => (vec![id.clone()], false),
+                    _ => (vec![], false),
                 };
                 ListedName {
                     text: name.text,
                     result: name.result,
                     chosen,
+                    all_forms,
                 }
             })
             .collect();
@@ -129,6 +131,7 @@ impl Studio {
             let name = &mut self.listed[i];
             if let Ok(all) = species_forms(&draft, self.species_kind, &name.chosen[0]) {
                 name.chosen = all;
+                name.all_forms = true;
             }
         }
     }
@@ -325,6 +328,12 @@ mod tests {
         s.species_kind_picked(SpeciesList::Exceptions);
         let exceptions = ["charizard", "charizard_shadow", "giratina_origin"];
         assert_eq!(s.listed_forms(), exceptions);
+        // With both switches off, only one form is left on this tab.
+        s.editor.draft.shadows = false;
+        s.species_kind_picked(SpeciesList::Exceptions);
+        assert_eq!(s.listed_forms(), ["charizard", "giratina_origin"]);
+        s.species_kind_picked(SpeciesList::Bans);
+        assert_eq!(s.listed_forms(), [&bans[..], &["giratina_origin"]].concat());
     }
 
     #[test]
