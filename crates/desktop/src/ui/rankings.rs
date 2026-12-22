@@ -104,7 +104,10 @@ fn source(run: &Run) -> String {
         "  ·  With your fixed moves"
     };
     let source = match run.report.rankings.cup {
-        Some("all" | "mega") => format!("Official {} ranking", league(&run.draft).name),
+        Some("all" | "mega") => {
+            let name = league(&run.draft).map_or("league", |league| &league.name);
+            format!("Official {name} ranking")
+        }
         Some("little") => {
             "Official Little Cup ranking. The list on PvPRank uses older data.".into()
         }
@@ -481,7 +484,7 @@ pub fn compare(v: &V, run: &Run) -> El {
                     summary("Current", run),
                 ]),
             );
-            if base.report.rankings.cup != run.report.rankings.cup {
+            if base.report.rankings.cup.is_some() != run.report.rankings.cup.is_some() {
                 out.push(
                     note(
                         k,

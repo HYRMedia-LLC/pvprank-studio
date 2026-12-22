@@ -58,7 +58,7 @@ enum Operation {
         #[arg(long)]
         save: bool,
     },
-    /// Write PvPoke settings for a compatible Studio draft.
+    /// Write PvPoke settings for a compatible Studio draft. The low performer filter is always on.
     ExportPvpoke { file: PathBuf },
     /// Write a draft with more bans, or more exceptions, from names, groups or a league ranking.
     #[command(group = clap::ArgGroup::new("pick").required(true).multiple(true))]
@@ -238,7 +238,7 @@ fn run(command: Operation) -> Result<(), String> {
             };
             let mut next = original.clone();
             if let Some(count) = top {
-                next = list.add(&next, league(&original).first(count.into()));
+                next = list.add(&next, league(&original)?.first(count.into()));
             }
             for group in group {
                 next = quick_add::add_group(&next, list, group)?;

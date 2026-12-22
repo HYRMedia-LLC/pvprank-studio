@@ -523,24 +523,29 @@ pub fn quick_add(v: &V) -> El {
             .child(label(k, name))
             .children(rows)
     };
-    let league = league(&draft);
-    let tops = TOP_RANKS.map(|n| {
-        let added = app.species_kind.missing(&draft, league.first(n)).is_empty();
-        button(k, &format!("top-{n}"), format!("Top {n}"))
-            .variant(ButtonVariant::Outline)
-            .size(ControlSize::Small)
-            .disabled(added)
-            .on(move |s, _| s.add_top(n))
-    });
-    col().w_full().gap(18.0).children([
-        kind(app, k, &draft),
+    let ranking = league(&draft).ok().map(|league| {
+        let tops = TOP_RANKS.map(|n| {
+            let added = app.species_kind.missing(&draft, league.first(n)).is_empty();
+            button(k, &format!("top-{n}"), format!("Top {n}"))
+                .variant(ButtonVariant::Outline)
+                .size(ControlSize::Small)
+                .disabled(added)
+                .on(move |s, _| s.add_top(n))
+        });
         group().key("Ranking").children([
             label(k, format!("{} ranking", league.name)),
             row().w_full().gap(6.0).flex_wrap().children(tops),
             note(k, "Official Overall list. Bans do not change it.").max_lines(2),
-        ]),
-        section("Categories", 1, &all[..all.len().min(6)]),
-        section("Regional forms", 2, all.get(6..10).unwrap_or_default()),
-        section("Generations", 2, all.get(10..).unwrap_or_default()),
-    ])
+        ])
+    });
+    col()
+        .w_full()
+        .gap(18.0)
+        .child(kind(app, k, &draft))
+        .children(ranking)
+        .children([
+            section("Categories", 1, &all[..all.len().min(6)]),
+            section("Regional forms", 2, all.get(6..10).unwrap_or_default()),
+            section("Generations", 2, all.get(10..).unwrap_or_default()),
+        ])
 }

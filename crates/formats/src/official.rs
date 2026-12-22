@@ -69,12 +69,12 @@ pub fn leagues() -> &'static [League] {
 }
 
 /// The league that a cup belongs to. Its CP limit and its Mega switch decide, and no other rule.
-pub fn league(draft: &Draft) -> &'static League {
+pub fn league(draft: &Draft) -> Result<&'static League, String> {
     let at_cp = || leagues().iter().filter(|league| league.cp == draft.cp);
     at_cp()
         .find(|league| league.megas == draft.megas)
         .or_else(|| at_cp().next())
-        .unwrap_or(&leagues()[1])
+        .ok_or_else(|| super::UNKNOWN_CP.into())
 }
 
 /// The rules that decide a ranking, without the name, the team rules and the local settings.

@@ -57,6 +57,7 @@ fn exports_panel(v: &V) -> El {
             offer(ExportKind::Search),
             offer(ExportKind::Licenses),
         ]),
+        note(k, LOW_FILTER),
     ];
     if app.search_preview.text.is_empty() {
         out.push(note(
@@ -147,10 +148,7 @@ fn local_panel(v: &V) -> El {
                 Box::new(export(ExportKind::Pvpoke)),
             ),
         ]),
-        note(
-            k,
-            "PvPRank gives no rank to low performers, so Studio turns on this filter in PvPoke settings.",
-        ),
+        note(k, LOW_FILTER),
         line(k),
         keyed(search.build(k), "project-search"),
     ];
@@ -309,6 +307,9 @@ pub fn delete_format(v: &V) -> Option<El> {
 }
 
 /// The panel's entrance: it fades in from 30% opacity on a short spring, and leaves at once.
+const LOW_FILTER: &str =
+    "PvPRank gives no rank to low performers, so Studio turns on this filter in PvPoke settings.";
+
 fn entrance(el: El) -> El {
     let base = Transition::opacity();
     el.transition(Transition {
@@ -338,6 +339,7 @@ pub fn library(v: &V) -> Option<El> {
                     .on(import(*kind))
                 })
                 .collect();
+            body.push(note(k, LOW_FILTER));
             if !app.exchange.is_empty() {
                 body.push(note(k, app.exchange.clone()).role("status").max_lines(4));
             }

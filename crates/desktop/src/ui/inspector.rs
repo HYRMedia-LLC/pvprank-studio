@@ -69,8 +69,8 @@ pub fn inspector(v: &V) -> El {
         Role::Overall
     };
     let place = |run: &Run| run.report.rankings.place(role, &entry.id);
-    let rank = place(run).map(|(rank, _)| rank);
-    let score = place(run).and_then(|(_, score)| score);
+    let placed = place(run);
+    let rank = placed.map(|(rank, _)| rank);
     let before = app
         .baseline()
         .map(|b| place(b).map_or(-1, |(rank, _)| rank as i64 - 1));
@@ -156,10 +156,10 @@ pub fn inspector(v: &V) -> El {
                 k,
                 format!(
                     "{}  ·  {} wins  ·  {} hard losses",
-                    score.map_or("No official rank".to_owned(), |s| format!(
+                    placed.map_or("No official rank".to_owned(), |(_, score)| format!(
                         "{} {}",
                         role.label(),
-                        fixed(s, 1)
+                        score.map_or("–".into(), |s| fixed(s, 1))
                     )),
                     entry.wins,
                     entry.hard_losses

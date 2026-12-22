@@ -122,13 +122,13 @@ fn only_the_same_rules_use_the_data_of_a_league_or_an_official_cup() {
     )
     .unwrap();
     assert_eq!(official_cup(&master), Some("all"));
-    assert_eq!(league(&master).name, "Master League");
+    assert_eq!(league(&master).unwrap().name, "Master League");
     master.bans.push("mewtwo".into());
     assert_eq!(official_cup(&master), None);
     // A ban does not change the league.
-    assert_eq!(league(&master).name, "Master League");
+    assert_eq!(league(&master).unwrap().name, "Master League");
     master.megas = true;
-    assert_eq!(league(&master).name, "Mega Master League");
+    assert_eq!(league(&master).unwrap().name, "Mega Master League");
     for (level_cap, shadows) in [(40, true), (50, false)] {
         let other = Draft {
             level_cap,
@@ -143,6 +143,7 @@ fn only_the_same_rules_use_the_data_of_a_league_or_an_official_cup() {
     little.bans.pop();
     assert_eq!(official_cup(&little), None);
     for megas in [false, true] {
-        assert_eq!(league(&open(500, megas)).name, "Little Cup");
+        assert_eq!(league(&open(500, megas)).unwrap().name, "Little Cup");
     }
+    assert!(league(&open(1234, false)).is_err());
 }

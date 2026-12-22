@@ -211,7 +211,10 @@ impl Studio {
 
     /// Adds the first `count` forms of the official Overall list of the league.
     pub fn add_top(&mut self, count: usize) {
-        self.add_species(league(&self.draft()).first(count));
+        match league(&self.draft()) {
+            Ok(league) => self.add_species(league.first(count)),
+            Err(e) => self.error = e,
+        }
     }
 }
 

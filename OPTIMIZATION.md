@@ -19,6 +19,7 @@ and the possible exceptions one time. It then calculates the exact balance of ea
 
 An official cup has its own moves for some forms. Each edit makes the cup a [custom format](SIMULATION.md#official-rankings),
 so the candidates use the moves of a custom format. The starting balance uses the moves of the official cup.
+If an edit gives the rules of a league or an official cup, Studio analyzes that candidate with the official moves.
 Thus the starting balance is equal to the value in **Balance** before the edit, and the candidate is equal to the value after it.
 
 The search keeps all rules of the designer. It never lifts a ban, changes a type, or turns the Shadow or Mega rule on.

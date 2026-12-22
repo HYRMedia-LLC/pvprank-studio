@@ -112,6 +112,8 @@ fn form<'a>(gm: &'a GameMaster, id: &str) -> Result<&'a PokemonData, String> {
         .ok_or_else(|| format!("Unknown form '{id}'."))
 }
 
+const UNKNOWN_CP: &str = "Select a CP limit of 500, 1500, 2500 or 10000.";
+
 fn validate_type(name: &str) -> Result<(), String> {
     if !Type::ALL
         .iter()
@@ -137,7 +139,7 @@ impl Draft {
             return Err("Enter a cup name.".into());
         }
         if !matches!(self.cp, 500 | 1500 | 2500 | 10000) {
-            return Err("Select a CP limit of 500, 1500, 2500 or 10000.".into());
+            return Err(UNKNOWN_CP.into());
         }
         if !(1..=51).contains(&self.level_cap) {
             return Err("Select a levelCap between 1 and 51.".into());
