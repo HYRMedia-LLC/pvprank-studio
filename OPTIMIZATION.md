@@ -23,7 +23,8 @@ The search samples up to 48 forms outside the field. A result has up to 10 edits
 
 1. Test each single edit. A ban must remove one of the strongest 200 forms.
    An exception must not admit a form that a ban or another rule keeps out.
-   Skip a field that the search already tested and a field with fewer than three forms.
+   Skip a field that the search already tested, unless the edits allow different exceptions.
+   Skip a field with fewer than three forms.
    Add the same edits to the best results of the previous step.
    The second step tests about 10,000 pairs, which is each pair in a cup with up to 100 single edits.
    Each later step runs about 1,000 tests.

@@ -389,7 +389,7 @@ pub fn optimize_until(
     let inside = eligible(draft)?;
     let pool = Pool::new(draft, &inside, original)?;
     let field = pool.battles.field(&inside)?;
-    let mut seen = HashSet::from([field.key()]);
+    let mut seen = HashSet::from([(field.key(), draft.expand_exceptions())]);
     let mut beam = vec![State {
         draft: draft.clone(),
         balance: base.balance,
@@ -409,9 +409,11 @@ pub fn optimize_until(
             let fields = parallel(&changes, |edit| pool.field(state, edit));
             let mut tests = vec![];
             for (edit, field) in changes.into_iter().zip(fields) {
+                // The same forms can allow different exceptions at the next step.
+                let expands = state.draft.expand_exceptions() && !matches!(edit, Edit::BanShadows);
                 if let Some(field) = field?
                     && field.members().len() >= 3
-                    && seen.insert(field.key())
+                    && seen.insert((field.key(), expands))
                 {
                     tests.push((edit, field));
                 }
@@ -674,6 +676,27 @@ mod tests {
         assert!(admits(&draft));
         draft.bans = vec!["primeape_shadow".into()];
         assert!(!admits(&draft));
+    }
+
+    #[test]
+    fn two_edits_with_the_same_field_can_allow_different_exceptions() {
+        let mut draft = small_field(&[
+            "mabosstiff",
+            "kingambit",
+            "mandibuzz",
+            "honchkrow_shadow",
+            "beedrill",
+            "beedrill_shadow",
+        ]);
+        draft.types = vec!["dark".into()];
+        draft.bans = vec!["beedrill_shadow".into()];
+        draft.megas = false;
+        draft.advanced.as_mut().unwrap().expand_exceptions = true;
+        // A ban on Shadow Honchkrow leaves the same field as a ban on all Shadow forms. Only the
+        // second one lets Beedrill in without its banned Shadow form.
+        let (_, search) = optimize_with_report(&draft).unwrap();
+        assert_eq!(search.stop, Stop::TargetsMet);
+        assert_eq!(search.trials[0].id, "shadows+admit-beedrill");
     }
 
     #[test]
