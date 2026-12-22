@@ -66,32 +66,27 @@ function footer(h: H) {
 
 function ranking(h: H, state: "banned" | "allowed") {
   const { count, rows } = results[state]
-  const dropped = results.banned.rows
-    .filter(previous => !rows.some(row => row.id === previous.id))
-    .map(row => row.name)
+  const isNew = (row: { id: string }) => row.id.startsWith("gardevoir")
+  const added = rows.filter(isNew).map(row => `${row.name} at rank ${row.rank}`)
   return h.div.class("result").id(state).children(
     h.table.attr("aria-label", `Willpower Cup rankings with Gardevoir ${state}`).children(
-      h.thead(h.tr(["Rank", "Pokémon", "Type", "Wins", "Rating"].map(label => h.th.attr("scope", "col").children(label)))),
-      h.tbody(rows.map((row, i) => {
-        const added = !results.banned.rows.some(previous => previous.id === row.id)
-        return h.tr.class(added && "new").children(
-          h.td(String(i + 1)),
-          h.th.attr("scope", "row").children(row.name, added && h.span.class("change").children(" New")),
+      h.thead(h.tr(["Rank", "Pokémon", "Type", "Score"].map(label => h.th.attr("scope", "col").children(label)))),
+      h.tbody(rows.map(row =>
+        h.tr.class(isNew(row) && "new").children(
+          h.td(String(row.rank)),
+          h.th.attr("scope", "row").children(row.name, isNew(row) && h.span.class("change").children(" New")),
           h.td(h.div.class("types").children(row.types.map(type =>
             h.span.class("type").attr("title", title(type)).children(
               h.i.style({ color: colors[type] }).children(typeMark(h, type)), h.span(title(type))
             )
           ))),
-          h.td(String(row.wins)), h.td(String(row.rating))
+          h.td(row.score.toFixed(1))
         )
-      }))
+      ))
     ),
     h.p.class("count").children(
       `${count} eligible forms with Gardevoir ${state}. `,
-      dropped.length > 0 && h.span(
-        new Intl.ListFormat("en").format(dropped),
-        dropped.length === 1 ? " leaves the top seven." : " leave the top seven."
-      )
+      added.length > 0 && h.span("New: ", new Intl.ListFormat("en").format(added), ".")
     )
   )
 }
@@ -100,16 +95,16 @@ function demo(h: H) {
   return h.section.class("demo wrap").children(
     h.div.class("intro").children(
       h.h1("What changes if you allow Gardevoir?"),
-      h.p("The original Willpower Cup bans both forms of Gardevoir. Allow them with Charm as their Fast Attack and see which Pokémon leave the top seven."),
+      h.p("The original Willpower Cup bans both forms of Gardevoir. Allow them with Charm as their Fast Attack and see where they rank."),
       h.a.class("text-link").attr("href", "/tutorials/willpower").children("Try it in Studio", icon(h, "arrow"))
     ),
     h.div.class("example").children(
       h.div.class("example-head").children(
         h.h2("Willpower Cup"),
-        h.p("1,500 CP · One shield each")
+        h.p("1,500 CP")
       ),
       h.div.class("scenario").children(
-        h.h3("Lead rankings"),
+        h.h3("Overall ranking"),
         h.span.class("sr-only").attr("role", "status"),
         h.div.class("switch").attrs({ hidden: "", role: "radiogroup", "aria-labelledby": "rule" }).children(
           h.span.id("rule").children("Gardevoir"),
@@ -150,10 +145,10 @@ function overview(h: H) {
           h.source.attrs({ media: "(prefers-color-scheme: dark)", srcset: "/screens/dark.png" }),
           h.img.attrs({
             src: "/screens/baseline.png", width: String(width), height: String(height),
-            alt: "Willpower Cup in PvPRank Studio with the eligibility rules and lead rankings."
+            alt: "Willpower Cup in PvPRank Studio with the eligibility rules and the overall ranking."
           })
         ),
-        h.figcaption("Compare two saved runs at 1,500 CP with one shield on each side. ", h.a.attr("href", "/tutorials/willpower").children("Start tutorial"))
+        h.figcaption("Compare two saved runs and inspect each matchup. ", h.a.attr("href", "/tutorials/willpower").children("Start tutorial"))
       )
     ),
     h.section.class("learn wrap").children(h.h2("Tutorials"), guideList(h, groups[1].guides, true))

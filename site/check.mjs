@@ -93,8 +93,8 @@ try {
     for (const [i, row] of rows.entries()) {
       const cells = await table.getByRole("row").nth(i + 1).locator("th,td").allTextContents()
       const added = state === "allowed" && !results.banned.rows.some(previous => previous.id === row.id)
-      assert.deepEqual([cells[0], cells[1], ...cells.slice(-2)],
-        [String(i + 1), row.name + (added ? " New" : ""), String(row.wins), String(row.rating)])
+      assert.deepEqual([cells[0], cells[1], cells.at(-1)],
+        [String(row.rank), row.name + (added ? " New" : ""), row.score.toFixed(1)])
     }
     await capture(state)
   }
@@ -140,8 +140,9 @@ try {
   await banned.focus()
   await page.keyboard.press("ArrowRight")
   assert(await page.getByRole("radio", { name: "Allowed" }).isChecked())
-  const dropped = results.banned.rows.filter(row => !results.allowed.rows.some(current => current.id === row.id))
-  for (const row of dropped) assert((await page.getByRole("status").textContent()).includes(row.name))
+  const added = results.allowed.rows.filter(row => !results.banned.rows.some(previous => previous.id === row.id))
+  assert.equal(added.length, 2)
+  for (const row of added) assert((await page.getByRole("status").textContent()).includes(`${row.name} at rank ${row.rank}`))
   await checkPage("/")
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ colorScheme: "dark" })

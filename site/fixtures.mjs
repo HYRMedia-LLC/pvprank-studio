@@ -9,7 +9,10 @@ const read = path => JSON.parse(readFileSync(path, "utf8"))
 const [first, second] = ["base", "charm"].map(name => read(join(proof, name + "-analysis.json")))
 assert.deepEqual(first.source, second.source)
 function preview({ draft, report }) {
-  const rows = report.rows.slice(0, 7).map(({ id, name, types, wins, rating }) => ({ id, name, types, wins, rating }))
+  // The example shows seven rows. The Gardevoir forms rank below the first seven, so they replace the last rows.
+  const ranked = report.rows.map(({ id, name, types, score }, i) => ({ id, name, types, score, rank: i + 1 }))
+  const gardevoir = ranked.filter(row => row.id.startsWith("gardevoir"))
+  const rows = [...ranked.slice(0, 7 - gardevoir.length), ...gardevoir]
   return { draft, count: report.rows.length, rows }
 }
 const results = { source: first.source, banned: preview(first), allowed: preview(second) }
@@ -24,16 +27,16 @@ for (const guide of guides) {
 }
 const outcomes = {
   willpower: {
-    baseline: ["334"], charm: ["336"], win: ["778  /  221"], flip: ["#110", "248  /  751"],
+    baseline: ["334"], charm: ["336"], win: ["778  /  221"], flip: ["#155", "248  /  751"],
     unpin: ["New"]
   },
   import: { "local-copy": ["160", "12,720"] },
   roster: {
-    roster: ["Illegal roster  ·  Points 6",
-      "The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."],
-    legal: ["Legal roster  ·  Points 6"]
+    roster: ["Illegal roster  ·  Points 8",
+      "The selected team must include at least 1 Psychic-type Pokémon. No matches among Muk (Alolan), Annihilape, Annihilape (Shadow)."],
+    legal: ["Legal roster  ·  Points 4"]
   },
-  optimize: { experiments: ["52.85%", "49.12%", "5.18%", "53.36%", "41.17%", "4.31%"] }
+  optimize: { experiments: ["50.83%", "46.89%", "5.06%", "52.93%", "43.58%", "4.49%"] }
 }
 for (const [slug, captures] of Object.entries(outcomes)) {
   const guide = guides.find(g => g.slug === "tutorials/" + slug)
@@ -42,8 +45,8 @@ for (const [slug, captures] of Object.entries(outcomes)) {
   for (const [name, values] of Object.entries(captures)) {
     const text = read(join(proof, name + ".json")).elements.map(e => e.text).filter(Boolean)
     if (name === "unpin") {
-      const summary = text.filter(t => /^(Previous  ·|Current  ·|\d+ forms  ·)/.test(t)).map(t => t.split("  ·  ")[0])
-      assert.deepEqual(summary, ["Previous", "334 forms", "Current", "336 forms"])
+      const summary = text.filter(t => /^(Previous  ·|Current  ·|\d+ ranked of \d+ forms  ·)/.test(t)).map(t => t.split("  ·  ")[0])
+      assert.deepEqual(summary, ["Previous", "245 ranked of 334 forms", "Current", "247 ranked of 336 forms"])
       for (const pair of ["Previous has 334 forms", "Current has 336 forms"]) {
         assert(instructions.includes(pair), slug + " must explain " + pair)
       }

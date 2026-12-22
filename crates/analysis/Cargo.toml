@@ -12,3 +12,4 @@ pvpoke-rust.workspace = true
 
 [dev-dependencies]
 serde_json.workspace = true
+sha2 = "=0.11.3"

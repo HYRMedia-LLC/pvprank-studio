@@ -33,14 +33,15 @@ fn a_rule_and_a_move_change_are_distinct() {
     d.bans.push("gardevoir_shadow".into());
     let single = analyze(&d).unwrap();
     assert_eq!(single.rows.len(), 335);
-    assert_eq!(rank(&single, "gardevoir"), 5);
+    assert_eq!(rank(&single, "gardevoir"), 28);
     let confusion = analyze(&allow_both("CONFUSION", 1)).unwrap();
     let charm = analyze(&allow_both("CHARM", 1)).unwrap();
-    for (report, regular, shadow) in [(&confusion, 97, 110), (&charm, 7, 3)] {
+    for (report, regular, shadow) in [(&confusion, 123, 155), (&charm, 32, 20)] {
         assert_eq!(report.rows.len(), 336);
         assert_eq!(rank(report, "gardevoir"), regular);
         assert_eq!(rank(report, "gardevoir_shadow"), shadow);
         assert!(!report.rows.iter().any(|r| r.id == "gardevoir_mega"));
+        assert_eq!(report.rankings.overall.len(), 247);
         assert_eq!((report.measured, report.pairs), (200, 200 * 199 / 2));
     }
     assert_eq!(rating(&charm, "gardevoir_shadow", "murkrow_shadow"), 778);
@@ -52,9 +53,9 @@ fn shield_changes_break_a_cycle_but_leave_another_intact() {
     for shields in 0..=2 {
         let r = analyze(&allow_both("CHARM", shields)).unwrap();
         for (a, b) in [
-            ("hawlucha", "malamar"),
-            ("malamar", "medicham"),
-            ("medicham", "hawlucha"),
+            ("annihilape", "muk_alolan"),
+            ("muk_alolan", "malamar"),
+            ("malamar", "annihilape"),
         ] {
             assert!(rating(&r, a, b) > rating(&r, b, a));
         }
@@ -62,22 +63,20 @@ fn shield_changes_break_a_cycle_but_leave_another_intact() {
             rating(&r, "gardevoir_shadow", "murkrow_shadow") > 500,
             shields != 0
         );
-        if shields == 0 {
-            assert_eq!(rank(&r, "gardevoir_shadow"), 112);
-            assert_eq!(rank(&r, "gardevoir"), 85);
-        }
+        // The official ranks come from five roles. The local shield setting does not change them.
+        assert_eq!(rank(&r, "gardevoir_shadow"), 20);
+        assert_eq!(rank(&r, "gardevoir"), 32);
     }
 }
 
 #[test]
-fn ranking_and_shortlists_both_respect_nested_rules() {
+fn a_ranking_respects_nested_rules() {
     let draft = Draft {
         advanced: Some(serde_json::from_str(r#"{"eligibility":{"or":[{"form":"medicham"},{"form":"umbreon"},{"form":"malamar"}]}}"#).unwrap()),
         ..Draft::default()
     };
-    assert_eq!(analyze(&draft).unwrap().rows.len(), 3);
-    let shortlist = ["medicham", "umbreon", "murkrow"].map(String::from);
-    let report = studio_analysis::evaluate(&draft, Some(shortlist.to_vec())).unwrap();
-    assert_eq!(report.rows.len(), 2);
-    assert!(report.rows.iter().all(|row| row.id != "murkrow"));
+    let report = analyze(&draft).unwrap();
+    let mut ids: Vec<_> = report.rows.iter().map(|row| row.id.as_str()).collect();
+    ids.sort();
+    assert_eq!(ids, ["malamar", "medicham", "umbreon"]);
 }

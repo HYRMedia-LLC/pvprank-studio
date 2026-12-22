@@ -12,7 +12,7 @@ use std::{
 };
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
 use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
-use studio_formats::{Draft, export_pvpoke, import_pvpoke};
+use studio_formats::{Draft, export_pvpoke, import_pvpoke, league};
 use studio_library::{Library, MAX_PROJECT_BYTES};
 
 #[derive(Parser)]
@@ -28,7 +28,7 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Operation {
-    /// Rank a draft. Include the raw, rank-ordered matrix with --matrix.
+    /// Give the official rankings and the balance of a draft. Include the raw matrix with --matrix.
     Analyze {
         file: PathBuf,
         #[arg(long)]
@@ -38,7 +38,8 @@ enum Operation {
     Compare { original: PathBuf, revised: PathBuf },
     /// Search for rule edits that meet all three experimental balance targets.
     Optimize { file: PathBuf },
-    /// Convert supported PvPoke Custom Rankings settings into a Studio draft.
+    /// Convert supported PvPoke Custom Rankings settings into a Studio draft. The low performer
+    /// filter of the settings is always on in Studio, as on PvPRank.
     ImportPvpoke {
         file: PathBuf,
         #[arg(long)]
@@ -57,9 +58,9 @@ enum Operation {
         #[arg(long)]
         save: bool,
     },
-    /// Write PvPoke settings for a compatible Studio draft.
+    /// Write PvPoke settings for a compatible Studio draft. The low performer filter is always on.
     ExportPvpoke { file: PathBuf },
-    /// Write a draft with more bans, or more exceptions, from names, groups or a ranking.
+    /// Write a draft with more bans, or more exceptions, from names, groups or a league ranking.
     #[command(group = clap::ArgGroup::new("pick").required(true).multiple(true))]
     QuickAdd {
         file: PathBuf,
@@ -76,9 +77,9 @@ enum Operation {
         /// Every form of the species and its evolutions.
         #[arg(long, group = "pick")]
         family: Option<String>,
-        /// The first ranks of an analysis of the draft.
-        #[arg(long, group = "pick")]
-        top: Option<usize>,
+        /// The first ranks of the official Overall list of the league, up to 100.
+        #[arg(long, group = "pick", value_parser = clap::value_parser!(u8).range(1..=100))]
+        top: Option<u8>,
         /// Add exceptions in place of bans.
         #[arg(long)]
         exceptions: bool,
@@ -154,7 +155,7 @@ fn write(data: &impl Serialize) -> Result<(), String> {
 }
 
 fn summary(draft: &Draft, r: &Report) -> serde_json::Value {
-    json!({"draft":draft,"forms":r.rows.len(),"measured":r.measured,"hardPairFraction":r.hard_pairs as f64/r.pairs as f64,
+    json!({"draft":draft,"forms":r.rows.len(),"ranked":r.rankings.overall.len(),"measured":r.measured,"hardPairFraction":r.hard_pairs as f64/r.pairs as f64,
         "cycleExposure":r.cycle_exposure,"cycleCount":r.cycle_count,"highestPressure":r.threats[0]})
 }
 
@@ -237,9 +238,7 @@ fn run(command: Operation) -> Result<(), String> {
             };
             let mut next = original.clone();
             if let Some(count) = top {
-                let rows = analyze(&original)?.rows;
-                let ids: Vec<_> = rows.into_iter().take(count).map(|r| r.id).collect();
-                next = list.add(&next, &ids);
+                next = list.add(&next, league(&original)?.first(count.into()));
             }
             for group in group {
                 next = quick_add::add_group(&next, list, group)?;

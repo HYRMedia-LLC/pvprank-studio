@@ -3,7 +3,7 @@
 use serde::Serialize;
 use std::{cmp::Ordering, collections::HashSet, panic::resume_unwind, thread};
 use studio_analysis::{Balance, Battles, Field, Report, analyze};
-use studio_formats::{Draft, eligible, snapshot};
+use studio_formats::{Draft, eligible, official_cup, snapshot};
 
 /// More changes than this make a different cup.
 pub const MAX_EDITS: usize = 10;
@@ -418,12 +418,20 @@ pub fn optimize_until(
                     tests.push((edit, field));
                 }
             }
-            let results = parallel(&tests, |(_, field)| {
+            let results = parallel(&tests, |(edit, field)| {
                 let kept = pool.species(field).intersection(&pool.original).count();
-                (pool.battles.balance(field), kept)
+                // An edit can also give the rules of a league or an official cup, with its moves.
+                let next = edit.apply(&state.draft);
+                let balance = if official_cup(&next).is_some() {
+                    analyze(&next)?.balance
+                } else {
+                    pool.battles.balance(field)
+                };
+                Ok::<_, String>((balance, kept))
             });
             search.tested += tests.len();
-            for ((edit, field), (balance, retained)) in tests.into_iter().zip(results) {
+            for ((edit, field), result) in tests.into_iter().zip(results) {
+                let (balance, retained) = result?;
                 if compare_gaps(&balance, &leader.1).is_lt() {
                     leader = (edits, balance);
                 }
@@ -701,22 +709,38 @@ mod tests {
 
     #[test]
     fn two_edits_that_meet_the_goals_come_before_a_longer_result() {
-        // The single bans with the smallest gaps lead to a result with four bans.
+        // The single ban with the smallest gap leads to a result with three bans.
         let draft = small_field(&[
-            "sirfetchd",
-            "delphox",
-            "jirachi",
-            "mienfoo",
-            "kubfu",
-            "krokorok",
-            "poliwrath",
-            "crabominable",
-            "flittle",
+            "murkrow",
+            "gumshoos",
+            "delibird",
+            "drilbur",
+            "carnivine",
+            "machamp",
+            "indeedee_male",
+            "urshifu_rapid_strike",
         ]);
         let (_, search) = optimize_with_report(&draft).unwrap();
         assert_eq!(search.stop, Stop::TargetsMet);
         assert_eq!(search.trials[0].edits, 2);
         assert_eq!(analyze(&search.trials[0].draft).unwrap().balance.met, 3);
+    }
+
+    #[test]
+    fn an_edit_that_gives_a_league_has_the_balance_of_the_league() {
+        let draft = Draft {
+            cp: 10000,
+            types: vec![],
+            bans: vec![],
+            megas: true,
+            ..Draft::default()
+        };
+        let (_, search) = optimize_with_report(&draft).unwrap();
+        let master = search.trials.iter().find(|t| t.id == "megas").unwrap();
+        assert_eq!(official_cup(&master.draft), Some("all"));
+        let league = analyze(&master.draft).unwrap();
+        let values = |b: &Balance| [b.hard_pairs, b.pressure, b.cycle_exposure].map(|t| t.value);
+        assert_eq!(values(&master.balance), values(&league.balance));
     }
 
     #[test]
@@ -745,13 +769,13 @@ mod tests {
     #[test]
     fn the_best_second_edit_does_not_hide_a_better_third_edit() {
         let draft = small_field(&[
-            "hariyama",
-            "latios",
-            "hitmonlee",
-            "spiritomb",
-            "swoobat",
-            "primeape",
-            "armarouge",
+            "pichu",
+            "alomomola",
+            "hoopa",
+            "genesect",
+            "larvesta",
+            "mudkip_shadow",
+            "patrat",
         ]);
         let (_, search) = optimize_with_report(&draft).unwrap();
         assert_eq!(search.stop, Stop::TargetsMet);
@@ -759,9 +783,9 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "ban-spiritomb+ban-primeape+ban-hariyama",
-                "ban-spiritomb",
-                "ban-spiritomb+ban-swoobat"
+                "ban-genesect+ban-hoopa+ban-larvesta",
+                "ban-genesect",
+                "ban-genesect+ban-mudkip_shadow"
             ]
         );
         let best = &search.trials[0];

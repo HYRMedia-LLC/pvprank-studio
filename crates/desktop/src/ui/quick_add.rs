@@ -2,6 +2,7 @@
 
 use rune::{Cursor, El, col, row, spacer};
 use rune_kit::{ButtonVariant, Checkbox, ControlSize, Kit};
+use studio_formats::league;
 use studio_formats::quick_add::{
     GroupState, GroupStatus, NameResult, family_forms, groups, species_forms,
 };
@@ -497,7 +498,7 @@ fn group_box(k: &Kit, status: &GroupStatus) -> El {
     }
 }
 
-/// The quick filters, and the top of the last ranking.
+/// The quick filters, and the top of the official league ranking.
 pub fn quick_add(v: &V) -> El {
     let (app, k) = (v.app, v.k);
     let draft = inputs(&app.editor);
@@ -522,27 +523,29 @@ pub fn quick_add(v: &V) -> El {
             .child(label(k, name))
             .children(rows)
     };
-    let run = app.current_run();
-    let tops = TOP_RANKS.map(|n| {
-        button(k, &format!("top-{n}"), format!("Top {n}"))
-            .variant(ButtonVariant::Outline)
-            .size(ControlSize::Small)
-            .disabled(run.is_none_or(|run| run.report.rows.len() <= n))
-            .on(move |s, _| s.add_top(n))
-    });
-    let source = match run {
-        Some(run) => format!("From the ranking at {}.", run.time),
-        None => "Run rankings to use the current rules.".to_owned(),
-    };
-    col().w_full().gap(18.0).children([
-        kind(app, k, &draft),
+    let ranking = league(&draft).ok().map(|league| {
+        let tops = TOP_RANKS.map(|n| {
+            let added = app.species_kind.missing(&draft, league.first(n)).is_empty();
+            button(k, &format!("top-{n}"), format!("Top {n}"))
+                .variant(ButtonVariant::Outline)
+                .size(ControlSize::Small)
+                .disabled(added)
+                .on(move |s, _| s.add_top(n))
+        });
         group().key("Ranking").children([
-            label(k, "Last ranking"),
+            label(k, format!("{} ranking", league.name)),
             row().w_full().gap(6.0).flex_wrap().children(tops),
-            note(k, source),
-        ]),
-        section("Categories", 1, &all[..all.len().min(6)]),
-        section("Regional forms", 2, all.get(6..10).unwrap_or_default()),
-        section("Generations", 2, all.get(10..).unwrap_or_default()),
-    ])
+            note(k, "Official Overall list. Bans do not change it.").max_lines(2),
+        ])
+    });
+    col()
+        .w_full()
+        .gap(18.0)
+        .child(kind(app, k, &draft))
+        .children(ranking)
+        .children([
+            section("Categories", 1, &all[..all.len().min(6)]),
+            section("Regional forms", 2, all.get(6..10).unwrap_or_default()),
+            section("Generations", 2, all.get(10..).unwrap_or_default()),
+        ])
 }

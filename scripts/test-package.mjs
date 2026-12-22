@@ -16,7 +16,9 @@ const sample = resolve("examples/willpower.json")
 const result = JSON.parse(run(cliPath, ["analyze", sample]))
 assert.equal(result.report.rows.length, 334)
 assert.deepEqual([result.report.measured, result.report.pairs], [200, 19900])
-assert.equal(result.report.rows[0].id, "murkrow_shadow")
+assert.equal(result.report.rows[0].id, "muk_alolan")
+// The official league list is a part of the binary.
+assert(JSON.parse(run(cliPath, ["quick-add", sample, "--top", "10"])).bans.includes("melmetal"))
 const format = JSON.parse(run(cliPath, ["import-pvprank", resolve("examples/pvprank.json")]))
 assert.equal(format.name, "Nightfall Cup")
 assert.equal(format.advanced.roster.points[0].cost, 2.5)
@@ -50,10 +52,10 @@ try {
   writeFileSync(script, JSON.stringify(start))
   run(app, [...args, "--script", script])
   const contents = JSON.parse(readFileSync(tree, "utf8"))
-  assert(contents.elements.some(e => e.key === "row-murkrow_shadow" && e.role === "button" && e.focusable))
+  assert(contents.elements.some(e => e.key === "row-muk_alolan" && e.role === "button" && e.focusable))
   assert(contents.elements.some(e => e.key === "edit-types"))
   const visible = new Set(contents.elements.map(e => e.text))
-  for (const text of ["Willpower Cup", "334", "55,611", "Murkrow (Shadow)", "Complete", "Rule tools", "Updates"]) {
+  for (const text of ["Willpower Cup", "334", "55,611", "Muk (Alolan)", "Complete", "Rule tools", "Updates"]) {
     assert(visible.has(text), "Installed app lacks " + text)
   }
   writeFileSync(script, JSON.stringify([

@@ -1,0 +1,142 @@
+[
+  {
+    "page": "https://pvprank.win/rankings/great",
+    "cp": 1500,
+    "rules": "open",
+    "files": {
+      "overall": "2967e54b23469c9d6dcfcbb9d129ea038fa15f9aee878355c2374556539fa050",
+      "leads": "026fa9427324662e1aa97d53d7263163ed64eda3393badd386fc2ff82b1259ba",
+      "closers": "d3c3ddeee830ad001c00d76f79428e96318b67f1bbcb837d1d729e5a775f24e8",
+      "switches": "17b1135a4c026bbf6520a3ed9fcdff16297ce1bbb6c02a9cb474125fb56eac87",
+      "chargers": "b777cb22b9cc2bbd78193255351864e2004bb362322725bb35bd996e695044f7",
+      "attackers": "196a592c23f9877387779e2ef25fbaddaa5120a080f23d07455d94acbf4951f4",
+      "consistency": "1fcb23cb1da3b701d54e9f902be95e1a242b9f424118e471cb51dc98e8a658b6"
+    }
+  },
+  {
+    "page": "https://pvprank.win/rankings/ultra",
+    "cp": 2500,
+    "rules": "open",
+    "files": {
+      "overall": "d363e8f574add20e2360405e29966feec4e67459f62db397f241ca85f23a5494",
+      "leads": "f54a766c3881b19de48af482e11d02b846cc4d31898100a353c7d48bcc9d3431",
+      "closers": "a0c94fff95b1a39290b2b61f1e4e71b5f092ca928d5825298ebd587a37acd094",
+      "switches": "e9c35ea7a1cbb8a6dfdff647afdcdf4533d763bdfb50896c7648ebd5207d7c9e",
+      "chargers": "cc9be2a6f0aa4c962728ab49798edbf24edfbc6e5ef9d1f70b9dfba2a032d226",
+      "attackers": "870ca44a0f00aa20d42ea4258ac65c4cc584f92bef69cca9c38cade981c97b21",
+      "consistency": "43d52da2d4bae6feb20be8ce597b1a9b0f09aaec260031d4bc8b320512fa63ee"
+    }
+  },
+  {
+    "page": "https://pvprank.win/rankings/master",
+    "cp": 10000,
+    "rules": "open",
+    "files": {
+      "overall": "35e73621ae0f5f0909c06c90570b07dac5a29a45256f15584333c3af634f3b4d",
+      "leads": "fd9c82b051d5282f8365217d02ca187f15d360ad1676370a0f3ba0577016ff75",
+      "closers": "a60a74a43aa05fa90b954836e7ef1dbabd1f215dc2c80fa73ca1fd2603fd6fa1",
+      "switches": "fd1c7019206c23d0e044ad4cd4322acf77a905eb569de67689ce68e21a1e3a39",
+      "chargers": "bb84658df5ce46ba27cfb8be654e1e6f2253df2db25c91e197a37d16df4bd175",
+      "attackers": "2027eadbf199f142c63ca92129c835162b7d85f503633441e0ab3b9f83881a6c",
+      "consistency": "8e33b0a97f46fdace01223bc7f8f894782845c96295da0d292dca057007caa3b"
+    }
+  },
+  {
+    "page": "https://pvprank.win/rankings/mega-1500",
+    "cp": 1500,
+    "rules": "mega",
+    "files": {
+      "overall": "e0822bf3dd9d8b5acfbc5d4f12f2ae9dce2a8bff7708360454416f13daa2798e",
+      "leads": "2cac77b928cf624d46e4bb4680b4e172286228891145a7337476ae8631d45b83",
+      "closers": "1d54974280d6d8113318dd131a1bb0daaeacb30111129272ece53330b8be422c",
+      "switches": "314182cd0cc9187e8422d9943e68116c3e7b248feba238d58bdddaa4c3c6fbcf",
+      "chargers": "e6ff519940c28a5d4ca2b62a5fd1a5aa0b8d4d247674506683777dff4cfa7992",
+      "attackers": "e50a196e6393cd032042c0e9fd8a83c6d5ad122dc17f9bda520f237ab3e4e1c3",
+      "consistency": "f056bf68fafff6ad448303b22ba7a0f61e4131a8f91a3760633285a41443a79f"
+    }
+  },
+  {
+    "page": "https://pvprank.win/rankings/mega-2500",
+    "cp": 2500,
+    "rules": "mega",
+    "files": {
+      "overall": "4bd4ea89ca953f09bf4918bd22228c7f19b699341262f1046efdd21ac8341cbe",
+      "leads": "6ee687454325fd01c3a8cf12cb7cba5c0b32836b3832c4bfb65d1f9b40a908ed",
+      "closers": "a06037cd33f8f6e68b01c04678b2443d0f7d7c9c7bc9605788a1da896170c1a7",
+      "switches": "7e60423dc2471b892fb1b8fc5b2186561ba45ca0b3474ccf59500d1f2ef01c79",
+      "chargers": "a05165e8b40335672e3fbfde5b80f25a33faa6f26be7f77df8e22f04595f96d5",
+      "attackers": "bb10b092d00a6f83ca3af7f304e1ce64a4073dfb7f1e2f3cbde2ddc8a0679aa9",
+      "consistency": "0d97568a25e7a9bae5bd757b70c6093ea13472d88f8ffa2850c2c30be1e88b56"
+    }
+  },
+  {
+    "page": "https://pvprank.win/rankings/mega-10000",
+    "cp": 10000,
+    "rules": "mega",
+    "files": {
+      "overall": "67788a11fefbb5d7aec57a1c5ca259582df9ddbbbf45b8e985839e03d19bc748",
+      "leads": "61549ec3a8bab9ada71203d3d8abbc300f27532e99493f8c230a68dcad79c605",
+      "closers": "7c024c45a46206f648cbed4023d5830c1d14b0785dfaa0f2e69365c98bb3ab4c",
+      "switches": "ab65b01a9bc5a242842d05fd2392c5e54bb290932caadbbfe76861bdabb45a1f",
+      "chargers": "dc0e8350a036779a2d1897087fb2bb4e35461b3eb637ddde82a1b33af5fedac3",
+      "attackers": "c0f6ca356a50dc6c5e621386df14b42a6acc51737bea660a2ae3d8c279dbb585",
+      "consistency": "194206fb059cfd43001e34fa0ff0719d40e46865cfc9913ace211b94142b2ac1"
+    }
+  },
+  {
+    "page": "https://pvprank.win/rankings/mountain-1500",
+    "cp": 1500,
+    "rules": "mountain",
+    "files": {
+      "overall": "9604dc6dc34ed6222f6f9319f19fabdba708767c9058b254732a550dc71eef5b",
+      "leads": "bc4b2214f1a11d10986cf1b67ef6464b5e3c25cf86d13a8871dc0acf7eff2e7e",
+      "closers": "fb61e54b20afda98a42f62ff35506baa9b90b2a039ecf7705cb3d8f92a08db84",
+      "switches": "65cd9f1b59c1e645246fed206df0f7d118a0909c50e8e4fa14e7fe31f4c55315",
+      "chargers": "ca401586e63432b7944c27dadb9cd7be9537ca1c9afb3ef408b4d285d7c2b8ce",
+      "attackers": "8d6ce6f5d4411a78b50cedddee622d7cb37650d4740f90f8bbdc071728d45623",
+      "consistency": "e743340a0b4a28c917f3cf9347b3ce4f9b43ccc70dc3d2da9a83887572201dd5"
+    }
+  },
+  {
+    "page": "https://pvprank.win/rankings/gymbreakers-1500",
+    "cp": 1500,
+    "rules": "gymbreakers",
+    "files": {
+      "overall": "e2031d79604b46d0f301b310c33bf25a75aada2274558bed52154f34e2f11904",
+      "leads": "6f2cfa74fb6824c6759675fd96abe443bf0df18a13cdb30eded7d9f23c3677e1",
+      "closers": "f90f2a71b29bbfb72f133d011d97930c7af5fd07a840bbaffa90a50b7dac4508",
+      "switches": "36dad28b1df9405a144592294ce6d9b19b7d1bdc83960a644d9f7f53ec403188",
+      "chargers": "3127933d0b631afe07146db0663ca9680677fe921ff980b278730fcf23f24757",
+      "attackers": "b03e542ffd5f55e8348998dda3edeb9735586367434e8ccd20b999c06a35386e",
+      "consistency": "a0aeed8bf712de5f3989b5584d3ea44a286c8603d00cb042371ee2041f5a22b4"
+    }
+  },
+  {
+    "page": "https://pvprank.win/rankings/euic2027-1500",
+    "cp": 1500,
+    "rules": "euic2027",
+    "files": {
+      "overall": "7a7b5fa6e3d2a5d76dd598224b0bbda39793451685eac4dd61b4f93809f7160a",
+      "leads": "30bd4b3be4041f752ce8db4a2b69f04ba2d370e11c9468095606d2172c90390e",
+      "closers": "86ca2fea85067e7a5d1ee59147c4714d70ccd048dadd88bb0934de9f87564913",
+      "switches": "c08ae655640d7e538f7f83e52ac02476bd4126d5965d662b238a1094734ac5d8",
+      "chargers": "c77946fadb0931bd13521db1d937f974688076ed8507467a7f5c3c7dc40e51f3",
+      "attackers": "993466f25c72747692d7e7eed3f9261e61b2b924e214f2d886ec8687f111e518",
+      "consistency": "8067d1cc16a6215db222424e5be20568f3c47d90da31bddc024f4dad564782ce"
+    }
+  },
+  {
+    "page": "https://pvprank.win/f/spice-cup",
+    "cp": 10000,
+    "rules": "spice-cup",
+    "files": {
+      "overall": "14f943fb632dfddbe0f8e08a22ef4c82688c0d399b85b8f8d677819992b6d144",
+      "leads": "fad624221ac80967a7b4d1f25bc1a4404a584bc787e12bf5a9b049a3c8f6e35a",
+      "closers": "2b45fbef4db52b7b7fe6dc0de550dd08ac92b5f32e0938f890534c6e7eddd3ac",
+      "switches": "b5f39e326e2ac485fb12b643a8de40320626a54f3554574c2dc7995744249b43",
+      "chargers": "42396030466b030ceb3d8011a6c38c5da28cb7bb639448feb64b18c5e4e0598f",
+      "attackers": "b82fd13d6d7d5ee7d3cdb5739d04631cb871324aa55f9f83bb3443b60aa61349",
+      "consistency": "a9a7b6c5382243eba7f336cf6c74efa92a8dfe6ce8d3c0025e2490655e6a5b93"
+    }
+  }
+]

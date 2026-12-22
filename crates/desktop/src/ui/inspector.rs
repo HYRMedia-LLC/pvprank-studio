@@ -4,13 +4,13 @@ use rune::{El, ScrollSpec, col, el, spacer};
 use rune_kit::shell::SidebarRow;
 use rune_kit::{ButtonVariant, ControlSize, Dialog, Kit, SelectAppearance};
 use std::collections::HashMap;
-use studio_analysis::Entry;
+use studio_analysis::{Entry, Role};
 use studio_formats::MoveOverride;
 
 use super::rankings::{PAGE_SIZE, pages, virtual_list};
 use super::workspace::sheet;
 use super::*;
-use crate::studio::{MatchFilter, Run, Studio};
+use crate::studio::{MatchFilter, Run, Studio, Tab};
 
 fn outcome(a: i32, b: i32) -> &'static str {
     match a.cmp(&b) {
@@ -62,13 +62,18 @@ pub fn inspector(v: &V) -> El {
         ]);
     };
     let entry = &run.report.rows[index];
-    let before = app.baseline().map(|b| {
-        b.report
-            .rows
-            .iter()
-            .position(|r| r.id == entry.id)
-            .map_or(-1, |i| i as i64)
-    });
+    // The Rankings tab can show the list of a role. The other tabs use the Overall list.
+    let role = if app.tab == Tab::Rankings {
+        app.role
+    } else {
+        Role::Overall
+    };
+    let place = |run: &Run| run.report.rankings.place(role, &entry.id);
+    let placed = place(run);
+    let rank = placed.map(|(rank, _)| rank);
+    let before = app
+        .baseline()
+        .map(|b| place(b).map_or(-1, |(rank, _)| rank as i64 - 1));
     let over = app.editor.draft.moves.iter().find(|o| o.id == entry.id);
     let selected = over.cloned().unwrap_or_else(|| MoveOverride {
         id: entry.id.clone(),
@@ -87,10 +92,17 @@ pub fn inspector(v: &V) -> El {
     if let Some(before) = before {
         types.push(note(
             k,
-            if before < 0 {
-                "New".to_owned()
-            } else {
-                format!("Was #{}  {}", before + 1, rank_change(before, index as i64))
+            match (before, rank) {
+                (..0, None) => String::new(),
+                (..0, Some(_)) => "New".to_owned(),
+                (_, None) => format!("Was #{}", before + 1),
+                (_, Some(rank)) => {
+                    format!(
+                        "Was #{}  {}",
+                        before + 1,
+                        rank_change(before, rank as i64 - 1, true)
+                    )
+                }
             },
         ));
     }
@@ -129,7 +141,8 @@ pub fn inspector(v: &V) -> El {
     pane.children([
         col().gap(7.0).w_full().children([
             center().children([
-                heading(k, format!("#{}", index + 1)).color(k.c.text_accent),
+                heading(k, rank.map_or("–".to_owned(), |rank| format!("#{rank}")))
+                    .color(k.c.text_accent),
                 heading(k, entry.name.clone())
                     .grow(1.0)
                     .min_w(0.0)
@@ -142,8 +155,14 @@ pub fn inspector(v: &V) -> El {
             note(
                 k,
                 format!(
-                    "{} rating  ·  {} wins  ·  {} hard losses",
-                    entry.rating, entry.wins, entry.hard_losses
+                    "{}  ·  {} wins  ·  {} hard losses",
+                    placed.map_or("No official rank".to_owned(), |(_, score)| format!(
+                        "{} {}",
+                        role.label(),
+                        score.map_or("–".into(), |s| fixed(s, 1))
+                    )),
+                    entry.wins,
+                    entry.hard_losses
                 ),
             ),
         ]),

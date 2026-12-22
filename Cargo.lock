@@ -2797,7 +2797,7 @@ dependencies = [
 [[package]]
 name = "pvpoke-rust"
 version = "0.1.0"
-source = "git+https://github.com/HYRMedia-LLC/pvpoke-rust?rev=78595dbacfe1940bea340514d87663f4d7623743#78595dbacfe1940bea340514d87663f4d7623743"
+source = "git+https://github.com/HYRMedia-LLC/pvpoke-rust?rev=7c1e1e33b4cabeb5e0101f467ded1f1f50554f89#7c1e1e33b4cabeb5e0101f467ded1f1f50554f89"
 dependencies = [
  "libm",
  "serde",
@@ -3710,6 +3710,7 @@ dependencies = [
  "pvpoke-rust",
  "serde",
  "serde_json",
+ "sha2",
  "studio-formats",
 ]
 

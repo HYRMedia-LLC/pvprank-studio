@@ -1,9 +1,11 @@
 mod battles;
 mod forecast;
 mod metrics;
+mod official;
 mod targets;
 
 pub use battles::{Battles, Field};
+pub use official::{Rankings, Role, Scored};
 pub use targets::{Balance, Band, Target};
 
 pub use forecast::{Forecast, State};
@@ -11,19 +13,26 @@ pub use forecast::{Forecast, State};
 pub use metrics::{CONTENDERS, Cycle, Threat};
 use pvpoke_rust::{
     damage::Type,
-    ranker::{self, Matrix, RunOptions},
+    gamemaster::GameMaster,
+    ranker::{self, Config, Matrix, RunOptions},
 };
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use studio_formats::{Draft, setup, snapshot};
 
-pub const METHOD: &str = "quick-v2";
+pub const METHOD: &str = "quick-v3";
 /// Methods of saved revisions that this build can open. A revision keeps only rules, so an older
-/// method does not change them. `quick-v1` measured the balance of every eligible form.
-pub const METHODS: &[&str] = &[METHOD, "quick-v1"];
-pub const ENGINE: &str = "78595dbacfe1940bea340514d87663f4d7623743";
-/// Engine pins with the same results for this method. Compare results before adding a pin.
-pub const ENGINES: &[&str] = &[ENGINE, "f61b7a786a82c71b96d68f84e7e2e6ab20864159"];
+/// method does not change them. `quick-v2` had a ranking of its own and did not use the official
+/// moves. `quick-v1` measured the balance of every eligible form.
+pub const METHODS: &[&str] = &[METHOD, "quick-v2", "quick-v1"];
+pub const ENGINE: &str = "7c1e1e33b4cabeb5e0101f467ded1f1f50554f89";
+/// Engine pins that this version opens. Each pin has the same battles, so the matchups of a saved
+/// draft do not change. Compare results before adding a pin.
+pub const ENGINES: &[&str] = &[
+    ENGINE,
+    "78595dbacfe1940bea340514d87663f4d7623743",
+    "f61b7a786a82c71b96d68f84e7e2e6ab20864159",
+];
 pub const DATA_SHA256: &str = "68308dc5a862595c6b6a51ab4397201f2e1a1714a3c0609c6e50f1c60e4bf8e1";
 
 #[derive(Debug, Serialize)]
@@ -35,7 +44,8 @@ pub struct Entry {
     pub moves: Vec<String>,
     pub fast_options: Vec<String>,
     pub charged_options: Vec<String>,
-    pub rating: i32,
+    /// The official Overall score. A form without a score has no official rank.
+    pub score: Option<f64>,
     pub wins: usize,
     pub hard_wins: usize,
     pub hard_losses: usize,
@@ -45,6 +55,9 @@ pub struct Entry {
 #[serde(rename_all = "camelCase")]
 pub struct Report {
     pub balance: Balance,
+    pub rankings: Rankings,
+    /// The forms in the order of the official Overall ranking, then the eligible forms without
+    /// a rank. The matrix has the same order.
     pub rows: Vec<Entry>,
     pub forecast: Forecast,
     /// How many of the strongest forms the measures below and the balance describe.
@@ -58,6 +71,18 @@ pub struct Report {
     pub threats: Vec<Threat>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub matrix: Vec<Vec<i32>>,
+}
+
+impl Report {
+    /// The official Overall rank of the form in row `index`.
+    pub fn rank(&self, index: usize) -> Option<usize> {
+        (index < self.rankings.overall.len()).then_some(index + 1)
+    }
+
+    /// The eligible forms without an official rank.
+    pub fn unranked(&self) -> &[Entry] {
+        &self.rows[self.rankings.overall.len()..]
+    }
 }
 
 fn align(ids: &[String], raw: &Matrix) -> Result<Vec<Vec<i32>>, String> {
@@ -89,44 +114,67 @@ fn align(ids: &[String], raw: &Matrix) -> Result<Vec<Vec<i32>>, String> {
         .collect())
 }
 
-pub fn analyze(draft: &Draft) -> Result<Report, String> {
-    evaluate(draft, None)
+/// The battles between the forms of `config`, without a ranking.
+struct Battle {
+    ids: Vec<String>,
+    moves: Vec<Vec<String>>,
+    matrix: Vec<Vec<i32>>,
 }
 
-pub fn evaluate(draft: &Draft, subset: Option<Vec<String>>) -> Result<Report, String> {
-    let gm = snapshot()?;
-    let mut config = setup(gm, draft)?;
-    if let Some(mut ids) = subset {
-        if let Some(allowed) = config.species.take() {
-            let allowed: HashSet<_> = allowed.into_iter().collect();
-            ids.retain(|id| allowed.contains(id));
-        }
-        config.species = Some(ids);
-    }
-    let result =
-        ranker::run(gm, &config, RunOptions { matrix: true }).map_err(|e| e.to_string())?;
+fn battle(gm: &GameMaster, config: &Config) -> Result<Battle, String> {
+    let result = ranker::run(gm, config, RunOptions { matrix: true }).map_err(|e| e.to_string())?;
     let scenario = result
         .scenarios
         .into_iter()
         .next()
         .ok_or("The engine returned no scenario.")?;
     let raw = scenario.matrix.ok_or("The engine returned no matchups.")?;
-    let ids: Vec<_> = scenario
-        .entries
-        .iter()
-        .map(|e| e.species_id.clone())
-        .collect();
-    let aligned = align(&ids, &raw)?;
-    let summary = metrics::metrics(&ids, &aligned);
-    let counts = metrics::counts(&aligned);
-    let rows = scenario
+    let (ids, moves): (Vec<_>, Vec<_>) = scenario
         .entries
         .into_iter()
-        .zip(counts)
-        .map(|(e, c)| {
+        .map(|e| (e.species_id, e.moveset.ids))
+        .unzip();
+    let matrix = align(&ids, &raw)?;
+    Ok(Battle { ids, moves, matrix })
+}
+
+/// The official rankings of a cup, and the matchups and balance of all its eligible forms.
+pub fn analyze(draft: &Draft) -> Result<Report, String> {
+    let gm = snapshot()?;
+    let (rankings, battles) = std::thread::scope(|scope| {
+        let rankings = scope.spawn(|| official::rankings(gm, draft));
+        let battles = battle(gm, &setup(gm, draft)?);
+        let rankings = rankings
+            .join()
+            .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
+        Ok::<_, String>((rankings?, battles?))
+    })?;
+    let scores: HashMap<&str, (usize, Option<f64>)> = rankings
+        .overall
+        .iter()
+        .enumerate()
+        .map(|(i, entry)| (entry.id.as_str(), (i, entry.score)))
+        .collect();
+    let rank = |id: &String| scores.get(id.as_str()).map(|(rank, _)| *rank);
+    let mut order: Vec<_> = (0..battles.ids.len()).collect();
+    order.sort_by_key(|i| rank(&battles.ids[*i]).unwrap_or(usize::MAX));
+    if order.iter().filter_map(|i| rank(&battles.ids[*i])).count() != rankings.overall.len() {
+        return Err("The official ranking has a form that cannot enter the cup.".into());
+    }
+    let ids: Vec<_> = order.iter().map(|i| battles.ids[*i].clone()).collect();
+    let matrix: Vec<Vec<_>> = order
+        .iter()
+        .map(|a| order.iter().map(|b| battles.matrix[*a][*b]).collect())
+        .collect();
+    let summary = metrics::metrics(&ids, &matrix);
+    let rows = ids
+        .into_iter()
+        .zip(&order)
+        .zip(metrics::counts(&matrix))
+        .map(|((id, i), counts)| {
             let form = gm
-                .pokemon_by_id(&e.species_id)
-                .ok_or_else(|| format!("Unknown ranked form {}.", e.species_id))?;
+                .pokemon_by_id(&id)
+                .ok_or_else(|| format!("Unknown ranked form {id}."))?;
             let types = form
                 .types
                 .into_iter()
@@ -134,24 +182,25 @@ pub fn evaluate(draft: &Draft, subset: Option<Vec<String>>) -> Result<Report, St
                 .map(|t| t.as_str().to_owned())
                 .collect();
             Ok(Entry {
-                id: e.species_id,
-                name: e.species_name,
+                score: scores.get(id.as_str()).and_then(|(_, score)| *score),
+                name: form.species_name.clone(),
                 types,
-                moves: e.moveset.ids,
+                moves: battles.moves[*i].clone(),
                 fast_options: form.fast_moves.clone(),
                 charged_options: form.charged_moves.clone(),
-                rating: e.rating,
-                wins: c.wins,
-                hard_wins: c.hard_wins,
-                hard_losses: c.hard_losses,
+                wins: counts.wins,
+                hard_wins: counts.hard_wins,
+                hard_losses: counts.hard_losses,
+                id,
             })
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(Report {
         balance: summary.balance(),
+        rankings,
         rows,
-        forecast: forecast::forecast(&aligned),
-        matrix: aligned,
+        forecast: forecast::forecast(&matrix),
+        matrix,
         measured: summary.measured,
         hard_pairs: summary.hard_pairs,
         pairs: summary.pairs,
@@ -174,10 +223,10 @@ pub struct Change<'a> {
 pub fn compare<'a>(before: &'a Report, after: &'a Report) -> Vec<Change<'a>> {
     let mut ranks: std::collections::BTreeMap<&str, (Option<usize>, Option<usize>)> =
         std::collections::BTreeMap::new();
-    for (i, row) in before.rows.iter().enumerate() {
+    for (i, row) in before.rankings.overall.iter().enumerate() {
         ranks.entry(&row.id).or_default().0 = Some(i + 1);
     }
-    for (i, row) in after.rows.iter().enumerate() {
+    for (i, row) in after.rankings.overall.iter().enumerate() {
         ranks.entry(&row.id).or_default().1 = Some(i + 1);
     }
     ranks

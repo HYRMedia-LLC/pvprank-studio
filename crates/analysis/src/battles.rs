@@ -1,6 +1,6 @@
-use super::{Balance, analyze, metrics};
+use super::{Balance, battle, metrics};
 use std::collections::HashMap;
-use studio_formats::Draft;
+use studio_formats::{Draft, custom_setup, snapshot};
 
 /// The battles between a set of forms. A battle does not depend on the other forms in a field,
 /// so the balance of any part of the set needs no new battles.
@@ -35,16 +35,12 @@ impl Field {
 }
 
 impl Battles {
-    /// Runs the battles between all eligible forms of `draft`.
+    /// Runs the battles between all eligible forms of `draft`, with the moves of a custom cup.
     pub fn run(draft: &Draft) -> Result<Self, String> {
-        let report = analyze(draft)?;
-        let ids: Vec<_> = report.rows.into_iter().map(|row| row.id).collect();
+        let gm = snapshot()?;
+        let super::Battle { ids, matrix, .. } = battle(gm, &custom_setup(gm, draft)?)?;
         let index = ids.iter().cloned().zip(0..).collect();
-        Ok(Self {
-            ids,
-            matrix: report.matrix,
-            index,
-        })
+        Ok(Self { ids, matrix, index })
     }
 
     pub fn ids(&self) -> &[String] {

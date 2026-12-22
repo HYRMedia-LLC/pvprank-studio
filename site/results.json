@@ -1,8 +1,8 @@
 {
   "source": {
     "dataSha256": "68308dc5a862595c6b6a51ab4397201f2e1a1714a3c0609c6e50f1c60e4bf8e1",
-    "engine": "78595dbacfe1940bea340514d87663f4d7623743",
-    "method": "quick-v2"
+    "engine": "7c1e1e33b4cabeb5e0101f467ded1f1f50554f89",
+    "method": "quick-v3"
   },
   "banned": {
     "draft": {
@@ -28,24 +28,14 @@
     "count": 334,
     "rows": [
       {
-        "id": "murkrow_shadow",
-        "name": "Murkrow (Shadow)",
+        "id": "muk_alolan",
+        "name": "Muk (Alolan)",
         "types": [
-          "dark",
-          "flying"
+          "poison",
+          "dark"
         ],
-        "wins": 303,
-        "rating": 774
-      },
-      {
-        "id": "murkrow",
-        "name": "Murkrow",
-        "types": [
-          "dark",
-          "flying"
-        ],
-        "wins": 296,
-        "rating": 787
+        "score": 94.7,
+        "rank": 1
       },
       {
         "id": "annihilape",
@@ -54,47 +44,58 @@
           "fighting",
           "ghost"
         ],
-        "wins": 243,
-        "rating": 711
+        "score": 94.2,
+        "rank": 2
       },
       {
-        "id": "metang",
-        "name": "Metang",
+        "id": "annihilape_shadow",
+        "name": "Annihilape (Shadow)",
         "types": [
-          "steel",
-          "psychic"
+          "fighting",
+          "ghost"
         ],
-        "wins": 276,
-        "rating": 767
+        "score": 93.9,
+        "rank": 3
       },
       {
-        "id": "morpeko_full_belly",
-        "name": "Morpeko (Full Belly)",
+        "id": "murkrow",
+        "name": "Murkrow",
         "types": [
-          "electric",
-          "dark"
+          "dark",
+          "flying"
         ],
-        "wins": 258,
-        "rating": 760
+        "score": 91.8,
+        "rank": 4
       },
       {
-        "id": "deoxys_defense",
-        "name": "Deoxys (Defense)",
+        "id": "sableye_shadow",
+        "name": "Sableye (Shadow)",
         "types": [
-          "psychic"
+          "dark",
+          "ghost"
         ],
-        "wins": 250,
-        "rating": 724
+        "score": 91.7,
+        "rank": 5
       },
       {
-        "id": "muk_alolan",
-        "name": "Muk (Alolan)",
+        "id": "murkrow_shadow",
+        "name": "Murkrow (Shadow)",
+        "types": [
+          "dark",
+          "flying"
+        ],
+        "score": 91.1,
+        "rank": 6
+      },
+      {
+        "id": "muk_alolan_shadow",
+        "name": "Muk (Alolan) (Shadow)",
         "types": [
           "poison",
           "dark"
         ],
-        "wins": 259,
-        "rating": 740
+        "score": 90.2,
+        "rank": 7
       }
     ]
   },
@@ -138,44 +139,14 @@
     "count": 336,
     "rows": [
       {
-        "id": "murkrow_shadow",
-        "name": "Murkrow (Shadow)",
+        "id": "muk_alolan",
+        "name": "Muk (Alolan)",
         "types": [
-          "dark",
-          "flying"
+          "poison",
+          "dark"
         ],
-        "wins": 303,
-        "rating": 771
-      },
-      {
-        "id": "murkrow",
-        "name": "Murkrow",
-        "types": [
-          "dark",
-          "flying"
-        ],
-        "wins": 296,
-        "rating": 784
-      },
-      {
-        "id": "gardevoir_shadow",
-        "name": "Gardevoir (Shadow)",
-        "types": [
-          "psychic",
-          "fairy"
-        ],
-        "wins": 260,
-        "rating": 738
-      },
-      {
-        "id": "metang",
-        "name": "Metang",
-        "types": [
-          "steel",
-          "psychic"
-        ],
-        "wins": 278,
-        "rating": 768
+        "score": 96.4,
+        "rank": 1
       },
       {
         "id": "annihilape",
@@ -184,18 +155,48 @@
           "fighting",
           "ghost"
         ],
-        "wins": 244,
-        "rating": 709
+        "score": 94.3,
+        "rank": 2
       },
       {
-        "id": "muk_alolan",
-        "name": "Muk (Alolan)",
+        "id": "annihilape_shadow",
+        "name": "Annihilape (Shadow)",
+        "types": [
+          "fighting",
+          "ghost"
+        ],
+        "score": 93.8,
+        "rank": 3
+      },
+      {
+        "id": "sableye_shadow",
+        "name": "Sableye (Shadow)",
+        "types": [
+          "dark",
+          "ghost"
+        ],
+        "score": 93.7,
+        "rank": 4
+      },
+      {
+        "id": "muk_alolan_shadow",
+        "name": "Muk (Alolan) (Shadow)",
         "types": [
           "poison",
           "dark"
         ],
-        "wins": 261,
-        "rating": 740
+        "score": 92.2,
+        "rank": 5
+      },
+      {
+        "id": "gardevoir_shadow",
+        "name": "Gardevoir (Shadow)",
+        "types": [
+          "psychic",
+          "fairy"
+        ],
+        "score": 86.7,
+        "rank": 20
       },
       {
         "id": "gardevoir",
@@ -204,8 +205,8 @@
           "psychic",
           "fairy"
         ],
-        "wins": 248,
-        "rating": 712
+        "score": 84.8,
+        "rank": 32
       }
     ]
   }

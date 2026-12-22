@@ -67,7 +67,8 @@ Select a league, enter a cup name, and choose the eligible types. Select **Creat
 To start with existing rules, select a cup in the sidebar or choose **Import rules**.
 Studio opens the cup and runs the rankings. Select **Duplicate** to work on a separate copy.
 In **Cup rules**, select **Types** to change eligibility. In **Bans** or **Exceptions**, search by name and select a form.
-Select a row in **Rankings** to see moves and matchups. Select an opponent to see both ratings.
+**Rankings** shows the [official lists](SIMULATION.md#official-rankings): Overall, five roles and Consistency.
+Select a row to see moves and matchups. Select an opponent to see both ratings.
 Select **Back to matchups** to see the list again. Select **Done** to close the details.
 Use **Choose moves** to set the attacks for a form.
 Change the rules and select **Run rankings**. Open **Compare** to inspect changes.
@@ -102,7 +103,7 @@ Set `PVPRANK_STUDIO_HOME` to use a different data directory for both clients.
 5. Select **Rule tools**, then **Roster** to check a team of six. Select **Save revision** to keep the format on this device.
 
 Studio reads the current public rules when you request a format. A change to the public page can prevent an online import.
-File import works offline. Import does not send local edits to PvPRank. Local rankings can differ from published scores.
+File import works offline. Import does not send local edits to PvPRank. Studio uses the PvPRank method. A published list can differ if its moves are different or if the game data changed.
 See [Projects](PROJECTS.md) for the import rules.
 
 ## Publish a new format
@@ -114,7 +115,8 @@ The service must support Studio connections and private drafts. Local checks wor
 3. Select **Sign in with Discord**. Enter the Studio code in your browser. Only approve a request you started.
 4. Select **Check connection**. Check the account name. You need Editor access.
 5. Select **Stage private draft & rank**. This sends the name and rules and uses a ranking run from your quota.
-6. Select **Refresh status**. Compare the official lead rankings and moves with the local Quick result. Use **Preview official rankings** to inspect the set.
+6. Select **Refresh status**. Compare the ranking on PvPRank with the local Leads list and moves. Use **Preview official rankings** to inspect the set.
+   If your local run used the ranking data of a league or an official cup, Studio does not compare the ranks, because PvPRank ranks your format as a custom format. Use the preview to inspect the result.
 7. Enter the public URL ending. Select **Review publication**. Check the account, revision and URL before you select **Confirm publication**.
 
 Studio lists eligible forms below the Leads cutoff separately.
@@ -151,15 +153,18 @@ The [example drafts](examples) include basic, move, and roster rules.
 
 - A type match on either type is sufficient. An empty list permits all types.
   A base ID ban also matches its Shadow and XS forms. An exact ID exception takes priority over exclusions.
+- The rankings equal the PvPRank rankings for the same rules, moves and game data.
+  A form with a low score in the open league has no rank. Studio lists it last and still tests its matchups.
 - Quick analysis uses the selected level cap (default 50), default IVs, no initial energy, and zero to two equal shields.
+  The shield setting changes the matchups and the balance. It does not change the rankings.
   Form pressure and hard counters describe one scenario. They cannot establish team balance.
 - The forecast starts with equal weights. It retains all rounds, including an unresolved run.
   The [analysis method](ANALYSIS.md) explains each measure. Studio withholds the total health score.
 - The optimizer tests species bans, Shadow and Mega bans, and exceptions. It samples up to 48 outside forms.
   It calculates the exact balance of each candidate. It does not search every possible combination of edits.
 - PvPoke exchange supports Custom Rankings settings with default movesets enabled,
-  the low performer filter disabled, and at most 100 move overrides. Export requires one shield.
-  Unsupported rules cause an error. Different game data and default movesets can change rankings on the website.
+  and at most 100 move overrides. The low performer filter is always on, as on PvPRank. Unsupported rules cause an error.
+  Different game data and default movesets can change rankings on the website.
 
 ## What a designer can test
 
@@ -194,4 +199,5 @@ Report a result that you can reproduce in [Issues](https://github.com/HYRMedia-L
 
 Studio uses the [MIT license](LICENSE). [PvPoke](https://github.com/pvpoke/pvpoke) and its contributors created the original battle simulator and ranking methods.
 The bundled game data has a [source record](data/SOURCE.json) and a [license notice](data/LICENSE-pvpoke.txt).
+The [ranking data](data/official) comes from the same PvPoke commit. The [league lists](data/official/leagues.json) come from PvPRank and record each source page.
 Studio is an independent project. Pokémon and Pokémon GO belong to their respective owners.

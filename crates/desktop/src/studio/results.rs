@@ -63,7 +63,12 @@ impl Studio {
 
     /// A completed run of `version`: it becomes the current run, and the run before it the
     /// previous one.
-    fn ranked(&mut self, version: u64, report: Arc<Report>, suggestions: Option<Arc<Search>>) {
+    pub(super) fn ranked(
+        &mut self,
+        version: u64,
+        report: Arc<Report>,
+        suggestions: Option<Arc<Search>>,
+    ) {
         if self.version != version {
             return;
         }

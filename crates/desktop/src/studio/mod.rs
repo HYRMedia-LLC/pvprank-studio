@@ -23,7 +23,7 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
-use studio_analysis::Report;
+use studio_analysis::{Report, Role};
 use studio_exchange::publication::State as Remote;
 use studio_exchange::{Community, Published};
 use studio_formats::{Draft, MoveOverride};
@@ -386,6 +386,8 @@ pub struct Studio {
     pub previous: Option<Run>,
     pub pinned: Option<Run>,
     pub tab: Tab,
+    /// The official list on the Rankings tab.
+    pub role: Role,
     pub page: usize,
     pub search: TextEdit,
     pub round: usize,
@@ -519,6 +521,7 @@ impl Studio {
             tab: Tab::Rankings,
             page: 0,
             search: TextEdit::default(),
+            role: Role::Overall,
             round: 1,
             suggestions: None,
             progress: None,

@@ -1,5 +1,6 @@
 //! The bans and exceptions: one form, a pasted list, a quick filter or the top of a ranking.
 
+use studio_formats::league;
 use studio_formats::quick_add::{Applied, Group, NameResult, match_names, species_forms};
 
 use super::*;
@@ -208,23 +209,12 @@ impl Studio {
         }
     }
 
-    /// The ranking of the current rules. A new name does not make it old.
-    pub fn current_run(&self) -> Option<&Run> {
-        let mut draft = self.draft();
-        self.run.as_ref().filter(|run| {
-            draft.name.clone_from(&run.draft.name);
-            self.job.is_none() && run.draft == draft
-        })
-    }
-
-    /// Adds the first `count` forms of the current ranking.
+    /// Adds the first `count` forms of the official Overall list of the league.
     pub fn add_top(&mut self, count: usize) {
-        let Some(run) = self.current_run() else {
-            return;
-        };
-        let rows = run.report.rows.iter().take(count);
-        let ids: Vec<String> = rows.map(|row| row.id.clone()).collect();
-        self.add_species(&ids);
+        match league(&self.draft()) {
+            Ok(league) => self.add_species(league.first(count)),
+            Err(e) => self.error = e,
+        }
     }
 }
 

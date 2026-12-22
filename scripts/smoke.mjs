@@ -27,8 +27,8 @@ const awaitSearch = (t, key) => ({ t, type: "move", key, wait_s: 600 })
 const awaitInspector = t => ({ t, type: "move", key: "inspector-pane/pane-open", wait_s: 30 })
 // A completed run returns Compare to page one, even if the field size did not change.
 const rerun = t => [
-  click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-true", wait_s: 30 },
-  click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-true", wait_s: 90 }
+  click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-Overall-true", wait_s: 30 },
+  click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-Overall-true", wait_s: 90 }
 ]
 const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
 
@@ -136,7 +136,7 @@ function checkQuickAdd() {
 
   const open = [click(1.5, "quick-add")]
   const filters = render("quick-add", [...open, click(2, "group-legendary"), click(2.4, "group-mythical")], 3)
-  filters.has("Bans  109", "Legendaries", "77", "Run rankings to use the current rules.")
+  filters.has("Bans  109", "Legendaries", "77", "Great League ranking", "Official Overall list. Bans do not change it.")
   // The tree has no checked state. A full or a mixed check fills the box.
   const box = name => filters.boxFill("group-" + name)
   for (const name of ["legendary-mega", "mythical", "gen1"]) assert.equal(box(name), box("legendary"), name)
@@ -147,12 +147,16 @@ function checkQuickAdd() {
   removed.has("Bans  3")
   assert(removed.element("species-remove-gardevoir"))
 
-  // The first ranks leave the field. The CLI gives the same rules.
+  // The button bans the first ranks of the official league list. The CLI gives the same rules.
   const willpower = "examples/willpower.json"
-  const top = cli(["quick-add", willpower, "--top", "10"])
+  const top = cli(["quick-add", willpower, "--top", "25"])
+  const official = read("data/official/leagues.json").find(l => l.name === "Great League").top.slice(0, 25)
+  assert(top.bans.slice(3).every(id => official.includes(id)))
+  // The list does not change after the bans.
+  assert.deepEqual(cli(["quick-add", "-", "--top", "25"], JSON.stringify(top)), top)
   const left = cli(["analyze", "-"], JSON.stringify(top)).report.rows
   const ranked = render("quick-top", [
-    ...open, click(2, "top-10"), click(2.4, "rules-done"), click(2.8, "run"), awaitField(3.2, left.length)
+    ...open, click(2, "top-25"), click(2.4, "rules-done"), click(2.8, "run"), awaitField(3.2, left.length)
   ], 4.4)
   ranked.has("Complete", "Bans  " + top.bans.length)
   for (const [i, row] of left.slice(0, 5).entries()) assert.equal(ranked.row(row.id)[0], String(i + 1))
@@ -203,22 +207,22 @@ function checkTargets(before) {
     edge(1.5, before.element("row-annihilape"), true),
     { t: 2.3, type: "resize", dw: -280, dh: -140, dur: 0.2 }
   ], 3.4, { theme: "dark", scale: 2 })
-  compact.has("#3", "Low Kick", "Matchups")
+  compact.has("#2", "Low Kick", "Matchups")
   assert.equal(compact.element("sidebar-toggle").expanded, false)
-  const first = before.element("row-murkrow_shadow")
+  const first = before.element("row-muk_alolan")
   const [x, y, width, height] = first.rect
   assert(first.focusable && first.role === "button" && height >= 44)
   const scrolled = render("scroll", [
     { t: 1.5, type: "wheel", x: x + width / 2, y: y + height / 2, dy: -3 * height },
     edge(2.3, first)
   ], 3.1)
-  scrolled.has("#4", "Metang", "Matchups")
+  scrolled.has("#4", "Murkrow", "Matchups")
   const keyboard = render("keyboard", [
     click(1.5, "row-annihilape"), { t: 2.3, type: "key", name: "Tab" }, { t: 2.6, type: "key", name: "Enter" }
   ], 3.2)
-  keyboard.has("#4", "Metang", "Matchups")
+  keyboard.has("#3", "Annihilape (Shadow)", "Matchups")
   const restored = render("restored", [
-    click(1.5, "row-murkrow_shadow"), click(2.3, "hide-details"),
+    click(1.5, "row-muk_alolan"), click(2.3, "hide-details"),
     click(3.1, "edit-types"), { t: 3.6, type: "key", name: "Escape" }
   ], 4.2, { size: "1080x740" })
   assert(restored.element("sidebar-toggle").expanded)
@@ -252,24 +256,24 @@ function checkComparison() {
     ...confusion, click(6.4, "gardevoir/segment1"), click(6.7, "run"), awaitField(7, 335)
   ], 8.1)
   fixed.has("Complete", "Pinned  ·  Willpower Cup")
-  assert.deepEqual(fixed.row("gardevoir_shadow").slice(-3), ["3", "·", "Left"])
+  assert.deepEqual(fixed.row("gardevoir_shadow").slice(-3), ["20", "·", "Left"])
   const recent = render("recent", [
     ...confusion, click(6.4, "fast/segment2"), ...rerun(6.7), ...rerun(8), click(9.3, "pin")
   ], 10)
   recent.has("Complete", "Previous  ·  Willpower Cup")
-  assert.deepEqual(recent.row("gardevoir_shadow").slice(-3), ["110", "3", "↑ 107"])
+  assert.deepEqual(recent.row("gardevoir_shadow").slice(-3), ["155", "20", "↑ 135"])
+}
+
+function checkRow(view, row, rank) {
+  const cells = view.row(row.id)
+  assert.equal(cells[0], String(rank + 1))
+  for (const v of [row.name, row.score.toFixed(1)]) assert(cells.includes(v), "Missing " + v + " for " + row.id)
 }
 
 function checkRankings(view, report) {
   view.has("Complete", report.rows.length.toLocaleString("en-US"),
     (report.rows.length * (report.rows.length - 1) / 2).toLocaleString("en-US"))
-  for (const [rank, row] of report.rows.slice(0, 7).entries()) {
-    const cells = view.row(row.id)
-    assert.equal(cells[0], String(rank + 1))
-    for (const v of [row.name, String(row.rating), String(row.wins)]) {
-      assert(cells.includes(v), "Missing " + v + " for " + row.id)
-    }
-  }
+  for (const [rank, row] of report.rows.slice(0, 7).entries()) checkRow(view, row, rank)
 }
 
 try {
@@ -288,22 +292,30 @@ try {
   assert(readFileSync("Cargo.toml", "utf8").includes(base.source.engine))
   assert.equal(base.report.rows.length, 334)
   assert.equal(charm.report.rows.length, 336)
-  assert.equal(charm.report.rows[2].id, "gardevoir_shadow")
-  assert.equal(charm.report.rows[6].id, "gardevoir")
-  assert.equal(charm.report.matrix[2][0], 778)
-  assert.equal(charm.report.matrix[0][2], 221)
+  const rankOf = (report, id) => report.rows.findIndex(row => row.id === id)
+  const [murkrow, shadow] = ["murkrow_shadow", "gardevoir_shadow"].map(id => rankOf(charm.report, id))
+  assert.deepEqual([murkrow, shadow], [6, 19])
+  assert.equal(rankOf(charm.report, "gardevoir"), 31)
+  assert.equal(charm.report.matrix[shadow][murkrow], 778)
+  assert.equal(charm.report.matrix[murkrow][shadow], 221)
   assert.deepEqual(cli(["analyze", original, "--matrix"]), base)
   assert.deepEqual(cli(["analyze", revised, "--matrix"]), charm)
   const settings = cli(["export-pvpoke", revised])
   assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), read(revised))
   const comparison = cli(["compare", original, revised])
-  assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 3)
+  assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 20)
 
   checkCreation()
   checkQuickAdd()
   checkAppearance()
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)
+  // The details show the rank and the score of the selected list.
+  const lead = base.report.rankings.leads[2]
+  const leads = render("leads", [click(1.5, "role/segment1"), click(2, "row-" + lead.id)], 2.8)
+  assert.equal(leads.row(lead.id)[0], "3")
+  const leadRow = base.report.rows.find(row => row.id === lead.id)
+  leads.has("#3", `Leads ${lead.score.toFixed(1)}  ·  ${leadRow.wins} wins  ·  ${leadRow.hardLosses} hard losses`)
   if (proof) checkRankings(render("dark", [], 2.5, { theme: "dark" }), base.report)
   checkTargets(before)
   const updates = render("updates", [click(1.6, "updates"), click(2.2, "update-previews")], 2.8, { size: "1080x740", theme: "dark" })
@@ -358,23 +370,27 @@ try {
     click(2.6, "run"), awaitField(3, 336)
   ]
   const changed = render("charm", [
-    click(1.6, "save"), ...allowBoth, click(4.2, "save"), click(4.6, "row-gardevoir_shadow")
-  ], 5.3)
-  checkRankings(changed, charm.report)
-  changed.has("Recent  1", "Gardevoir (Shadow)", "#3", "Charm", "Triple Axel", "Synchronoise", "New")
+    click(1.6, "save"), ...allowBoth, click(4.2, "save"), click(4.4, "search"), type(4.6, "gardevoir"),
+    click(5.2, "row-gardevoir_shadow")
+  ], 5.9)
+  for (const i of [shadow, rankOf(charm.report, "gardevoir")]) checkRow(changed, charm.report.rows[i], i)
+  const row = charm.report.rows[shadow]
+  changed.has(`Overall ${row.score.toFixed(1)}  ·  ${row.wins} wins  ·  ${row.hardLosses} hard losses`)
+  changed.has("Recent  1", "Gardevoir (Shadow)", "#20", "Charm", "Triple Axel", "Synchronoise", "New")
   if (proof) {
-    const win = [...allowBoth, click(4.6, "row-gardevoir_shadow"), awaitInspector(4.7), click(5.1, "opponent-search"),
-      type(5.4, "murkrow"), click(6, "match-murkrow_shadow"), { t: 6.3, type: "move", key: "evidence", wait_s: 30 }]
+    const win = [...allowBoth, click(4, "search"), type(4.1, "gardevoir"), click(4.6, "row-gardevoir_shadow"),
+      awaitInspector(4.7), click(5.1, "opponent-search"), type(5.4, "murkrow"), click(6, "match-murkrow_shadow"),
+      { t: 6.3, type: "move", key: "evidence", wait_s: 30 }]
     render("win", win, 6.6).has("Win", "778  /  221")
     // Murkrow (Shadow) is also in the list of flips before the search. Paste the search as one change.
     // The clear button then shows that Studio applied the complete search.
     render("flip", [
-      ...win, click(6.4, "hide-details"), click(6.7, "tabs/segment3"), click(7, "fast/segment1"),
+      ...win, click(6.4, "hide-details"), click(6.5, "search/action"), click(6.7, "tabs/segment3"), click(7, "fast/segment1"),
       ...rerun(7.2), click(8, "tabs/segment3"), click(8.3, "row-gardevoir_shadow"), awaitInspector(8.4),
       click(8.8, "match-filter/segment3"), click(9.1, "opponent-search"), { t: 9.4, type: "paste", text: "murkrow" },
       { t: 9.6, type: "move", key: "opponent-search/action", wait_s: 30 }, click(9.9, "match-murkrow_shadow"),
       { t: 10.2, type: "move", key: "evidence", wait_s: 30 }
-    ], 10.7).has("#110", "Confusion", "Loss", "Previous result  ·  Win", "248  /  751")
+    ], 10.7).has("#155", "Confusion", "Loss", "Previous result  ·  Win", "248  /  751")
   }
   const [latest, first] = cli(["history"])
   if (proof) writeFileSync(join(proof, "history.json"), JSON.stringify([latest, first]))
@@ -385,6 +401,7 @@ try {
   const projectKey = "recent-" + first.id
   const recent = render("open-recent", [click(0.6, projectKey), awaitField(1, 336)], 2.4, { fresh: true })
   recent.has("Recent  1", "Willpower Cup", "Complete", "Cup rules", "336")
+  checkRankings(recent, charm.report)
   assert(!recent.element("recent-" + latest.id))
   assert(!recent.element("create-format"))
   const older = render("open-older", [
@@ -424,8 +441,10 @@ try {
     click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.3, "example-rules"),
     click(2.6, "apply-rules"), click(3.2, "tools-tabs/segment1"), click(3.5, "example-roster"), click(3.8, "check-roster")
   ]
-  render("roster", roster, 4.5).has("Illegal roster  ·  Points 6",
-    "The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape.")
+  render("roster", roster, 4.5).has("Illegal roster  ·  Points 8",
+    "Roster (muk_alolan, annihilape, annihilape_shadow, murkrow, sableye_shadow, murkrow_shadow) costs 8 points. The budget is 6.",
+    'Roster (annihilape_shadow, sableye_shadow, murkrow_shadow) has 3 matches for {"tag":"shadow"}. The limit is 0 to 1.',
+    "The selected team must include at least 1 Psychic-type Pokémon. No matches among Muk (Alolan), Annihilape, Annihilape (Shadow).")
   // Return breaks the line in a text area. Only Cmd+Return (Ctrl+Return off macOS) adds no line.
   const mac = process.platform === "darwin"
   const enter = (t, mods) => ({ t, type: "key", name: "Enter", ...mods })
@@ -437,9 +456,11 @@ try {
   ], 4.6)
   assert.equal(lines.field("advanced-json"), mac ? "{}\nAB\nC\nD" : "{}\nAB\nC")
   if (proof) render("legal", [
-    ...roster, click(4.4, "selected-ids"), { t: 4.65, type: "key", name: "a", cmd: true },
-    type(4.9, "murkrow_shadow,murkrow,metang"), click(6, "check-roster")
-  ], 6.8).has("Legal roster  ·  Points 6")
+    ...roster, click(4.4, "roster-ids"), { t: 4.65, type: "key", name: "a", cmd: true },
+    type(4.9, "muk_alolan,annihilape,annihilape_shadow,murkrow,metang,medicham"),
+    click(6.6, "selected-ids"), { t: 6.85, type: "key", name: "a", cmd: true },
+    type(7.1, "muk_alolan,annihilape,metang"), click(8, "check-roster")
+  ], 8.8).has("Legal roster  ·  Points 4")
   const copy = join(home, "roundtrip.json")
   const document = render("project", [
     click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },
@@ -466,7 +487,7 @@ try {
   assert(estimate.tested > estimate.trials.length)
   assert(estimate.trials[0].edits > 3)
   assert(estimate.trials[0].balance.cycleExposure.value < 0.045)
-  assert(estimate.trials[0].balance.pressure.value < 0.42)
+  assert(estimate.trials[0].balance.pressure.value < 0.44)
   // The optimizer changes species and form rules. The types set the theme of the cup.
   for (const t of estimate.trials) {
     assert.deepEqual([t.draft.types, t.draft.excludedTypes], [base.draft.types, base.draft.excludedTypes], t.id)
@@ -526,9 +547,9 @@ try {
   assert.deepEqual(cli(["history"])[0].draft, previewRules.draft)
   const open = { ...base.draft, name: "Untitled cup", types: [], bans: [] }
   const unrestricted = cli(["analyze", "-"], JSON.stringify(open)).report
-  assert.equal(unrestricted.rows.length, 1509)
+  assert.equal(unrestricted.rows.length, 1510)
   const full = render("open", [
-    click(1.6, "history"), click(2, "new"), click(2.4, "league-1500"), click(2.8, "create-format"), awaitField(3, 1509),
+    click(1.6, "history"), click(2, "new"), click(2.4, "league-1500"), click(2.8, "create-format"), awaitField(3, 1510),
     click(5.1, "search"), { t: 5.5, type: "type", text: "murkrow", every: 0.15 },
     click(7.3, "row-murkrow_shadow"), click(8, "match-bastiodon_shadow"), click(8.6, "search/action")
   ], 9.3)

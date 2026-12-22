@@ -1,5 +1,7 @@
 use pvpoke_rust::ranker;
-use studio_formats::{Draft, MoveOverride, export_pvpoke, import_pvpoke, setup, snapshot};
+use studio_formats::{
+    Draft, MoveOverride, export_pvpoke, import_pvpoke, ranking_setup, setup, snapshot,
+};
 
 fn ids(draft: &Draft) -> Vec<String> {
     ranker::pokemon_list(
@@ -97,7 +99,7 @@ fn settings_reject_unsupported_or_ambiguous_rules() {
         CUSTOM.replace("1500", "1800"),
         CUSTOM.replace("Cap\":50", "Cap\":51"),
         CUSTOM.replace("Movesets\":1", "Movesets\":0"),
-        CUSTOM.replace("Pokemon\":0", "Pokemon\":1"),
+        CUSTOM.replace("Pokemon\":0", "Pokemon\":2"),
         CUSTOM.replace("\"dark\"", "\"dragonfruit\""),
         CUSTOM.replace("\"dark\"", "\"none\""),
         CUSTOM.replace("\"zorua\"", "\"unknown\""),
@@ -152,8 +154,15 @@ fn local_scenarios_keep_symmetric_shields_and_zero_energy() {
         assert_eq!(scenarios[0].shields, [shields; 2]);
         assert_eq!(scenarios[0].energy, [0; 2]);
         assert_eq!(cfg.move_select_mode, ranker::MoveSelectMode::Force);
-        assert!(cfg.ranking_data.unwrap().is_empty());
-        assert_eq!(export_pvpoke(&draft).is_ok(), shields == 1);
+        // The official list of the league selects the moves. Every eligible form battles.
+        assert_eq!(cfg.ranking_data.unwrap().len(), 1157);
+        assert_eq!(cfg.exclude_low, Some(false));
+        // The shields are a local setting. The ranking uses the five official roles.
+        let ranking = ranking_setup(snapshot().unwrap(), &draft).unwrap();
+        assert!(ranking.scenarios.is_none());
+        assert_eq!(ranking.exclude_low, Some(true));
+        let settings = export_pvpoke(&draft).unwrap();
+        assert!(settings.contains("\"excludeLowPokemon\": 1"));
     }
     assert!(
         setup(

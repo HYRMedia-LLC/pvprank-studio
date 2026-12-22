@@ -257,25 +257,33 @@ pub struct Comparison<'a> {
     pub total: usize,
     /// The official forms that the local run does not have.
     pub missing: Vec<String>,
+    /// PvPRank ranks each published format as a custom format. A local run of a league or an
+    /// official cup has other data, so its ranks and moves are not comparable.
+    pub comparable: bool,
 }
 
-/// Compares the official ranking of a review with the local run.
+/// Compares the Leads list of a review with the Leads list of the local run.
 pub fn compared<'a>(run: &'a Run, remote: &Remote) -> Option<Comparison<'a>> {
     let Remote::Review { rankings, .. } = remote else {
         return None;
     };
-    let local: HashMap<&str, (usize, &studio_analysis::Entry)> = run
-        .report
-        .rows
-        .iter()
-        .enumerate()
-        .map(|(i, r)| (r.id.as_str(), (i + 1, r)))
-        .collect();
+    let rows: HashMap<&str, &studio_analysis::Entry> =
+        run.report.rows.iter().map(|r| (r.id.as_str(), r)).collect();
+    let comparable = run.report.rankings.cup.is_none();
+    let leads = run.report.rankings.leads.iter().enumerate();
+    let local: HashMap<&str, usize> = leads.map(|(i, r)| (r.id.as_str(), i + 1)).collect();
     let mut missing = Vec::new();
     let mut differences = Vec::new();
     for (i, r) in rankings.iter().enumerate() {
-        let Some((rank, row)) = local.get(r.species_id.as_str()) else {
-            missing.push(r.species_id.clone());
+        let id = r.species_id.as_str();
+        if !comparable {
+            if !rows.contains_key(id) {
+                missing.push(id.into());
+            }
+            continue;
+        }
+        let (Some(rank), Some(row)) = (local.get(id), rows.get(id)) else {
+            missing.push(id.into());
             continue;
         };
         let moves = if row.moves == r.moveset {
@@ -307,5 +315,47 @@ pub fn compared<'a>(run: &'a Run, remote: &Remote) -> Option<Comparison<'a>> {
         omitted,
         total: rankings.len(),
         missing,
+        comparable,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::studio::tests::studio;
+    use studio_exchange::publication::Ranked;
+
+    #[test]
+    fn a_review_compares_ranks_only_with_a_custom_format() {
+        let gm = studio_formats::snapshot().unwrap();
+        let mountain = studio_formats::official_draft(gm, "mountain").unwrap();
+        for (draft, comparable) in [(Draft::default(), true), (mountain, false)] {
+            let report = studio_analysis::analyze(&draft).unwrap();
+            // PvPRank swaps the first two forms, and adds a form that cannot enter the cup.
+            let mut ids: Vec<_> = report.rankings.leads.iter().map(|r| r.id.clone()).collect();
+            ids.swap(0, 1);
+            ids.push("unknown".into());
+            let moves = |id: &String| report.rows.iter().find(|r| r.id == *id);
+            let rankings = ids.iter().map(|id| Ranked {
+                species_id: id.clone(),
+                moveset: moves(id).map_or_else(Vec::new, |r| r.moves.clone()),
+            });
+            let remote = Remote::Review {
+                account: String::new(),
+                format_id: String::new(),
+                set_id: String::new(),
+                snapshot: String::new(),
+                eligible: vec![],
+                rankings: rankings.collect(),
+            };
+            let mut s = studio();
+            s.change(edit(&draft), false);
+            s.rank(draft);
+            s.ranked(s.version, Arc::new(report), None);
+            let review = compared(s.run.as_ref().unwrap(), &remote).unwrap();
+            assert_eq!(review.comparable, comparable);
+            assert_eq!(review.differences.len(), if comparable { 2 } else { 0 });
+            assert_eq!(review.missing, ["unknown"]);
+        }
+    }
 }

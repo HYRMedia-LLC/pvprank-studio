@@ -2,3 +2,4 @@
 data/gamemaster.json -text
 data/SOURCE.json -text
 data/LICENSE-pvpoke.txt -text
+data/official/** -text

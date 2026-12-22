@@ -171,9 +171,11 @@ fn region(p: &PokemonData) -> Option<&'static str> {
 
 /// Forms that can enter a custom cup.
 fn available(gm: &GameMaster) -> impl Iterator<Item = &PokemonData> {
-    gm.pokemon.iter().filter(|p| p.released && !duplicate(p))
+    let absent = |p: &&PokemonData| p.has_tag("duplicate1500");
+    gm.pokemon.iter().filter(move |p| p.released && !absent(p))
 }
 
+/// Whether another form has the same name. The name then means the other form.
 fn duplicate(p: &PokemonData) -> bool {
     p.has_tag("duplicateeuic") || p.has_tag("duplicate1500")
 }
