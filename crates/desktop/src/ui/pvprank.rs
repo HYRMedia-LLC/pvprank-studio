@@ -3,22 +3,18 @@
 use rune::{El, ScrollSpec, col};
 use rune_kit::ButtonVariant;
 use rune_kit::shell::SidebarRow;
-use studio_formats::{Draft, Filter, PointValue};
+use studio_formats::{Draft, Filter, PointValue, form_name};
 
 use super::*;
-use crate::studio::{FormatPreview, ImportKind, Studio};
+use crate::studio::{FormatPreview, Studio};
 
 /// The name of one entry of a PvPRank pool.
 fn pool_entry(filter: &Filter) -> String {
     match filter {
-        Filter::Type(s)
-        | Filter::Form(s)
-        | Filter::BaseForm(s)
-        | Filter::Species(s)
-        | Filter::Family(s)
-        | Filter::Tag(s)
-        | Filter::Move(s)
-        | Filter::MoveType(s) => title(s),
+        Filter::Type(s) | Filter::Tag(s) | Filter::Move(s) | Filter::MoveType(s) => title(s),
+        Filter::Form(id) | Filter::BaseForm(id) | Filter::Species(id) | Filter::Family(id) => {
+            form_name(id)
+        }
         Filter::Dex([from, to]) => format!("Dex {from} to {to}"),
         Filter::Generation(n) => format!("Generation {n}"),
         Filter::TypeCount(n) => format!("{n} types"),
@@ -100,7 +96,7 @@ pub fn team_summary(draft: &Draft) -> Vec<String> {
 fn review(v: &V, preview: &FormatPreview) -> El {
     let k = v.k;
     let draft = &preview.draft;
-    let list = |name: &str, entries: &[String]| {
+    let list = |name: &str, entries: &[String], word: fn(&str) -> String| {
         (!entries.is_empty()).then(|| {
             note(
                 k,
@@ -108,7 +104,7 @@ fn review(v: &V, preview: &FormatPreview) -> El {
                     "{name}   {}",
                     entries
                         .iter()
-                        .map(|e| title(e))
+                        .map(|e| word(e))
                         .collect::<Vec<_>>()
                         .join(", ")
                 ),
@@ -132,9 +128,9 @@ fn review(v: &V, preview: &FormatPreview) -> El {
         .as_ref()
         .is_some_and(|a| a.stat_product_floor);
     let mut body = vec![label(k, types)];
-    body.extend(list("Excluded types", &draft.excluded_types));
-    body.extend(list("Exceptions", &draft.exceptions));
-    body.extend(list("Banned", &draft.bans));
+    body.extend(list("Excluded types", &draft.excluded_types, title));
+    body.extend(list("Exceptions", &draft.exceptions, form_name));
+    body.extend(list("Banned", &draft.bans, form_name));
     body.push(note(
         k,
         format!(
@@ -225,7 +221,7 @@ pub fn panel(v: &V) -> El {
             .on(|s, _| s.browse_published()),
             button(k, "import-pvprank", "Import PvPRank JSON")
                 .disabled(app.exchanging)
-                .on(|s, tx| s.import(ImportKind::Pvprank, tx)),
+                .on(|s, tx| s.import(tx)),
         ]),
     ];
     match &app.published {

@@ -220,7 +220,9 @@ impl Studio {
         if self.job.is_some() {
             return;
         }
-        self.change(edit(&trial.draft), false);
+        // The search does not use the name and the team rules. They can be newer than the search.
+        let draft = trial.draft.clone().with_team_rules(&self.draft());
+        self.change(edit(&draft), false);
         self.tab = Tab::Balance;
         set_text(&mut self.search, "");
         self.applied_trial = Some(AppliedTrial {
@@ -229,7 +231,7 @@ impl Studio {
             species: trial.species,
             original_species: search.original_species,
         });
-        self.rank(trial.draft.clone());
+        self.rank(draft);
     }
 
     pub fn pin(&mut self) {

@@ -2,14 +2,19 @@
 
 use rune::{El, ScrollSpec, col, spacer};
 use studio_exchange::publication::State as Remote;
+use studio_formats::form_name;
 
 use super::pvprank::team_summary;
 use super::*;
 use crate::draft::inputs;
-use crate::studio::{Comparison, PublishAction, Run, Studio, compared};
+use crate::studio::{Comparison, ExportKind, PublishAction, Run, Studio, compared};
 
 fn visit(path: String) -> impl Fn(&mut Studio, &mut Tx) + 'static {
     move |s, tx| s.visit(&path, tx)
+}
+
+fn names(ids: &[String], word: fn(&str) -> String) -> String {
+    ids.iter().map(|id| word(id)).collect::<Vec<_>>().join(", ")
 }
 
 fn account(r: &Remote) -> Option<&str> {
@@ -90,7 +95,7 @@ fn review(v: &V, run: &Run, remote: &Remote) -> El {
                     "{} official {} not in the local run: {}. Run the local rankings again before you publish.",
                     count(missing.len()),
                     if missing.len() == 1 { "form is" } else { "forms are" },
-                    missing.join(", ")
+                    names(&missing, form_name)
                 ),
             )
             .role("alert")
@@ -130,7 +135,7 @@ pub fn publish(v: &V, run: &Run) -> El {
     let proposal = p.proposal.as_ref();
     let draft = inputs(&app.editor);
     let current = app.saved.as_ref().is_some_and(|s| s.draft == draft);
-    let ranked = run.draft == draft;
+    let ranked = run.draft.same_results(&draft);
     let valid = app.ready_to_publish();
     let connected = !matches!(remote, Remote::Disconnected);
     let action = |key: PublishAction, label: &str| {
@@ -145,9 +150,9 @@ pub fn publish(v: &V, run: &Run) -> El {
             .on(move |s, _| s.remote_action(key))
     };
     let text = |s: String| note(k, s).max_lines(4).selectable(true);
-    let summary = |name: &str, values: &[String]| {
+    let summary = |name: &str, values: &[String], word: fn(&str) -> String| {
         (!values.is_empty()).then(|| {
-            let joined = values.join(", ");
+            let joined = names(values, word);
             let lines = joined.chars().count().div_ceil(50) + 1;
             note(k, format!("{name}   {joined}"))
                 .max_lines(lines)
@@ -158,13 +163,16 @@ pub fn publish(v: &V, run: &Run) -> El {
     if let Some(account) = account(remote) {
         head.push(note(k, account.to_owned()).truncate().shrink());
     }
-    head.push(if connected || !p.code.is_empty() {
-        action(PublishAction::Disconnect, "Disconnect")
-    } else {
-        button(k, "connect-discord", "Sign in with Discord")
-            .disabled(busy)
-            .on(|s, _| s.connect())
-    });
+    let paired = connected || !p.code.is_empty();
+    if paired {
+        head.push(action(PublishAction::Disconnect, "Disconnect"));
+    } else if p.blocked.is_none() {
+        head.push(
+            button(k, "connect-discord", "Sign in with Discord")
+                .disabled(busy)
+                .on(|s, _| s.connect()),
+        );
+    }
     let mut out = vec![center().children(head)];
     if busy {
         out.push(note(k, "Working…").role("status"));
@@ -178,12 +186,31 @@ pub fn publish(v: &V, run: &Run) -> El {
                 .selectable(true),
         );
     }
+    if let Some(reason) = &p.blocked {
+        out.push(
+            col().key("blocked").w_full().gap(8.0).children([
+                label(k, "PvPRank cannot hold this cup"),
+                text(reason.clone()).role("alert").max_lines(8),
+                text(
+                    "You can run the cup without PvPRank. The rulesheet gives the players all its rules in words."
+                        .into(),
+                ),
+                center().children([
+                    button(k, "blocked-rulesheet", "Export rulesheet")
+                        .variant(ButtonVariant::Submit)
+                        .disabled(app.exchanging)
+                        .on(|s, _| s.export(ExportKind::Rulesheet)),
+                    note(k, app.exchange.clone()).role("status").shrink(),
+                ]),
+            ]),
+        );
+    }
     if !p.code.is_empty() {
         out.push(col().w_full().gap(8.0).children([
             text("Enter this code in the PvPRank browser window. Approve Studio, then check your connection here.".into()),
             center().children([heading(k, p.code.clone()).selectable(true), action(PublishAction::Status, "Check connection")]),
         ]));
-    } else if !connected {
+    } else if !connected && p.blocked.is_none() {
         out.push(text(
             "Sign in through your browser with a PvPRank Editor account. Access lasts 30 minutes for one new format. You can check rules offline."
                 .into(),
@@ -246,7 +273,7 @@ pub fn publish(v: &V, run: &Run) -> El {
         ),
         spacer(),
     ];
-    if proposal.is_none() {
+    if proposal.is_none() && p.blocked.is_none() {
         local.push(
             button(k, "prepare", "Check rules")
                 .disabled(busy)
@@ -263,10 +290,12 @@ pub fn publish(v: &V, run: &Run) -> El {
             "Last published at https://pvprank.win/f/{slug}"
         )));
     }
-    out.push(text(
+    if p.blocked.is_none() {
+        out.push(text(
         "Only the cup name, eligibility and roster rules go to PvPRank. Notes, history, simulation settings and local rankings stay on this device."
             .into(),
     ));
+    }
     if let Some(proposal) = proposal {
         let (changes, accepted) = (proposal.changes, &proposal.draft);
         let mut card = vec![
@@ -275,20 +304,12 @@ pub fn publish(v: &V, run: &Run) -> El {
             text(if draft.types.is_empty() {
                 "All types".into()
             } else {
-                format!(
-                    "Allowed types   {}",
-                    draft
-                        .types
-                        .iter()
-                        .map(|t| title(t))
-                        .collect::<Vec<_>>()
-                        .join(", ")
-                )
+                format!("Allowed types   {}", names(&draft.types, title))
             }),
         ];
-        card.extend(summary("Excluded types", &draft.excluded_types));
-        card.extend(summary("Exceptions", &draft.exceptions));
-        card.extend(summary("Banned", &draft.bans));
+        card.extend(summary("Excluded types", &draft.excluded_types, title));
+        card.extend(summary("Exceptions", &draft.exceptions, form_name));
+        card.extend(summary("Banned", &draft.bans, form_name));
         let floor = draft
             .advanced
             .as_ref()
@@ -333,8 +354,8 @@ pub fn publish(v: &V, run: &Run) -> El {
         if !published {
             if changes {
                 out.push(
-                    button(k, "adopt", "Apply roster rules & rank")
-                        .disabled(busy || app.job.is_some())
+                    button(k, "adopt", "Apply roster rules")
+                        .disabled(busy)
                         .on(|s, _| s.adopt()),
                 );
             } else if !current {

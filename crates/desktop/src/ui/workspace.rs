@@ -27,7 +27,7 @@ fn workspace(v: &V) -> El {
     let run = app.run.as_ref();
     let job = app.job;
     let report = run.map(|r| &r.report);
-    let stale = run.filter(|r| draft != r.draft);
+    let stale = run.filter(|r| !draft.same_results(&r.draft));
     let status = match job {
         Some(Job::Analyze) => "Running local battles…",
         Some(Job::Optimize) => "Testing rule changes…",
@@ -49,7 +49,16 @@ fn workspace(v: &V) -> El {
     };
     let mut header = vec![col().gap(5.0).grow(1.0).shrink().children([
         heading_at(k, name, 24.0).truncate().key("title"),
-        note_at(k, scenario(&draft), 13.0).truncate(),
+        row().wrap().gap(8.0).children([
+            note_at(k, scenario(&draft), 13.0),
+            if app.unsaved_changes() {
+                note_at(k, "Unsaved changes", 13.0)
+                    .color(k.c.warning.fg)
+                    .key("unsaved")
+            } else {
+                el()
+            },
+        ]),
     ])];
     if let Some(saved) = &app.saved {
         header.push(
@@ -108,17 +117,25 @@ fn workspace(v: &V) -> El {
         );
     }
     if !app.notice.is_empty() {
-        body.push(
-            center().key("notice").children([
-                note(k, app.notice.clone())
-                    .role("status")
-                    .grow(1.0)
-                    .shrink(),
-                button(k, "dismiss-notice", "Dismiss")
-                    .ghost()
-                    .on(|s, _| s.notice.clear()),
-            ]),
+        let mut notice = vec![
+            note(k, app.notice.clone())
+                .role("status")
+                .grow(1.0)
+                .shrink(),
+        ];
+        if app.notice_undo {
+            notice.push(
+                button(k, "notice-undo", "Undo")
+                    .disabled(app.saving)
+                    .on(|s, _| s.undo()),
+            );
+        }
+        notice.push(
+            button(k, "dismiss-notice", "Dismiss")
+                .ghost()
+                .on(|s, _| s.dismiss_notice()),
         );
+        body.push(center().key("notice").children(notice));
     }
     if let Some(run) = stale {
         body.push(
