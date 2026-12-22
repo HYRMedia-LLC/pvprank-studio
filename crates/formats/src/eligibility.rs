@@ -1,5 +1,5 @@
 use super::{Draft, GameMaster, PokemonData, Type, form, snapshot, validate_type};
-use pvpoke_rust::pokemon::{Arena, Pokemon};
+use pvpoke_rust::pokemon::{Arena, Pokemon, knows_move, knows_move_type};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -104,8 +104,8 @@ impl Filter {
                         .is_some_and(|(a, b)| a.id == b.id)
             }),
             Self::Tag(tag) => data.has_tag(tag),
-            Self::Move(id) => p.knows_move(id),
-            Self::MoveType(name) => p.knows_move_type(name),
+            Self::Move(id) => knows_move(p, id),
+            Self::MoveType(name) => knows_move_type(p, name),
             Self::Dex([min, max]) => (*min..=*max).contains(&data.dex),
             Self::Generation(n) => *n == generation(data.dex),
             Self::Stage(stage) => data.evolution_stage() == *stage,

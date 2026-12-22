@@ -25,7 +25,7 @@ pub const METHOD: &str = "quick-v3";
 /// method does not change them. `quick-v2` had a ranking of its own and did not use the official
 /// moves. `quick-v1` measured the balance of every eligible form.
 pub const METHODS: &[&str] = &[METHOD, "quick-v2", "quick-v1"];
-pub const ENGINE: &str = "8365c63154a3cab1108c96cb41c8de04f36368fe";
+pub const ENGINE: &str = "539aa9ac0dcfd6072c6fa442aadc9d0fd09ebed1";
 /// Engine pins that this version opens. Each pin has the same battles, so the matchups of a saved
 /// draft do not change. Compare results before adding a pin.
 pub const ENGINES: &[&str] = &[

@@ -68,11 +68,11 @@ from the public PvPRank files.
 The engine's `Auto` mode selects moves and returns neutral cells. Those cells cannot support balance claims.
 Preserve the engine's order within an overall run. A battle can change the form or moves in the shared list.
 Start each independent experiment with fresh state. Give each independent run its own list.
-See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/8365c63154a3cab1108c96cb41c8de04f36368fe/docs/usage.md).
+See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/539aa9ac0dcfd6072c6fa442aadc9d0fd09ebed1/docs/usage.md).
 
 ### Willpower Cup reference case
 
-Use engine commit `8365c63154a3cab1108c96cb41c8de04f36368fe` and its bundled game master.
+Use engine commit `539aa9ac0dcfd6072c6fa442aadc9d0fd09ebed1` and its bundled game master.
 Copy Willpower Cup into a custom cup at 1,500 CP and level cap 50. Remove only the Gardevoir ID ban.
 Keep the bans on Megas, Zorua, and Zoroark. Use the engine's default IVs and the [custom format](#official-rankings) method.
 Give both Gardevoir forms Synchronoise and Triple Axel. The cup has 336 eligible forms and 247 ranks.
@@ -88,7 +88,7 @@ They do not establish usage, full team outcomes, or grounds for a ban.
 
 ## Complete battles and series
 
-The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/8365c63154a3cab1108c96cb41c8de04f36368fe/src/battle/simulated.rs#L40-L52) stops at the first faint or time limit.
+The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/539aa9ac0dcfd6072c6fa442aadc9d0fd09ebed1/src/battle/simulated.rs#L40-L52) stops at the first faint or time limit.
 The 1.0 team mode requires a public engine extension. A sequence of independent duels cannot substitute for a team battle.
 
 For show six, pick three, validate both registered rosters of six. Apply point budgets, group limits, faction rules, and other roster restrictions.
