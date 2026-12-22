@@ -63,6 +63,7 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
     textColor: text => tree.elements.find(e => e.text === text).color,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean),
+    boxFill: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.key === "control").fill,
     field: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.text)?.text
   }
 }
@@ -126,7 +127,7 @@ function checkQuickAdd() {
   for (const id of ["lugia", "giratina_origin", "garchomp", "mewtwo_shadow"]) {
     assert(added.element("species-remove-" + id), "The list did not ban " + id)
   }
-  assert.equal(added.field("species-search"), "Wargreymon")
+  assert.equal(added.field("species-search").trim(), "Wargreymon,")
   const search = text => [click(1.5, "species-search"), type(1.7, text)]
   assert(render("word-order", search("shadow lugia"), 2.5).element("species-add-lugia_shadow"))
   const forms = render("all-forms", [...search("ninetales"), click(2.4, "species-all-forms")], 3)
@@ -136,11 +137,15 @@ function checkQuickAdd() {
   const open = [click(1.5, "quick-add")]
   const filters = render("quick-add", [...open, click(2, "group-legendary"), click(2.4, "group-mythical")], 3)
   filters.has("Bans  109", "Legendaries", "77", "Run rankings to use the current rules.")
-  for (const [name, checked] of [["legendary", true], ["legendary-mega", true], ["ultra-beast", false], ["gen1", "mixed"]]) {
-    assert.equal(filters.element("group-" + name).checked, checked, name)
-  }
+  // The tree has no checked state. A full or a mixed check fills the box.
+  const box = name => filters.boxFill("group-" + name)
+  for (const name of ["legendary-mega", "mythical", "gen1"]) assert.equal(box(name), box("legendary"), name)
+  for (const name of ["ultra-beast", "starter"]) assert.notEqual(box(name), box("legendary"), name)
   render("quick-undo", [...open, click(2, "group-legendary"), click(2.4, "undo")], 3).has("Bans  3")
-  render("quick-remove", [...open, click(2, "group-legendary"), click(2.4, "group-legendary")], 3).has("Bans  3")
+  // The Gardevoir ban of the example is also a Gen 3 ban. It stays.
+  const removed = render("quick-remove", [...open, click(2, "group-gen3"), click(2.4, "group-gen3"), click(2.8, "rules-done")], 3.4)
+  removed.has("Bans  3")
+  assert(removed.element("species-remove-gardevoir"))
 
   // The first ranks leave the field. The CLI gives the same rules.
   const willpower = "examples/willpower.json"

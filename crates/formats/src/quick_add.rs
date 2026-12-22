@@ -149,10 +149,10 @@ impl Group {
             Self::Mythical => p.has_tag("mythical"),
             Self::UltraBeast => p.has_tag("ultrabeast"),
             Self::Starter => p.has_tag("starter"),
-            Self::Alolan => p.has_tag("alolan"),
-            Self::Galarian => p.has_tag("galarian"),
-            Self::Hisuian => p.has_tag("hisuian"),
-            Self::Paldean => p.has_tag("paldean"),
+            Self::Alolan => region(p) == Some("alolan"),
+            Self::Galarian => region(p) == Some("galarian"),
+            Self::Hisuian => region(p) == Some("hisuian"),
+            Self::Paldean => region(p) == Some("paldean"),
             Self::Generation(n) => super::eligibility::generation(p.dex) == n,
         }
     }
@@ -160,6 +160,13 @@ impl Group {
     fn forms(self, gm: &GameMaster) -> Vec<&PokemonData> {
         available(gm).filter(|p| self.holds(p)).collect()
     }
+}
+
+/// The region of a regional form. The ID of Hisuian Decidueye names it, but its tags do not.
+fn region(p: &PokemonData) -> Option<&'static str> {
+    ["alolan", "galarian", "hisuian", "paldean"]
+        .into_iter()
+        .find(|r| p.has_tag(r) || p.species_id.split('_').any(|word| word == *r))
 }
 
 /// Forms that can enter a custom cup.
@@ -176,9 +183,9 @@ pub enum GroupState {
     Off,
     /// The list covers some of the group.
     Partial,
-    /// The list names each entry of the group.
+    /// The list covers the group and names one or more of its forms.
     On,
-    /// Other entries cover the group, so there is nothing to add or remove.
+    /// Entries outside the group cover it, so there is nothing to add or remove.
     Covered,
     /// The Shadow and Mega switches leave no form to add.
     Empty,
@@ -209,10 +216,12 @@ pub fn groups(draft: &Draft, list: SpeciesList) -> Result<Vec<GroupStatus>, Stri
                 .count();
             let state = if entries.is_empty() {
                 GroupState::Empty
-            } else if entries.iter().all(|id| listed.contains(id.as_str())) {
-                GroupState::On
             } else if covered == entries.len() {
-                GroupState::Covered
+                if entries.iter().any(|id| listed.contains(id.as_str())) {
+                    GroupState::On
+                } else {
+                    GroupState::Covered
+                }
             } else if covered > 0 {
                 GroupState::Partial
             } else {
@@ -234,27 +243,68 @@ pub fn add_group(draft: &Draft, list: SpeciesList, group: Group) -> Result<Draft
     Ok(list.add(draft, &list.entries(draft, &group.forms(snapshot()?))))
 }
 
-/// `draft` without `group` on `list`. An entry stays when another complete group needs it,
-/// unless that group is a part of this one.
-pub fn remove_group(draft: &Draft, list: SpeciesList, group: Group) -> Result<Draft, String> {
-    let gm = snapshot()?;
-    let ids = |g: Group| -> HashSet<&str> {
-        let forms = g.forms(gm);
-        forms.into_iter().map(|p| p.species_id.as_str()).collect()
-    };
-    let mut remove = ids(group);
-    for other in groups(draft, list)? {
-        if other.group != group && other.state == GroupState::On {
-            let keep = ids(other.group);
-            if !keep.is_subset(&ids(group)) {
-                remove.retain(|id| !keep.contains(id));
+/// The groups that a designer added to one list, and the entries that came from them.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Applied {
+    groups: Vec<Group>,
+    added: HashSet<String>,
+}
+
+impl Applied {
+    /// `draft` with `group` on `list`.
+    pub fn add(&mut self, draft: &Draft, list: SpeciesList, group: Group) -> Result<Draft, String> {
+        let next = add_group(draft, list, group)?;
+        let new = &list.of(&next)[list.of(draft).len()..];
+        self.added.extend(new.iter().cloned());
+        if !self.groups.contains(&group) {
+            self.groups.push(group);
+        }
+        Ok(next)
+    }
+
+    /// `draft` without `group` on `list`. An entry stays when the designer added it by hand, or
+    /// when another added group has it. A larger group does not keep a group that is a part of
+    /// it. A group that nobody added, but that the list covers, loses all its entries.
+    pub fn remove(
+        &mut self,
+        draft: &Draft,
+        list: SpeciesList,
+        group: Group,
+    ) -> Result<Draft, String> {
+        let gm = snapshot()?;
+        let ids = |g: Group| -> HashSet<&str> {
+            let forms = g.forms(gm);
+            forms.into_iter().map(|p| p.species_id.as_str()).collect()
+        };
+        let own = ids(group);
+        let mut remove: HashSet<&str> = list.of(draft).iter().map(String::as_str).collect();
+        remove.retain(|id| own.contains(id));
+        if self.groups.contains(&group) {
+            let mut keep: HashSet<&str> = HashSet::new();
+            for other in self.groups.iter().filter(|g| **g != group) {
+                let other = ids(*other);
+                if !own.is_subset(&other) {
+                    keep.extend(other);
+                }
+            }
+            let stays = |id: &&str| keep.contains(id) || !self.added.contains(*id);
+            // The press must have a result, also when other groups have every entry.
+            if !remove.iter().all(stays) {
+                remove.retain(|id| !stays(id));
             }
         }
+        let mut next = draft.clone();
+        list.of_mut(&mut next)
+            .retain(|id| !remove.contains(id.as_str()));
+        self.groups.retain(|g| *g != group);
+        self.added.retain(|id| !remove.contains(id.as_str()));
+        Ok(next)
     }
-    let mut next = draft.clone();
-    list.of_mut(&mut next)
-        .retain(|id| !remove.contains(id.as_str()));
-    Ok(next)
+
+    /// The designer removed the entry `id`.
+    pub fn forget(&mut self, id: &str) {
+        self.added.remove(id);
+    }
 }
 
 /// The entries for every form with the Pokédex number of `id`.
@@ -326,6 +376,8 @@ fn words(text: &str) -> Vec<String> {
                 "hisui" => "hisuian",
                 "paldea" => "paldean",
                 "armoured" => "armored",
+                "f" => "female",
+                "m" => "male",
                 w => w,
             }
             .to_owned()
@@ -341,12 +393,40 @@ struct Name {
     id_words: Vec<String>,
     /// The words before the form in parentheses.
     species: Vec<String>,
+    region: Option<&'static str>,
+    /// The name and the species as `letters` gives them.
+    name_letters: Vec<char>,
+    species_letters: Vec<char>,
 }
 
 impl Name {
-    fn knows(&self, word: &String) -> bool {
-        self.name_words.contains(word) || self.id_words.contains(word)
+    fn new(p: &PokemonData) -> Self {
+        let name_words = words(&p.species_name);
+        let species = words(p.species_name.split(" (").next().unwrap_or_default());
+        Self {
+            id: p.species_id.clone(),
+            dex: p.dex,
+            released: p.released,
+            id_words: words(&p.species_id),
+            region: region(p),
+            name_letters: letters(&name_words),
+            species_letters: letters(&species),
+            name_words,
+            species,
+        }
     }
+
+    fn knows(&self, word: &String) -> bool {
+        self.name_words.contains(word)
+            || self.id_words.contains(word)
+            || self.region == Some(word.as_str())
+    }
+}
+
+/// The letters of a name without its qualifiers.
+fn letters(words: &[String]) -> Vec<char> {
+    let plain = words.iter().filter(|w| !QUALIFIERS.contains(&w.as_str()));
+    plain.flat_map(|w| w.chars()).collect()
 }
 
 static NAMES: LazyLock<Vec<Name>> = LazyLock::new(|| {
@@ -355,20 +435,12 @@ static NAMES: LazyLock<Vec<Name>> = LazyLock::new(|| {
         .unwrap_or_default()
         .iter()
         .filter(|p| !duplicate(p))
-        .map(|p| Name {
-            id: p.species_id.clone(),
-            dex: p.dex,
-            released: p.released,
-            name_words: words(&p.species_name),
-            id_words: words(&p.species_id),
-            species: words(p.species_name.split(" (").next().unwrap_or_default()),
-        })
+        .map(Name::new)
         .collect()
 });
 
 /// Edits that change `a` into `b`: a letter added, removed or replaced, or two exchanged.
-fn distance(a: &str, b: &str) -> usize {
-    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+fn distance(a: &[char], b: &[char]) -> usize {
     let mut d = vec![vec![0; b.len() + 1]; a.len() + 1];
     for (i, row) in d.iter_mut().enumerate() {
         row[0] = i;
@@ -442,16 +514,20 @@ fn match_name(text: &str) -> NameResult {
         .filter(|n| n.species.iter().all(|w| query.contains(w)))
         .collect();
     let named = without_shadows(&query, named);
+    let part = without_shadows(&query, part);
     match named.as_slice() {
         [] => {}
-        [one] => return NameResult::Form(one.id.clone()),
+        [one] if part.iter().all(|n| n.dex == one.dex) => {
+            return NameResult::Form(one.id.clone());
+        }
+        // Another species has this word too, as "Mime" in Mime Jr. and Mr. Mime.
+        [_] => {}
         [first, rest @ ..] if rest.iter().all(|n| n.dex == first.dex) => {
             return NameResult::Forms(ids(&named));
         }
         _ => return NameResult::Similar(ids(&named[..named.len().min(MAX_SIMILAR)])),
     }
     if !part.is_empty() {
-        let part = without_shadows(&query, part);
         return NameResult::Similar(ids(&part[..part.len().min(MAX_SIMILAR)]));
     }
     similar(&query)
@@ -459,27 +535,23 @@ fn match_name(text: &str) -> NameResult {
 
 /// The names that a typing error could have changed into `query`.
 fn similar(query: &[String]) -> NameResult {
-    let split = |list: &[String]| -> (String, Vec<String>) {
-        let (mut extra, plain): (Vec<String>, Vec<String>) = list
-            .iter()
-            .cloned()
-            .partition(|w| QUALIFIERS.contains(&w.as_str()));
-        extra.sort();
-        (plain.concat(), extra)
-    };
-    let (plain, extra) = split(query);
-    let limit = match plain.chars().count() {
+    let plain = letters(query);
+    let extra = |w: &&String| QUALIFIERS.contains(&w.as_str());
+    let limit = match plain.len() {
         0..=4 => 1,
         5..=7 => 2,
         _ => 3,
     };
+    let edits = |name: &[char]| {
+        let near = plain.len().abs_diff(name.len()) <= limit;
+        near.then(|| distance(&plain, name)).filter(|d| *d <= limit)
+    };
     let mut near: Vec<(usize, &Name)> = NAMES
         .iter()
-        .filter(|n| n.released && extra.iter().all(|w| n.knows(w)))
+        .filter(|n| n.released && query.iter().filter(extra).all(|w| n.knows(w)))
         .filter_map(|n| {
-            let full = distance(&plain, &split(&n.name_words).0);
-            let species = distance(&plain, &split(&n.species).0);
-            Some((full.min(species), n)).filter(|(d, _)| *d <= limit)
+            let both = [edits(&n.name_letters), edits(&n.species_letters)];
+            Some((both.into_iter().flatten().min()?, n))
         })
         .collect();
     near.sort_by_key(|(d, n)| (*d, n.id.len()));

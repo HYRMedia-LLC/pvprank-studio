@@ -1,6 +1,6 @@
 //! The bans and exceptions: one form, a pasted list, a quick filter or the top of a ranking.
 
-use studio_formats::quick_add::{Group, NameResult, add_group, match_names, remove_group};
+use studio_formats::quick_add::{Applied, Group, NameResult, match_names, species_forms};
 
 use super::*;
 
@@ -24,7 +24,10 @@ impl Studio {
     pub fn species_kind_picked(&mut self, kind: SpeciesList) {
         self.species_kind = kind;
         self.all_species = false;
-        set_text(&mut self.species_search, "");
+        // A list on the wrong tab stays, so the designer can add it here.
+        if !is_list(&self.species_search.text) {
+            set_text(&mut self.species_search, "");
+        }
         self.species_searched();
     }
 
@@ -39,9 +42,9 @@ impl Studio {
                 let same = before
                     .iter_mut()
                     .find(|b| b.text == name.text && b.result == name.result);
-                let chosen = match (&name.result, same) {
-                    (NameResult::Form(id), _) => vec![id.clone()],
-                    (_, Some(same)) => std::mem::take(&mut same.chosen),
+                let chosen = match (same, &name.result) {
+                    (Some(same), _) => std::mem::take(&mut same.chosen),
+                    (None, NameResult::Form(id)) => vec![id.clone()],
                     _ => vec![],
                 };
                 ListedName {
@@ -64,7 +67,15 @@ impl Studio {
             .map(|name| name.trim().trim_end_matches([',', ';']))
             .filter(|name| !name.is_empty())
             .collect();
-        self.species_search.paste(&names.join(", "));
+        let edit = &self.species_search;
+        let before = edit.text[..edit.anchor.min(edit.focus)].trim_end();
+        let gap = if before.is_empty() || before.ends_with([',', ';']) {
+            ""
+        } else {
+            ", "
+        };
+        self.species_search
+            .paste(&format!("{gap}{}", names.join(", ")));
         self.species_searched();
         true
     }
@@ -82,6 +93,36 @@ impl Studio {
         self.species_kind.missing(&self.draft(), &ids)
     }
 
+    /// The listed names that mean the regular form of a species with other forms.
+    pub fn plain_names(&self) -> Vec<usize> {
+        let draft = self.draft();
+        let regular = |name: &ListedName| match (&name.result, name.chosen.as_slice()) {
+            (NameResult::Form(id), [_]) => {
+                let named = self.pokemon.iter().find(|p| p.id == *id);
+                named.is_some_and(|p| !p.name.contains(" ("))
+                    && species_forms(&draft, self.species_kind, id)
+                        .is_ok_and(|all| all.iter().any(|f| f != id && !f.ends_with("_shadow")))
+            }
+            _ => false,
+        };
+        let listed = self.listed.iter().enumerate();
+        listed
+            .filter(|(_, name)| regular(name))
+            .map(|(i, _)| i)
+            .collect()
+    }
+
+    /// Takes every form of the species that `plain_names` gives.
+    pub fn include_other_forms(&mut self) {
+        let draft = self.draft();
+        for i in self.plain_names() {
+            let name = &mut self.listed[i];
+            if let Ok(all) = species_forms(&draft, self.species_kind, &name.chosen[0]) {
+                name.chosen = all;
+            }
+        }
+    }
+
     /// Adds the settled names of the list. The other names stay in the search.
     pub fn add_listed(&mut self) {
         let ids = self.listed_forms();
@@ -94,15 +135,39 @@ impl Studio {
             .filter(|n| n.chosen.is_empty())
             .map(|n| n.text.as_str())
             .collect();
-        let rest = open.join(", ");
+        // The last comma keeps the names a list, and separates them from the next paste.
+        let rest: String = open.iter().map(|name| format!("{name}, ")).collect();
         self.add_species(&ids);
         set_text(&mut self.species_search, &rest);
         self.species_searched();
     }
 
+    /// The quick filters on the open list.
+    fn applied(&self) -> Applied {
+        match self.species_kind {
+            SpeciesList::Bans => self.editor.ban_groups.clone(),
+            SpeciesList::Exceptions => self.editor.exception_groups.clone(),
+        }
+    }
+
+    /// Takes the species lists of `draft`, with the quick filters on the open one.
+    fn set_species(&mut self, draft: &Draft, applied: Applied) {
+        let mut next = Editor {
+            ban_groups: self.editor.ban_groups.clone(),
+            exception_groups: self.editor.exception_groups.clone(),
+            ..edit(draft)
+        };
+        match self.species_kind {
+            SpeciesList::Bans => next.ban_groups = applied,
+            SpeciesList::Exceptions => next.exception_groups = applied,
+        }
+        self.edit_rules(next);
+    }
+
     /// Adds `ids` to the bans, or to the exceptions on their tab.
     pub fn add_species(&mut self, ids: &[String]) {
-        self.edit_rules(edit(&self.species_kind.add(&self.draft(), ids)));
+        let draft = self.species_kind.add(&self.draft(), ids);
+        self.set_species(&draft, self.applied());
         set_text(&mut self.species_search, "");
         self.species_searched();
     }
@@ -113,14 +178,21 @@ impl Studio {
             SpeciesList::Bans => draft.bans.retain(|item| item != id),
             SpeciesList::Exceptions => draft.exceptions.retain(|item| item != id),
         }
-        self.edit_rules(edit(&draft));
+        let mut applied = self.applied();
+        applied.forget(id);
+        self.set_species(&draft, applied);
     }
 
     /// Adds a quick filter, or removes it when `on`.
     pub fn toggle_group(&mut self, group: Group, on: bool) {
-        let change = if on { remove_group } else { add_group };
-        match change(&self.draft(), self.species_kind, group) {
-            Ok(draft) => self.edit_rules(edit(&draft)),
+        let (draft, mut applied) = (self.draft(), self.applied());
+        let next = if on {
+            applied.remove(&draft, self.species_kind, group)
+        } else {
+            applied.add(&draft, self.species_kind, group)
+        };
+        match next {
+            Ok(next) => self.set_species(&next, applied),
             Err(e) => self.error = e,
         }
     }
@@ -168,11 +240,19 @@ mod tests {
         assert_eq!(s.listed_forms(), ["lugia", "mewtwo_shadow"]);
         s.add_listed();
         assert_eq!(s.draft().bans, ["lugia", "mewtwo_shadow"]);
-        assert_eq!(s.species_search.text, "Giratina, Zzyzx");
+        assert_eq!(s.species_search.text, "Giratina, Zzyzx, ");
+        // The next list does not join the last name.
+        paste(&mut s, "Ho-Oh\nMew");
+        assert_eq!(s.listed_forms(), ["ho_oh", "mew"]);
         s.choose_listed(0, vec!["giratina_origin".into()]);
         s.add_listed();
-        assert_eq!(s.draft().bans.last().unwrap(), "giratina_origin");
-        assert_eq!(s.species_search.text, "Zzyzx");
+        let bans = ["lugia", "mewtwo_shadow", "giratina_origin", "ho_oh", "mew"];
+        assert_eq!(s.draft().bans, bans);
+        assert_eq!(s.species_search.text, "Zzyzx, ");
+        // One name without a match is still a list, so Enter cannot accept a guess.
+        assert!(is_list(&s.species_search.text));
+        s.add_listed();
+        assert_eq!(s.draft().bans, bans);
         // Each list is one step.
         s.undo();
         s.undo();
@@ -188,6 +268,45 @@ mod tests {
         assert_eq!(s.listed_forms(), ["giratina_origin", "lugia", "mew"]);
         s.choose_listed(0, vec!["giratina_origin".into()]);
         assert_eq!(s.listed_forms(), ["lugia", "mew"]);
+    }
+
+    #[test]
+    fn a_list_moves_to_the_other_tab() {
+        let mut s = studio();
+        paste(&mut s, "Lugia, Mew");
+        s.species_kind_picked(SpeciesList::Exceptions);
+        s.add_listed();
+        assert_eq!(s.draft().exceptions, ["lugia", "mew"]);
+        assert!(s.draft().bans.is_empty());
+    }
+
+    #[test]
+    fn a_plain_name_can_take_the_other_forms() {
+        let mut s = studio();
+        s.pokemon = ["Deoxys", "Lugia", "Rotom (Wash)"]
+            .map(|name| Pokemon {
+                id: name.to_lowercase().replace(" (", "_").replace(')', ""),
+                name: name.into(),
+                types: vec![],
+            })
+            .into();
+        paste(&mut s, "Deoxys, Lugia, Rotom Wash");
+        assert_eq!(s.plain_names(), [0]);
+        s.include_other_forms();
+        assert_eq!(s.listed_forms().len(), 6);
+        assert!(s.plain_names().is_empty());
+    }
+
+    #[test]
+    fn undo_restores_what_a_quick_filter_added() {
+        let mut s = studio();
+        s.add_species(&["mew".into()]);
+        s.toggle_group(Group::Mythical, false);
+        s.toggle_group(Group::Mythical, true);
+        assert_eq!(s.draft().bans, ["mew"]);
+        s.undo();
+        s.toggle_group(Group::Mythical, true);
+        assert_eq!(s.draft().bans, ["mew"]);
     }
 
     #[test]

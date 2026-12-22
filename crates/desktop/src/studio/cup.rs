@@ -489,6 +489,7 @@ impl Studio {
         }
         self.details = false;
         self.inspector.open = true;
+        set_text(&mut self.species_search, "");
         self.species_kind_picked(SpeciesList::Bans);
         self.type_filter = TypeFilter::Types;
         self.rule_section = None;

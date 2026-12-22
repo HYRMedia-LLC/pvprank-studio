@@ -1,6 +1,6 @@
 use studio_formats::quick_add::{
-    Group, GroupState, NameResult, SpeciesList, add_group, family_forms, groups, match_names,
-    remove_group, species_forms,
+    Applied, Group, GroupState, NameResult, SpeciesList, add_group, family_forms, groups,
+    match_names, species_forms,
 };
 use studio_formats::{Draft, eligible, import_pvprank, prepare_pvprank};
 
@@ -67,6 +67,7 @@ fn each_category_has_the_expected_size() {
         ("mythical", 29),
         ("ultra-beast", 14),
         ("starter", 84),
+        ("hisuian", 16),
     ] {
         let group = name.parse().unwrap();
         assert_eq!(state(&open_cup(), BANS, group), (count, GroupState::Off));
@@ -90,21 +91,47 @@ fn a_group_shows_what_the_list_already_covers() {
 }
 
 #[test]
-fn removing_a_group_keeps_other_bans() {
-    let mut draft = open_cup();
-    draft.bans = vec!["garchomp".into()];
-    let both = add_group(&draft, BANS, Group::Legendary).unwrap();
-    let both = add_group(&both, BANS, Group::Generation(1)).unwrap();
-    // Mewtwo is in both groups, so the Legendaries keep it.
-    let legendary = remove_group(&both, BANS, Group::Generation(1)).unwrap();
-    assert!(legendary.bans.contains(&"mewtwo".into()));
-    assert!(!legendary.bans.contains(&"pikachu".into()));
-    assert_eq!(state(&legendary, BANS, Group::Legendary).1, GroupState::On);
-    // Legendary Megas are a part of the Legendaries, so they go too.
-    assert_eq!(
-        remove_group(&legendary, BANS, Group::Legendary).unwrap(),
-        draft
-    );
+fn removing_a_group_keeps_manual_bans_and_other_groups() {
+    let mut start = open_cup();
+    start.bans = vec!["garchomp".into(), "pikachu".into()];
+    let mut applied = Applied::default();
+    let mut add = |draft: &Draft, group| applied.add(draft, BANS, group).unwrap();
+    let alolan = add(&start, Group::Alolan);
+    let both = add(&alolan, Group::Legendary);
+    let all = add(&both, Group::Generation(1));
+    // Pikachu was there first. Mewtwo and the Alolan forms belong to the other groups.
+    let next = applied.remove(&all, BANS, Group::Generation(1)).unwrap();
+    assert_eq!(next, both);
+    let next = applied.remove(&next, BANS, Group::Legendary).unwrap();
+    assert_eq!(next, alolan);
+    let next = applied.remove(&next, BANS, Group::Alolan).unwrap();
+    assert_eq!(next, start);
+}
+
+#[test]
+fn an_active_group_always_responds() {
+    // The larger group does not keep the smaller one.
+    let mut applied = Applied::default();
+    let draft = applied.add(&open_cup(), BANS, Group::Legendary).unwrap();
+    let next = applied.remove(&draft, BANS, Group::LegendaryMega).unwrap();
+    assert_eq!(next.bans.len(), 70);
+    assert_eq!(state(&next, BANS, Group::LegendaryMega).1, GroupState::Off);
+    assert_eq!(state(&next, BANS, Group::Legendary).1, GroupState::Partial);
+    // The Lugia ban covers one Shadow form. The group can still go.
+    let mut lugia = open_cup();
+    lugia.bans = vec!["lugia".into()];
+    let mut applied = Applied::default();
+    let draft = applied.add(&lugia, BANS, Group::LegendaryShadow).unwrap();
+    let shadows = state(&draft, BANS, Group::LegendaryShadow);
+    assert_eq!((draft.bans.len(), shadows), (27, (27, GroupState::On)));
+    let next = applied
+        .remove(&draft, BANS, Group::LegendaryShadow)
+        .unwrap();
+    assert_eq!(next, lugia);
+    // A saved revision has no record of the groups.
+    let saved = add_group(&open_cup(), BANS, Group::Paldean).unwrap();
+    let next = Applied::default().remove(&saved, BANS, Group::Paldean);
+    assert_eq!(next.unwrap(), open_cup());
 }
 
 #[test]
@@ -158,6 +185,8 @@ fn names_match_in_any_common_form() {
         ("Therian Landorus", "landorus_therian"),
         ("Swalot", "swalot"),
         ("Mewtwo", "mewtwo"),
+        ("Nidoran F", "nidoran_female"),
+        ("Mime Jr.", "mime_jr"),
     ] {
         assert_eq!(result(text), form(id), "{text}");
     }
@@ -186,6 +215,16 @@ fn an_unclear_name_never_selects_a_form() {
     }
     match result("Giratna") {
         NameResult::Similar(ids) => assert!(ids.contains(&"giratina_origin".into())),
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(
+        result("Paldean Tauros"),
+        NameResult::Forms(list(&["tauros_aqua", "tauros_blaze", "tauros_combat"]))
+    );
+    match result("Mime") {
+        NameResult::Similar(ids) => {
+            assert!(ids.contains(&"mime_jr".into()) && ids.contains(&"mr_mime".into()));
+        }
         other => panic!("{other:?}"),
     }
     assert!(matches!(result("Tapu"), NameResult::Similar(ids) if ids.len() == 4));

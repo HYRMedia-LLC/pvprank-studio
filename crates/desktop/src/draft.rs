@@ -2,6 +2,7 @@
 //! read and change it.
 
 use std::collections::HashMap;
+use studio_formats::quick_add::Applied;
 use studio_formats::{Draft, MoveOverride};
 use studio_library::Revision;
 
@@ -12,6 +13,9 @@ pub struct Editor {
     pub draft: Draft,
     pub bans: String,
     pub exceptions: String,
+    /// The quick filters on each list. Undo restores them with the rules.
+    pub ban_groups: Applied,
+    pub exception_groups: Applied,
 }
 
 /// The rules of a new format: the example's settings without its name, types or bans.
@@ -33,6 +37,8 @@ pub fn edit(draft: &Draft) -> Editor {
     Editor {
         bans: draft.bans.join(", "),
         exceptions: draft.exceptions.join(", "),
+        ban_groups: Applied::default(),
+        exception_groups: Applied::default(),
         draft: Draft {
             bans: vec![],
             exceptions: vec![],

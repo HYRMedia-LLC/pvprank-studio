@@ -63,7 +63,8 @@ enum Operation {
     #[command(group = clap::ArgGroup::new("pick").required(true).multiple(true))]
     QuickAdd {
         file: PathBuf,
-        /// Names or form IDs, separated by commas, semicolons or line breaks.
+        /// Names or form IDs, separated by commas, semicolons or line breaks. A plain name
+        /// means the regular form.
         #[arg(long, group = "pick")]
         names: Option<String>,
         /// Groups such as legendary, legendary-mega, mythical, ultra-beast or gen1.
@@ -253,6 +254,11 @@ fn run(command: Operation) -> Result<(), String> {
             }
             if let Some(names) = names {
                 next = list.add(&next, &named_forms(&names)?);
+            }
+            if next == original {
+                eprintln!(
+                    "No change. The draft already covers these forms, or its Shadow and Mega switches exclude them."
+                );
             }
             write(&next)
         }

@@ -248,6 +248,24 @@ fn list_review(app: &Studio, k: &Kit) -> El {
                 .help(names.join(", ")),
         );
     }
+    let plain = app.plain_names();
+    if !plain.is_empty() {
+        let names: Vec<&str> = plain.iter().map(|i| app.listed[*i].text.as_str()).collect();
+        out.push(
+            col()
+                .key("listed-plain")
+                .w_full()
+                .gap(6.0)
+                .items_start()
+                .children([
+                    note(k, format!("Regular form only: {}", names.join(", "))).max_lines(4),
+                    button(k, "listed-other-forms", "Include other forms")
+                        .variant(ButtonVariant::Outline)
+                        .size(ControlSize::Small)
+                        .on(|s, _| s.include_other_forms()),
+                ]),
+        );
+    }
     if settled > ready.len() {
         let there = match app.species_kind {
             SpeciesList::Bans => "already banned",

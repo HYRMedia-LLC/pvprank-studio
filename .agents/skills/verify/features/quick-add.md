@@ -18,6 +18,7 @@ Open a cup. In **Cup rules**, use **Find or paste Pokémon** or **Quick add** un
 Run `npm test`. The replay opens Willpower Cup, which starts with three bans.
 
 - `paste-added` must show seven bans. Wargreymon has no match and must stay in the field.
+- `quick-remove` must keep the Gardevoir ban after **Gen 3** goes.
 - `quick-add` must show 109 bans, a check for **Legendaries**, and a mixed check for **Gen 1**.
 - `quick-top` must show the field that `quick-add --top 10` and `analyze` give in the CLI.
 
