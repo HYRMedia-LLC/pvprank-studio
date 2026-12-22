@@ -6,6 +6,15 @@ fn hex(c: &str) -> rune::Color {
     rune::color::hex(c).expect("palette color")
 }
 
+fn neutral(dark: bool) -> Kit {
+    let mut kit = Kit::neutral(dark);
+    if !dark {
+        // The accent of the Kit has less than 3:1 contrast with a selected row.
+        kit.c.border_focus = hex("#1f66cc");
+    }
+    kit
+}
+
 /// The Kit of `theme`. The system appearance follows the OS (or Rune's `--theme`).
 pub fn kit(theme: Appearance, system_dark: bool) -> Kit {
     match theme {
@@ -22,8 +31,8 @@ pub fn kit(theme: Appearance, system_dark: bool) -> Kit {
             kit.c.pressed = hex("#313247");
             kit
         }
-        Appearance::System => Kit::neutral(system_dark),
-        Appearance::Dark => Kit::neutral(true),
-        Appearance::Light => Kit::neutral(false),
+        Appearance::System => neutral(system_dark),
+        Appearance::Dark => neutral(true),
+        Appearance::Light => neutral(false),
     }
 }

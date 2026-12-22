@@ -88,9 +88,10 @@ impl Studio {
             || self.job == Some(Job::Optimize)
     }
 
+    /// The run that `draft` compares with: the last run that ranked with other rules.
     pub(super) fn previous_run(&self, draft: &Draft) -> Option<Run> {
         match &self.run {
-            Some(run) if run.draft != *draft => Some(run.clone()),
+            Some(run) if !run.draft.ranks_like(draft) => Some(run.clone()),
             _ => self.previous.clone(),
         }
     }
@@ -256,30 +257,21 @@ impl Studio {
         self.spawn(
             || {
                 let gm = studio_formats::snapshot()?;
-                let mut pokemon: Vec<Pokemon> = gm
-                    .pokemon
-                    .iter()
-                    .map(|p| Pokemon {
-                        id: p.species_id.clone(),
-                        name: p.species_name.clone(),
-                        types: p
-                            .types
-                            .iter()
-                            .filter(|t| t.as_str() != "none")
-                            .map(|t| t.as_str().to_owned())
-                            .collect(),
-                    })
-                    .collect();
-                let mut counts = HashMap::<String, usize>::new();
-                for p in &pokemon {
-                    *counts.entry(p.name.clone()).or_default() += 1;
-                }
-                for p in &mut pokemon {
-                    if counts[&p.name] > 1 {
-                        p.name = format!("{} ({})", p.name, p.id);
-                    }
-                }
-                Ok::<_, String>(pokemon)
+                Ok::<_, String>(
+                    gm.pokemon
+                        .iter()
+                        .map(|p| Pokemon {
+                            id: p.species_id.clone(),
+                            name: studio_formats::form_name(gm, p),
+                            types: p
+                                .types
+                                .iter()
+                                .filter(|t| t.as_str() != "none")
+                                .map(|t| t.as_str().to_owned())
+                                .collect(),
+                        })
+                        .collect::<Vec<_>>(),
+                )
             },
             |s, pokemon, _| s.pokemon = pokemon.unwrap_or_default(),
         );
@@ -480,8 +472,7 @@ impl Studio {
         self.library = None;
         self.exchanging = false;
         self.tab = Tab::Rankings;
-        set_text(&mut self.search, "");
-        self.page = 0;
+        self.show_all_forms();
         self.selected.clear();
         self.run = None;
         self.previous = previous;
