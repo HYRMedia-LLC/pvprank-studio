@@ -53,7 +53,7 @@ The advanced editor accepts the contents of the `advanced` object in [the exampl
 The optional groups are `eligibility`, `roster`, and `selected`.
 Set `statProductFloor` to true to apply the league minimum stat product.
 Set `expandExceptions` to true to apply a base form exception to Shadow and XS forms when Shadows are allowed.
-Set `customFormat` to true to rank the cup as a custom format, also when its rules are the same as a league. A PvPRank import sets it.
+A PvPRank import sets `expandExceptions`. Studio then ranks the cup as a custom format, also when its rules are the same as a league.
 
 | Filter | Example or value |
 | --- | --- |

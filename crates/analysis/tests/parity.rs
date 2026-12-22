@@ -119,10 +119,8 @@ fn only_the_same_rules_use_the_data_of_a_league_or_an_official_cup() {
     let mut master = open(10000, false);
     assert_eq!(official_cup(&master), Some("all"));
     master.shields = 2;
-    master.advanced = serde_json::from_str(
-        r#"{"statProductFloor":true,"expandExceptions":true,"roster":{"uniqueDex":true}}"#,
-    )
-    .unwrap();
+    master.advanced =
+        serde_json::from_str(r#"{"statProductFloor":true,"roster":{"uniqueDex":true}}"#).unwrap();
     assert_eq!(official_cup(&master), Some("all"));
     assert_eq!(league(&master).unwrap().name, "Master League");
     master.bans.push("mewtwo".into());
@@ -159,16 +157,18 @@ fn a_pvprank_format_with_the_rules_of_a_league_ranks_as_a_custom_format() {
         "shadowAllowed": true, "megaAllowed": false, "includeLowStatProduct": true,
     }});
     let imported = import_pvprank(&format.to_string()).unwrap();
-    // A saved revision keeps the origin.
-    let imported: Draft = serde_json::from_str(&serde_json::to_string(&imported).unwrap()).unwrap();
+    // Studio 0.3.11 made this file from the same format. Its drafts must rank in the same way.
+    let older: Draft = serde_json::from_str(include_str!("imported-0.3.11.json")).unwrap();
     let league = open(1500, false);
     assert_eq!(official_cup(&league), Some("all"));
-    assert_eq!(official_cup(&imported), None);
-    assert_eq!(eligible(&imported).unwrap(), eligible(&league).unwrap());
     let first = |draft: &Draft| {
         let first = analyze(draft).unwrap().rankings.overall.remove(0);
         (first.id, first.score)
     };
     assert_eq!(first(&league), ("melmetal".into(), Some(94.0)));
-    assert_eq!(first(&imported), ("mimikyu".into(), Some(98.0)));
+    for import in [&imported, &older] {
+        assert_eq!(official_cup(import), None);
+        assert_eq!(eligible(import).unwrap(), eligible(&league).unwrap());
+        assert_eq!(first(import), ("mimikyu".into(), Some(98.0)));
+    }
 }

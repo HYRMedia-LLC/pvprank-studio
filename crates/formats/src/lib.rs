@@ -61,13 +61,6 @@ pub struct Advanced {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub expand_exceptions: bool,
-    /// The cup is a custom format on PvPRank. It never uses the ranking data of a league or an official cup.
-    #[serde(
-        default,
-        rename = "customFormat",
-        skip_serializing_if = "std::ops::Not::not"
-    )]
-    pub custom_format: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eligibility: Option<Filter>,
     #[serde(skip_serializing_if = "Option::is_none")]

@@ -220,7 +220,6 @@ pub fn import_pvprank(json: &str) -> Result<Draft, String> {
         moves: vec![],
         advanced: Some(Advanced {
             expand_exceptions: true,
-            custom_format: true,
             stat_product_floor: !rules.include_low_stat_product,
             roster: Some(rules.team_rules.roster()?),
             ..Advanced::default()

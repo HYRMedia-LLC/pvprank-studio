@@ -87,7 +87,6 @@ fn ranking_rules(draft: &Draft) -> Draft {
     if let Some(advanced) = &mut rules.advanced {
         advanced.roster = None;
         advanced.selected = None;
-        advanced.expand_exceptions &= !rules.exceptions.is_empty();
         if *advanced == super::Advanced::default() {
             rules.advanced = None;
         }
@@ -107,7 +106,8 @@ fn ranking_rules(draft: &Draft) -> Draft {
     rules
 }
 
-/// The league or cup whose official ranking has exactly the rules of `draft`.
+/// The league or cup whose official ranking has exactly the rules of `draft`. An import from
+/// PvPRank has none: it always sets `expand_exceptions`, and PvPRank ranks it as a custom format.
 pub fn official_cup(draft: &Draft) -> Option<&'static str> {
     static CUPS: LazyLock<Vec<(&str, Draft)>> = LazyLock::new(|| {
         let draft = |cup| super::official_draft(super::snapshot().ok()?, cup).ok();
