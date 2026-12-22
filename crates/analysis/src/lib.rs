@@ -1,4 +1,5 @@
 mod battles;
+pub mod cores;
 mod forecast;
 mod metrics;
 mod official;
