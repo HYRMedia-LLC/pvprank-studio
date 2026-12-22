@@ -574,10 +574,14 @@ impl Studio {
         );
     }
 
-    /// The format is gone. When it was open, Studio returns to the league list.
+    /// The format is gone. When it was open, Studio opens the unsaved format that the designer
+    /// left before it, or returns to the league list.
     fn deleted(&mut self) {
         let ids = self.deletion.take().map(|d| d.ids).unwrap_or_default();
         if self.saved.as_ref().is_some_and(|s| ids.contains(&s.id)) {
+            let gone = |w: &Work| w.saved.as_ref().is_some_and(|s| ids.contains(&s.id));
+            let mut left = self.work();
+            left.retain(|w| !gone(w));
             self.invalidate(edit(&blank()));
             self.drop_results();
             self.screen = Screen::League;
@@ -590,6 +594,7 @@ impl Studio {
             self.pinned = None;
             self.sidebar.open = true;
             self.review_changed();
+            self.restore(left);
         }
         if let Some(revisions) = &mut self.revisions {
             revisions.retain(|r| !ids.contains(&r.id));
@@ -933,6 +938,17 @@ mod tests {
         assert!(!next.unsaved_changes());
         next.undo();
         assert_eq!((next.draft(), next.saved.clone()), (cup("First"), None));
+
+        // The deletion of the open format keeps the unsaved format.
+        s.deletion = Some(Deletion {
+            id: "2".into(),
+            name: "Second".into(),
+            ids: vec!["2".into()],
+            busy: true,
+            error: String::new(),
+        });
+        s.deleted();
+        assert_eq!((s.draft(), s.saved.clone()), (cup("First"), None));
 
         // All work is saved: the next session starts as usual.
         let mut s = studio();
