@@ -7,6 +7,7 @@ mod meta;
 mod optimize;
 pub mod publish;
 mod pvprank;
+mod quick_add;
 mod rankings;
 pub mod rules;
 pub mod start;

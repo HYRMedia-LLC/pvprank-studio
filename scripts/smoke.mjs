@@ -115,6 +115,49 @@ function checkCreation() {
   assert.equal(cli(["history"]).length, 0)
 }
 
+function checkQuickAdd() {
+  const paste = [click(1.5, "species-search"), { t: 1.8, type: "paste", text: "1. Lugia\r\nGiratina\nGarchmop\nShadow Mewtwo\nGardevoir\nWargreymon" }]
+  const review = render("paste-list", paste, 2.6)
+  review.has("Bans  3", "Lugia, Mewtwo (Shadow)", "1 already banned", "Which form?", "Did you mean?", "No match", "Ban 2 Pokémon")
+  const added = render("paste-added", [
+    ...paste, click(2.4, "listed-1-giratina_origin"), click(2.7, "listed-2-garchomp"), click(3, "listed-add")
+  ], 3.7)
+  added.has("Bans  7")
+  for (const id of ["lugia", "giratina_origin", "garchomp", "mewtwo_shadow"]) {
+    assert(added.element("species-remove-" + id), "The list did not ban " + id)
+  }
+  assert.equal(added.field("species-search"), "Wargreymon")
+  const search = text => [click(1.5, "species-search"), type(1.7, text)]
+  assert(render("word-order", search("shadow lugia"), 2.5).element("species-add-lugia_shadow"))
+  const forms = render("all-forms", [...search("ninetales"), click(2.4, "species-all-forms")], 3)
+  assert(forms.element("species-remove-ninetales") && forms.element("species-remove-ninetales_alolan"))
+  assert(!forms.element("species-remove-vulpix"))
+
+  const open = [click(1.5, "quick-add")]
+  const filters = render("quick-add", [...open, click(2, "group-legendary"), click(2.4, "group-mythical")], 3)
+  filters.has("Bans  109", "Legendaries", "77", "Run rankings to use the current rules.")
+  for (const [name, checked] of [["legendary", true], ["legendary-mega", true], ["ultra-beast", false], ["gen1", "mixed"]]) {
+    assert.equal(filters.element("group-" + name).checked, checked, name)
+  }
+  render("quick-undo", [...open, click(2, "group-legendary"), click(2.4, "undo")], 3).has("Bans  3")
+  render("quick-remove", [...open, click(2, "group-legendary"), click(2.4, "group-legendary")], 3).has("Bans  3")
+
+  // The first ranks leave the field. The CLI gives the same rules.
+  const willpower = "examples/willpower.json"
+  const top = cli(["quick-add", willpower, "--top", "10"])
+  const left = cli(["analyze", "-"], JSON.stringify(top)).report.rows
+  const ranked = render("quick-top", [
+    ...open, click(2, "top-10"), click(2.4, "rules-done"), click(2.8, "run"), awaitField(3.2, left.length)
+  ], 4.4)
+  ranked.has("Complete", "Bans  " + top.bans.length)
+  for (const [i, row] of left.slice(0, 5).entries()) assert.equal(ranked.row(row.id)[0], String(i + 1))
+  const groups = cli(["quick-add", willpower, "--group", "legendary,mythical", "--names", "Shadow Machamp"])
+  assert.equal(groups.bans.length, 110)
+  assert.equal(groups.bans.at(-1), "machamp_shadow")
+  assert.throws(() => cli(["quick-add", willpower, "--names", "Lugia, Giratina"]), /giratina_altered or giratina_origin/)
+  assert.equal(cli(["history"]).length, 0)
+}
+
 function checkAppearance() {
   const fresh = { fresh: true, size: "1080x740" }
   const choose = option => [click(0.4, "appearance-trigger"), click(0.8, option)]
@@ -251,6 +294,7 @@ try {
   assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 3)
 
   checkCreation()
+  checkQuickAdd()
   checkAppearance()
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)

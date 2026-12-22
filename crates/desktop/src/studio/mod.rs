@@ -6,6 +6,7 @@ mod cup;
 mod exchange;
 mod menus;
 mod publish;
+mod quick_add;
 mod results;
 mod software;
 
@@ -13,6 +14,8 @@ pub use cup::advanced_json;
 use cup::caught;
 pub use exchange::{export_file, import_title};
 pub use publish::{Comparison, compared};
+pub use quick_add::{ListedName, TOP_RANKS, is_list};
+pub use studio_formats::quick_add::SpeciesList;
 
 use rune::{AppHandle, Image, KeyEvent, TextEdit, Tx};
 use rune_kit::PaneState;
@@ -90,6 +93,7 @@ pub enum Screen {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RuleSection {
     Types,
+    QuickAdd,
     Name,
     Gardevoir,
 }
@@ -104,12 +108,6 @@ pub enum TypeFilter {
 pub enum Job {
     Analyze,
     Optimize,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum SpeciesKind {
-    Bans,
-    Exceptions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -371,8 +369,12 @@ pub struct Studio {
     pub type_filter: TypeFilter,
     pub pokemon: Vec<Pokemon>,
     pub species_search: TextEdit,
-    pub species_kind: SpeciesKind,
+    pub species_kind: SpeciesList,
     pub species_index: usize,
+    /// The names in the species search, with the choice for each.
+    pub listed: Vec<ListedName>,
+    /// Shows every ban or exception of a long list.
+    pub all_species: bool,
     pub editing_moves: Option<MoveOverride>,
 
     // Runs and their results. `version` counts rule changes and runs; a result for an older
@@ -503,8 +505,10 @@ impl Studio {
             type_filter: TypeFilter::Types,
             pokemon: vec![],
             species_search: TextEdit::default(),
-            species_kind: SpeciesKind::Bans,
+            species_kind: SpeciesList::Bans,
             species_index: 0,
+            listed: vec![],
+            all_species: false,
             editing_moves: None,
             version: 0,
             job: None,
@@ -763,7 +767,7 @@ mod tests {
     use super::*;
 
     /// A Studio without a window, saved data or worker results.
-    fn studio() -> Studio {
+    pub fn studio() -> Studio {
         fn never() -> Studio {
             unreachable!()
         }

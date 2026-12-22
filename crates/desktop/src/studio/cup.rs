@@ -69,6 +69,7 @@ fn focus_rule(previous: Option<RuleSection>, section: Option<RuleSection>) -> &'
         (Some(RuleSection::Name), _) => "name",
         (Some(_), _) | (None, None) => "rules-done",
         (None, Some(RuleSection::Types)) => "edit-types",
+        (None, Some(RuleSection::QuickAdd)) => "quick-add",
         (None, Some(RuleSection::Name)) => "edit-name",
         (None, Some(RuleSection::Gardevoir)) => "edit-gardevoir",
     }
@@ -283,31 +284,6 @@ impl Studio {
         );
     }
 
-    pub fn species_kind_picked(&mut self, kind: SpeciesKind) {
-        self.species_kind = kind;
-        set_text(&mut self.species_search, "");
-        self.species_index = 0;
-    }
-
-    /// Bans the species `id`, or lifts its ban (an exception, on the Exceptions tab).
-    pub fn toggle_species(&mut self, id: &str) {
-        let mut editor = self.editor.clone();
-        let field = match self.species_kind {
-            SpeciesKind::Bans => &mut editor.bans,
-            SpeciesKind::Exceptions => &mut editor.exceptions,
-        };
-        let mut list = ids(field);
-        if list.iter().any(|item| item == id) {
-            list.retain(|item| item != id);
-        } else {
-            list.push(id.to_owned());
-        }
-        *field = list.join(", ");
-        self.change(editor, false);
-        set_text(&mut self.species_search, "");
-        self.species_index = 0;
-    }
-
     pub fn undo(&mut self) {
         let Some(target) = self.past.last().cloned() else {
             return;
@@ -513,9 +489,7 @@ impl Studio {
         }
         self.details = false;
         self.inspector.open = true;
-        self.species_kind = SpeciesKind::Bans;
-        set_text(&mut self.species_search, "");
-        self.species_index = 0;
+        self.species_kind_picked(SpeciesList::Bans);
         self.type_filter = TypeFilter::Types;
         self.rule_section = None;
         self.saved = id.clone().map(|id| Saved {
