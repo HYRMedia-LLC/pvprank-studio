@@ -162,7 +162,7 @@ The [example drafts](examples) include basic, move, and roster rules.
 - The optimizer tests species bans, Shadow and Mega bans, and exceptions. It samples up to 48 outside forms.
   It calculates the exact balance of each candidate. It does not search every possible combination of edits.
 - PvPoke exchange supports Custom Rankings settings with default movesets enabled,
-  and at most 100 move overrides. Unsupported rules cause an error.
+  and at most 100 move overrides. The low performer filter is always on, as on PvPRank. Unsupported rules cause an error.
   Different game data and default movesets can change rankings on the website.
 
 ## What a designer can test

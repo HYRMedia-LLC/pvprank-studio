@@ -75,6 +75,7 @@ fn a_report_keeps_the_official_order_and_shows_the_other_forms() {
     for (rules, cp, ranked) in [
         ("open", 10000, 410),
         ("euic2027", 1500, 289),
+        ("little", 500, 529),
         ("spice-cup", 10000, 1179),
     ] {
         let draft = draft(rules, cp);
@@ -137,6 +138,10 @@ fn only_the_same_rules_use_the_data_of_a_league_or_an_official_cup() {
         assert_eq!(official_cup(&other), None);
     }
     assert_eq!(official_cup(&open(500, false)), None);
+    let mut little = draft("little", 500);
+    assert_eq!(official_cup(&little), Some("little"));
+    little.bans.pop();
+    assert_eq!(official_cup(&little), None);
     for megas in [false, true] {
         assert_eq!(league(&open(500, megas)).name, "Little Cup");
     }

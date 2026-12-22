@@ -107,9 +107,9 @@ pub(super) fn filters(draft: &Draft) -> (Vec<Rule>, Vec<Rule>) {
     (include, exclude)
 }
 
-fn cup_rules(filters: &[Filter]) -> Vec<serde_json::Value> {
+fn cup_rules<'a>(filters: impl IntoIterator<Item = &'a Filter>) -> Vec<serde_json::Value> {
     filters
-        .iter()
+        .into_iter()
         .map(|filter| {
             let kind = match filter.filter_type {
                 FilterType::Type => "type",
@@ -132,16 +132,28 @@ pub(super) fn official_draft(gm: &GameMaster, cup: &str) -> Result<Draft, String
     let source = gm
         .cup_by_name(cup)
         .ok_or_else(|| format!("Missing cup {cup}."))?;
+    let stage = |f: &&Filter| matches!(f.filter_type, FilterType::Evolution);
+    let (stages, include): (Vec<_>, Vec<_>) = source.include.iter().partition(stage);
     let settings = serde_json::json!({
         "name": CUSTOM_CUP,
         "title": format.title,
         "league": format.cp,
-        "include": cup_rules(&source.include),
+        "include": cup_rules(include),
         "exclude": cup_rules(&source.exclude),
     });
     let mut draft = parse(gm, &settings.to_string())?;
     if !source.include_low_stat_product {
         draft.advanced.get_or_insert_default().stat_product_floor = true;
+    }
+    if let [filter] = stages[..]
+        && let [stage] = filter.numbers[..]
+    {
+        draft.advanced.get_or_insert_default().eligibility =
+            Some(super::Filter::Stage(stage as i32));
+    } else if !stages.is_empty() {
+        return Err(format!(
+            "Studio cannot represent the evolution stages of {cup}."
+        ));
     }
     Ok(draft)
 }

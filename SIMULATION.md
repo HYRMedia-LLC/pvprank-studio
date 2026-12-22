@@ -48,6 +48,9 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
 - **Shields.** The rankings always include all shield counts. **Matchup shields** changes only the matchups, the balance and the forecast.
 - **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list in [leagues.json](data/official/leagues.json).
   This list does not depend on the draft. At CP 500, PvPRank publishes only Little Cup, so Studio uses that list.
+- **Little Cup.** PvPRank marks its Little Cup list as stale. The list comes from older data, and public data cannot reproduce it.
+  A draft with the Little Cup rules uses the method for official cups with the current data. Its ranks can differ from the PvPRank page
+  until PvPRank calculates the list again. This is the only bundled cup without a parity test.
 
 To update the data, change the commit in [SOURCE.json](data/SOURCE.json) and run `node scripts/update-official.mjs`.
 Run it with `--check` to compare the bundled files with the sources. Then update the digests in the parity tests

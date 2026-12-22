@@ -43,7 +43,9 @@ fn csv_preserves_rank_order_and_both_directions_of_a_battle() {
     for csv in [&rankings, &matrix] {
         let mut lines = csv.lines();
         let header = lines.next().unwrap();
-        assert!(header.contains("shields_per_side"));
+        assert!(
+            header.contains(",matchup_shields_per_side,matchup_starting_energy_per_side,rank,")
+        );
         assert!(header.contains("moveset"));
         let rows: Vec<_> = lines.collect();
         assert_eq!(rows.len(), 336);

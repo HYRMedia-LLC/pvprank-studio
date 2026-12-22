@@ -310,6 +310,12 @@ try {
   checkAppearance()
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)
+  // The details show the rank and the score of the selected list.
+  const lead = base.report.rankings.leads[2]
+  const leads = render("leads", [click(1.5, "role/segment1"), click(2, "row-" + lead.id)], 2.8)
+  assert.equal(leads.row(lead.id)[0], "3")
+  const leadRow = base.report.rows.find(row => row.id === lead.id)
+  leads.has("#3", `Leads ${lead.score.toFixed(1)}  ·  ${leadRow.wins} wins  ·  ${leadRow.hardLosses} hard losses`)
   if (proof) checkRankings(render("dark", [], 2.5, { theme: "dark" }), base.report)
   checkTargets(before)
   const updates = render("updates", [click(1.6, "updates"), click(2.2, "update-previews")], 2.8, { size: "1080x740", theme: "dark" })
@@ -369,7 +375,7 @@ try {
   ], 5.9)
   for (const i of [shadow, rankOf(charm.report, "gardevoir")]) checkRow(changed, charm.report.rows[i], i)
   const row = charm.report.rows[shadow]
-  changed.has(`Score ${row.score.toFixed(1)}  ·  ${row.wins} wins  ·  ${row.hardLosses} hard losses`)
+  changed.has(`Overall ${row.score.toFixed(1)}  ·  ${row.wins} wins  ·  ${row.hardLosses} hard losses`)
   changed.has("Recent  1", "Gardevoir (Shadow)", "#20", "Charm", "Triple Axel", "Synchronoise", "New")
   if (proof) {
     const win = [...allowBoth, click(4, "search"), type(4.1, "gardevoir"), click(4.6, "row-gardevoir_shadow"),

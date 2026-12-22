@@ -105,6 +105,9 @@ fn source(run: &Run) -> String {
     };
     let source = match run.report.rankings.cup {
         Some("all" | "mega") => format!("Official {} ranking", league(&run.draft).name),
+        Some("little") => {
+            "Official Little Cup ranking. The list on PvPRank uses older data.".into()
+        }
         Some(_) => "Official cup ranking".into(),
         None => "PvPRank ranking for a custom format".into(),
     };
@@ -255,7 +258,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
         head.push(header(k, "Score", 64.0));
     }
     if show_change {
-        head.push(header(k, "Change", 54.0));
+        head.push(header(k, "Change", 64.0));
     }
     out.extend([search_field(v), layout().children(head), line(k)]);
     if filtered.is_empty() {
@@ -268,8 +271,12 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
             .map(|r| {
                 let (e, index, old) = (r.row, r.index, r.old);
                 let selected = app.details && app.inspector.open && e.id == app.selected;
-                let change = rank_change(old, index);
                 let enabled = r.eligible;
+                let change = if old < 0 && index < 0 {
+                    String::new()
+                } else {
+                    rank_change(old, index, enabled)
+                };
                 let rank = if index >= 0 {
                     format!("Rank {}", index + 1)
                 } else if enabled {
@@ -360,12 +367,12 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                 if show_change {
                     let color = if change == "·" {
                         k.c.text_muted
-                    } else if change == "Left" || change.starts_with('↓') {
+                    } else if index < 0 || change.starts_with('↓') {
                         k.c.danger.fg
                     } else {
                         k.c.success.fg
                     };
-                    cells.push(value(k, change, 54.0, color));
+                    cells.push(value(k, change, 64.0, color));
                 }
                 table_row(
                     k,

@@ -248,7 +248,7 @@ export const guides: Guide[] = [
         text: "In PvPoke Custom Rankings, set `Use League Default Movesets` to `Force`. Use a level cap of 50 or less and at most 100 move overrides.",
         steps: [
           "To import the settings into Studio, open **Formats & history**. Select **Import PvPoke JSON** and choose the settings file.",
-          "To export from Studio, open **Formats & history** and select **Export PvPoke JSON**. Studio stops if the export would omit a rule."
+          "To export from Studio, open **Formats & history** and select **Export PvPoke JSON**. The file always has the low performer filter on, because PvPRank gives no rank to these forms. Studio stops if the export would omit a rule."
         ],
         note: "For PvPRank, follow the [Nightfall Cup import](/tutorials/import). Use a format file with rules. A rankings download contains scores only."
       }

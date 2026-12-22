@@ -38,7 +38,8 @@ enum Operation {
     Compare { original: PathBuf, revised: PathBuf },
     /// Search for rule edits that meet all three experimental balance targets.
     Optimize { file: PathBuf },
-    /// Convert supported PvPoke Custom Rankings settings into a Studio draft.
+    /// Convert supported PvPoke Custom Rankings settings into a Studio draft. The low performer
+    /// filter of the settings is always on in Studio, as on PvPRank.
     ImportPvpoke {
         file: PathBuf,
         #[arg(long)]

@@ -11,6 +11,7 @@ const { repository, commit } = JSON.parse(await readFile(new URL("SOURCE.json", 
 /** The cups that Studio ranks as a league or an official cup, and the open 500 CP list. */
 const inputs = [
   ["all", 500],
+  ["little", 500],
   ["all", 1500],
   ["all", 2500],
   ["all", 10000],

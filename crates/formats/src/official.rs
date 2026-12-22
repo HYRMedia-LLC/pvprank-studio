@@ -30,7 +30,7 @@ fn file(path: &str) -> Option<&'static str> {
         };
     }
     files!(
-        "all" "500", "all" "1500", "all" "2500", "all" "10000",
+        "all" "500", "little" "500", "all" "1500", "all" "2500", "all" "10000",
         "mega" "1500", "mega" "2500", "mega" "10000",
         "mountain" "1500", "gymbreakers" "1500", "euic2027" "1500",
     )
@@ -111,7 +111,7 @@ fn ranking_rules(draft: &Draft) -> Draft {
 pub fn official_cup(draft: &Draft) -> Option<&'static str> {
     static CUPS: LazyLock<Vec<(&str, Draft)>> = LazyLock::new(|| {
         let draft = |cup| super::official_draft(super::snapshot().ok()?, cup).ok();
-        let cups = super::OFFICIAL_CUPS.into_iter();
+        let cups = super::OFFICIAL_CUPS.into_iter().chain(["little"]);
         cups.filter_map(|cup| Some((cup, ranking_rules(&draft(cup)?))))
             .collect()
     });
@@ -134,7 +134,7 @@ pub fn official_cup(draft: &Draft) -> Option<&'static str> {
         megas: draft.megas,
         ..Draft::default()
     };
-    // The open list at 500 CP has no current official ranking.
+    // PvPRank has no open list at 500 CP. Its league there is Little Cup.
     (rules == open && draft.cp != 500).then_some(if draft.megas { "mega" } else { "all" })
 }
 

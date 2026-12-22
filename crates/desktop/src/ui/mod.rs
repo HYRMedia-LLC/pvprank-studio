@@ -165,12 +165,12 @@ pub fn filter(text: &str) -> impl Fn(&Entry) -> bool {
     }
 }
 
-pub fn rank_change(before: i64, now: i64) -> String {
+pub fn rank_change(before: i64, now: i64, eligible: bool) -> String {
     if before < 0 {
         return "New".into();
     }
     if now < 0 {
-        return "Left".into();
+        return if eligible { "Unranked" } else { "Left" }.into();
     }
     if before == now {
         return "·".into();
@@ -564,8 +564,10 @@ mod tests {
         assert_eq!(fixed(f64::INFINITY, 1), "N/A");
         assert_eq!(fixed(f64::NEG_INFINITY, 0), "N/A");
         assert_eq!(ratio(1.0, 0.0), "N/A");
-        assert_eq!(rank_change(-1, 3), "New");
-        assert_eq!(rank_change(106, 131), "↓ 25");
-        assert_eq!(rank_change(199, 180), "↑ 19");
+        assert_eq!(rank_change(-1, 3, true), "New");
+        assert_eq!(rank_change(106, 131, true), "↓ 25");
+        assert_eq!(rank_change(199, 180, true), "↑ 19");
+        assert_eq!(rank_change(131, -1, true), "Unranked");
+        assert_eq!(rank_change(131, -1, false), "Left");
     }
 }

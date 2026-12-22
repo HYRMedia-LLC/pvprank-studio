@@ -15,7 +15,7 @@ pub(super) fn render(
     kind: Kind,
 ) -> Result<String, String> {
     let mut output = String::from(
-        "source,category,scenario,revision,snapshot_sha256,engine,cp_limit,level_cap,shields_per_side,starting_energy_per_side,rank,pokedex_number,",
+        "source,category,scenario,revision,snapshot_sha256,engine,cp_limit,level_cap,matchup_shields_per_side,matchup_starting_energy_per_side,rank,pokedex_number,",
     );
     match kind {
         Kind::Rankings => {

@@ -4,13 +4,13 @@ use rune::{El, ScrollSpec, col, el, spacer};
 use rune_kit::shell::SidebarRow;
 use rune_kit::{ButtonVariant, ControlSize, Dialog, Kit, SelectAppearance};
 use std::collections::HashMap;
-use studio_analysis::Entry;
+use studio_analysis::{Entry, Role};
 use studio_formats::MoveOverride;
 
 use super::rankings::{PAGE_SIZE, pages, virtual_list};
 use super::workspace::sheet;
 use super::*;
-use crate::studio::{MatchFilter, Run, Studio};
+use crate::studio::{MatchFilter, Run, Studio, Tab};
 
 fn outcome(a: i32, b: i32) -> &'static str {
     match a.cmp(&b) {
@@ -62,12 +62,18 @@ pub fn inspector(v: &V) -> El {
         ]);
     };
     let entry = &run.report.rows[index];
-    let rank = run.report.rank(index);
-    let before = app.baseline().map(|b| {
-        let ranks = &b.report.rankings.overall;
-        let old = ranks.iter().position(|r| r.id == entry.id);
-        old.map_or(-1, |i| i as i64)
-    });
+    // The Rankings tab can show the list of a role. The other tabs use the Overall list.
+    let role = if app.tab == Tab::Rankings {
+        app.role
+    } else {
+        Role::Overall
+    };
+    let place = |run: &Run| run.report.rankings.place(role, &entry.id);
+    let rank = place(run).map(|(rank, _)| rank);
+    let score = place(run).and_then(|(_, score)| score);
+    let before = app
+        .baseline()
+        .map(|b| place(b).map_or(-1, |(rank, _)| rank as i64 - 1));
     let over = app.editor.draft.moves.iter().find(|o| o.id == entry.id);
     let selected = over.cloned().unwrap_or_else(|| MoveOverride {
         id: entry.id.clone(),
@@ -94,7 +100,7 @@ pub fn inspector(v: &V) -> El {
                     format!(
                         "Was #{}  {}",
                         before + 1,
-                        rank_change(before, rank as i64 - 1)
+                        rank_change(before, rank as i64 - 1, true)
                     )
                 }
             },
@@ -150,12 +156,11 @@ pub fn inspector(v: &V) -> El {
                 k,
                 format!(
                     "{}  ·  {} wins  ·  {} hard losses",
-                    entry
-                        .score
-                        .map_or("No official rank".to_owned(), |s| format!(
-                            "Score {}",
-                            fixed(s, 1)
-                        )),
+                    score.map_or("No official rank".to_owned(), |s| format!(
+                        "{} {}",
+                        role.label(),
+                        fixed(s, 1)
+                    )),
                     entry.wins,
                     entry.hard_losses
                 ),

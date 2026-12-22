@@ -147,6 +147,10 @@ fn local_panel(v: &V) -> El {
                 Box::new(export(ExportKind::Pvpoke)),
             ),
         ]),
+        note(
+            k,
+            "PvPRank gives no rank to low performers, so Studio turns on this filter in PvPoke settings.",
+        ),
         line(k),
         keyed(search.build(k), "project-search"),
     ];

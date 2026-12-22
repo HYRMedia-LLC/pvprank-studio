@@ -33,7 +33,7 @@ The [parity tests](crates/analysis/tests/parity.rs) calculate ten rankings that 
 The [target tests](crates/analysis/src/targets.rs) check the range limits before rounding.
 The [optimizer tests](crates/optimizer/src/lib.rs) check the search order, species counts and stop conditions.
 In the seven-form test, the best result with two edits does not lead to the best result with three edits.
-Check that Studio bans Spiritomb, Primeape and Hariyama. The result must meet all three targets.
+Check that Studio bans Genesect, Hoopa and Larvesta. The result must meet all three targets.
 One test compares each reported balance with a new analysis of the revised rules. It also checks that no ban is lifted.
 The native test checks the edit limit and the stop reason for Willpower Cup.
 It also checks the publication preview and saves the required roster rules locally.

@@ -81,6 +81,15 @@ impl Rankings {
     }
 }
 
+impl Rankings {
+    /// The rank from 1 and the score of a form in one list.
+    pub fn place(&self, role: Role, id: &str) -> Option<(usize, Option<f64>)> {
+        let list = self.list(role);
+        let i = list.iter().position(|entry| entry.id == id)?;
+        Some((i + 1, list[i].score))
+    }
+}
+
 fn scored<'a>(list: impl IntoIterator<Item = (&'a String, Option<f64>)>) -> Vec<Scored> {
     list.into_iter()
         .map(|(id, score)| Scored {
