@@ -1,13 +1,15 @@
 //! Studio must give the same bytes as the ranking files on PvPRank. `published.json` has the
 //! SHA-256 of each file. A changed hash needs new source data, never a tolerance.
 
+use pvpoke_rust::damage::Type;
 use pvpoke_rust::ranker::{RunOptions, encode, pipeline};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use studio_analysis::{Role, analyze};
 use studio_formats::{
-    Draft, eligible, league, leagues, official_cup, official_draft, ranking_setup, snapshot,
+    Draft, eligible, import_pvprank, league, leagues, official_cup, official_draft, ranking_setup,
+    snapshot,
 };
 
 #[derive(Deserialize)]
@@ -146,4 +148,27 @@ fn only_the_same_rules_use_the_data_of_a_league_or_an_official_cup() {
         assert_eq!(league(&open(500, megas)).unwrap().name, "Little Cup");
     }
     assert!(league(&open(1234, false)).is_err());
+}
+
+#[test]
+fn a_pvprank_format_with_the_rules_of_a_league_ranks_as_a_custom_format() {
+    let types = Type::ALL.iter().filter(|t| **t != Type::None);
+    let format = serde_json::json!({"name": "Open format", "rules": {
+        "league": 1500, "levelCap": 50, "allowedTypes": types.map(|t| t.as_str()).collect::<Vec<_>>(),
+        "bannedTypes": [], "allowedSpecies": [], "bannedSpecies": [],
+        "shadowAllowed": true, "megaAllowed": false, "includeLowStatProduct": true,
+    }});
+    let imported = import_pvprank(&format.to_string()).unwrap();
+    // A saved revision keeps the origin.
+    let imported: Draft = serde_json::from_str(&serde_json::to_string(&imported).unwrap()).unwrap();
+    let league = open(1500, false);
+    assert_eq!(official_cup(&league), Some("all"));
+    assert_eq!(official_cup(&imported), None);
+    assert_eq!(eligible(&imported).unwrap(), eligible(&league).unwrap());
+    let first = |draft: &Draft| {
+        let first = analyze(draft).unwrap().rankings.overall.remove(0);
+        (first.id, first.score)
+    };
+    assert_eq!(first(&league), ("melmetal".into(), Some(94.0)));
+    assert_eq!(first(&imported), ("mimikyu".into(), Some(98.0)));
 }

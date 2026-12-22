@@ -44,6 +44,7 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
   Studio starts from the PvPoke ranking and moveset overrides of that cup in [data/official](data/official).
 - **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no moveset overrides,
   so one ban in an open league can change many ranks. **Compare** shows a warning in this case.
+  A format that you import from PvPRank always uses this method, also when its rules are the same as a league.
 - **Forms without a rank.** The method omits a form with a low score in the open league. Studio lists the form last, without a rank.
 - **Shields.** The rankings always include all shield counts. **Matchup shields** changes only the matchups, the balance and the forecast.
 - **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list in [leagues.json](data/official/leagues.json).
