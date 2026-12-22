@@ -2,7 +2,7 @@ use super::Balance;
 use serde::Serialize;
 use std::cmp::Ordering;
 
-const HARD_WIN: i32 = 700;
+pub(super) const HARD_WIN: i32 = 700;
 const MIN_COUNTER_MEAN_POINTS: f64 = 0.45;
 const MAX_CYCLES: usize = 10;
 

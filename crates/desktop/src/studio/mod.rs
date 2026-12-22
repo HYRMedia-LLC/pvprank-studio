@@ -2,6 +2,7 @@
 //! panes, and a handle that worker threads use to send their results back. Handlers call its
 //! methods directly; each feature module adds the methods for its part of the window.
 
+mod board;
 mod conditions;
 mod cup;
 mod exchange;
@@ -12,6 +13,7 @@ mod results;
 mod software;
 mod team;
 
+pub use board::{Board, CORE, Matrix, Pick, Side, Sort};
 pub use conditions::Counts;
 pub use cup::advanced_json;
 use cup::caught;
@@ -60,7 +62,7 @@ macro_rules! choices {
 }
 
 choices!(all Appearance { System => "System", Light => "Light", Dark => "Dark", Catppuccin => "Catppuccin" });
-choices!(all Tab { Rankings => "Rankings", Balance => "Balance", Optimize => "Optimize", Compare => "Compare", Meta => "Meta", Publish => "Publish" });
+choices!(all Tab { Rankings => "Rankings", Matchups => "Matchups", Balance => "Balance", Optimize => "Optimize", Compare => "Compare", Meta => "Meta", Publish => "Publish" });
 choices!(all MatchFilter { All => "All", Losses => "Losses", Wins => "Wins", Flips => "Flips" });
 choices!(Library { Local => "Local", Community => "Community", PvPRank => "PvPRank", Export => "Export", Import => "Import" });
 choices!(all ToolTab { Eligibility => "Eligibility", Roster => "Roster", Advanced => "Advanced" });
@@ -382,6 +384,7 @@ pub struct Studio {
     /// Shows every ban or exception of a long list.
     pub all_species: bool,
     pub team: TeamEditor,
+    pub board: Board,
     /// The open group of conditions.
     pub condition_group: Option<usize>,
     pub condition_search: TextEdit,
@@ -527,6 +530,7 @@ impl Studio {
             listed: vec![],
             all_species: false,
             team: TeamEditor::default(),
+            board: Board::default(),
             condition_group: Some(0),
             condition_search: TextEdit::default(),
             condition_counts: None,
@@ -732,6 +736,7 @@ impl Studio {
         }
         self.follow_conditions();
         self.follow_team();
+        self.follow_board();
         let ready = self.images.values().filter(|i| i.is_ready()).count();
         if ready != self.images_ready {
             self.images_ready = ready;

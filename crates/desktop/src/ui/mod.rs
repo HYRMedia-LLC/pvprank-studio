@@ -4,6 +4,7 @@ mod balance;
 mod conditions;
 pub mod inspector;
 pub mod library;
+mod matchups;
 mod meta;
 mod optimize;
 pub mod publish;

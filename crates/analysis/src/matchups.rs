@@ -27,6 +27,35 @@ pub fn ratings(draft: &Draft, ids: &[String], shields: i32) -> Result<Vec<Vec<i3
     Ok(rows.iter().map(row).collect())
 }
 
+/// The result of a battle for its first form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Outcome {
+    HardLoss,
+    Loss,
+    Even,
+    Win,
+    HardWin,
+}
+
+pub fn outcome(matrix: &[Vec<i32>], form: usize, opponent: usize) -> Outcome {
+    match metrics::points(matrix, form, opponent) {
+        2 if matrix[form][opponent] >= metrics::HARD_WIN => Outcome::HardWin,
+        2 => Outcome::Win,
+        1 => Outcome::Even,
+        _ if matrix[opponent][form] >= metrics::HARD_WIN => Outcome::HardLoss,
+        _ => Outcome::Loss,
+    }
+}
+
+/// The form of `group` with the best result against `opponent`. A member has no result.
+pub fn best(matrix: &[Vec<i32>], group: &[usize], opponent: usize) -> Option<usize> {
+    let strength = |&form: &usize| (outcome(matrix, form, opponent), matrix[form][opponent]);
+    let members = group.iter().copied();
+    members
+        .max_by_key(strength)
+        .filter(|_| !group.contains(&opponent))
+}
+
 /// The results of one form against some opponents.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Totals {
@@ -141,6 +170,11 @@ mod tests {
         let result = totals(&matrix, 0, &[0, 1, 2, 3]);
         assert_eq!((result.wins, result.draws, result.losses), (1, 1, 1));
         assert_eq!(result.average, 500.0);
+        let of = |a, b| outcome(&matrix, a, b);
+        assert_eq!((of(0, 1), of(1, 0)), (Outcome::HardWin, Outcome::HardLoss));
+        assert_eq!((of(1, 2), of(3, 2)), (Outcome::Win, Outcome::Loss));
+        assert_eq!(best(&matrix, &[0, 2], 1), Some(0));
+        assert_eq!(best(&matrix, &[0, 2], 2), None);
         let pairs = pairs(&matrix, &[0, 1, 2], &[0, 1, 2, 3]);
         assert_eq!(pairs, [([0, 2], 0), ([1, 2], 0), ([0, 1], 1)]);
     }

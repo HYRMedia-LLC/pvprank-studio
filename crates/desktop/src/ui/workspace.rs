@@ -2,7 +2,7 @@
 
 use rune::{Cx, El, col, el, spacer};
 use rune_kit::shell::SplitView;
-use rune_kit::{ButtonVariant, ControlSize, Kit, SegmentedControl};
+use rune_kit::{ButtonVariant, ControlSize, Kit};
 use std::cell::RefCell;
 
 use super::*;
@@ -13,12 +13,58 @@ use crate::studio::{Job, Run, Screen, Studio, Tab};
 fn panel(v: &V, run: &Run) -> El {
     match v.app.tab {
         Tab::Rankings => rankings::rankings(v, run),
+        Tab::Matchups => matchups::matchups(v, run),
         Tab::Balance => balance::balance(v, run),
         Tab::Optimize => optimize::optimize(v, run),
         Tab::Compare => rankings::compare(v, run),
         Tab::Publish => publish::publish(v, run),
         Tab::Meta => meta::meta(v, run),
     }
+}
+
+/// The tabs of the workspace. The kit gives each segment the same width, which cuts the labels of
+/// seven tabs in a small window. Here each tab is as wide as its label.
+fn tabs(v: &V) -> El {
+    let k = v.k;
+    let tab = |(i, tab): (usize, &Tab)| {
+        let on = v.app.tab == *tab;
+        let name = tab.label();
+        let color = if on { k.c.text_base } else { k.c.text_muted };
+        let segment = row()
+            .key(format!("segment{i}"))
+            .role("tab")
+            .label(name)
+            .focusable(true)
+            .focus_selected(on)
+            .position_in_set(i + 1, Tab::ALL.len())
+            .h(24.0)
+            .px(8.0)
+            .items_center()
+            .radius(6.0)
+            .on_press_tx(move |s: &mut Studio, _: &mut Tx| s.pick_tab(Tab::ALL[i]))
+            .child(rune::text(name).font(k.ty.ui).color(color));
+        if on {
+            segment.fill(k.c.bg_base).box_shadow(rune::Shadow {
+                spread: 0.5,
+                color: k.c.border_strong,
+                ..Default::default()
+            })
+        } else {
+            k.interactive(segment)
+        }
+    };
+    row()
+        .key("tabs")
+        .role("tablist")
+        .label("Workspace")
+        .focus_group()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .padding(2.0)
+        .radius(8.0)
+        .fill(k.c.layer_01)
+        .children(Tab::ALL.iter().enumerate().map(tab))
 }
 
 fn workspace(v: &V) -> El {
@@ -136,17 +182,7 @@ fn workspace(v: &V) -> El {
     }
     match run {
         Some(run) => {
-            let labels: Vec<&str> = Tab::ALL.iter().map(|t| t.label()).collect();
-            let selected = Tab::ALL.iter().position(|t| *t == app.tab);
-            body.push(keyed(
-                SegmentedControl::new(&labels, selected)
-                    .as_tabs()
-                    .label("Workspace")
-                    .fit()
-                    .on_pick(|s: &mut Studio, i, _| s.pick_tab(Tab::ALL[i]))
-                    .build(k),
-                "tabs",
-            ));
+            body.push(tabs(v));
             body.push(panel(v, run));
         }
         None => body.push(
