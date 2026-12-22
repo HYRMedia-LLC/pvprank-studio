@@ -2,6 +2,7 @@
 //! panes, and a handle that worker threads use to send their results back. Handlers call its
 //! methods directly; each feature module adds the methods for its part of the window.
 
+mod conditions;
 mod cup;
 mod exchange;
 mod menus;
@@ -10,6 +11,7 @@ mod quick_add;
 mod results;
 mod software;
 
+pub use conditions::Counts;
 pub use cup::advanced_json;
 use cup::caught;
 pub use exchange::{export_file, import_title};
@@ -96,6 +98,7 @@ pub enum RuleSection {
     QuickAdd,
     Name,
     Gardevoir,
+    Conditions,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -375,6 +378,12 @@ pub struct Studio {
     pub listed: Vec<ListedName>,
     /// Shows every ban or exception of a long list.
     pub all_species: bool,
+    /// The open group of conditions.
+    pub condition_group: Option<usize>,
+    pub condition_search: TextEdit,
+    pub condition_counts: Option<Counts>,
+    /// The request of the last count.
+    counting: Option<(u64, Option<usize>, String)>,
     pub editing_moves: Option<MoveOverride>,
 
     // Runs and their results. `version` counts rule changes and runs; a result for an older
@@ -513,6 +522,10 @@ impl Studio {
             species_index: 0,
             listed: vec![],
             all_species: false,
+            condition_group: Some(0),
+            condition_search: TextEdit::default(),
+            condition_counts: None,
+            counting: None,
             editing_moves: None,
             version: 0,
             job: None,
@@ -712,6 +725,7 @@ impl Studio {
             let offer = self.updates.offer.clone().filter(|_| installing);
             self.start_install(self.installs, offer);
         }
+        self.follow_conditions();
         let ready = self.images.values().filter(|i| i.is_ready()).count();
         if ready != self.images_ready {
             self.images_ready = ready;

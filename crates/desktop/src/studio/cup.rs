@@ -69,6 +69,7 @@ fn focus_rule(previous: Option<RuleSection>, section: Option<RuleSection>) -> &'
         (Some(RuleSection::Name), _) => "name",
         (Some(_), _) | (None, None) => "rules-done",
         (None, Some(RuleSection::Types)) => "edit-types",
+        (None, Some(RuleSection::Conditions)) => "edit-conditions",
         (None, Some(RuleSection::QuickAdd)) => "quick-add",
         (None, Some(RuleSection::Name)) => "edit-name",
         (None, Some(RuleSection::Gardevoir)) => "edit-gardevoir",

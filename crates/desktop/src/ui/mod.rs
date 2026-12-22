@@ -1,6 +1,7 @@
 //! The window's view: shared text styles, controls and formats. Each screen has its own module.
 
 mod balance;
+mod conditions;
 pub mod inspector;
 pub mod library;
 mod meta;
