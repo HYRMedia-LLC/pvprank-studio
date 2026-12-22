@@ -32,8 +32,8 @@ fn nested_regional_rules_and_exact_exceptions_respect_availability() {
         ["gardevoir_shadow", "rattata_alolan"]
     );
     for (id, allowed, reason) in [
-        ("rattata_alolan", true, "alolan"),
-        ("rattata_alolan_shadow", false, "shadow"),
+        ("rattata_alolan", true, "permits"),
+        ("Alolan Rattata Shadow", false, "group: Shadow"),
         ("gardevoir", false, "ban"),
         ("gardevoir_shadow", true, "exception"),
         ("ditto", false, "unavailable"),
@@ -190,13 +190,13 @@ fn six_eligible_forms_can_break_faction_and_shared_type_rules() {
         result
             .violations
             .iter()
-            .any(|s| s.contains("umbreon and malamar share dark"))
+            .any(|s| s.contains("Umbreon and Malamar share the dark type"))
     );
     assert!(
         result
             .violations
             .iter()
-            .any(|s| s.contains("one faction") && s.contains("machamp"))
+            .any(|s| s.contains("one faction") && s.contains("Machamp"))
     );
 }
 
@@ -249,4 +249,49 @@ fn unknown_or_ambiguous_rules_fail_before_ranking() {
     ] {
         assert!(serde_json::from_value::<studio_formats::Advanced>(invalid).is_err());
     }
+}
+
+#[test]
+fn a_roster_check_reads_names_and_gives_the_cost_of_each_member() {
+    let draft = rules(
+        json!({"roster": {"uniqueDex": true, "budget": 7, "floor": 1,
+        "points": [{"filter": {"baseForm": "machamp"}, "cost": 3}]}}),
+    );
+    let names = [
+        "Umbreon",
+        "Malamar",
+        "murkrow",
+        "Hypno",
+        "Shadow Machamp",
+        "Medicham",
+    ];
+    let result = check_roster(&draft, &names.map(String::from), &[]).unwrap();
+    assert!(!result.legal);
+    assert_eq!(result.points, 8.0);
+    assert_eq!(result.members[4].id, "machamp_shadow");
+    assert_eq!(result.members[4].points, 3.0);
+    assert_eq!(
+        result.violations,
+        ["The roster costs 8 points. The budget is 7."]
+    );
+    let names = [
+        "Umbreon", "Malamar", "murkrow", "Hypno", "Machanp", "Medicham",
+    ];
+    let result = check_roster(&draft, &names.map(String::from), &[]).unwrap();
+    assert!(result.violations[0].contains("Machamp"), "{result:?}");
+}
+
+#[test]
+fn an_explanation_warns_about_a_form_that_a_player_cannot_have() {
+    let draft = Draft {
+        cp: 500,
+        types: vec![],
+        ..Draft::default()
+    };
+    let explanation = explain(&draft, "Kubfu").unwrap();
+    assert!(explanation.eligible);
+    assert!(
+        explanation.reasons.join(" ").contains("lowest level is 15"),
+        "{explanation:?}"
+    );
 }

@@ -1,4 +1,4 @@
-use super::{Draft, Filter as Rules, MoveOverride, eligible, snapshot};
+use super::{Draft, Filter as Rules, MoveOverride, conditions::by_kind, eligible, snapshot};
 use pvpoke_rust::{
     damage::Type,
     gamemaster::{Cup, Filter, FilterType, GameMaster},
@@ -276,6 +276,11 @@ impl Rule {
                 Rules::Dex([first, last]) => {
                     values.push(Value::Number(*first));
                     (Kind::Dex, Value::Number(*last))
+                }
+                Rules::Generation(n) => {
+                    let [first, last] = super::eligibility::dex_range(*n);
+                    values.push(Value::Number(first));
+                    (Kind::Dex, Value::Number(last))
                 }
                 _ => return None,
             };
@@ -651,16 +656,26 @@ pub fn export_pvpoke(draft: &Draft) -> Result<Converted<String>, String> {
             one
         };
         for condition in all {
-            let (list, condition) = match condition {
-                Rules::Not(condition) => (&mut exclude, condition.as_ref()),
-                _ => (&mut include, condition),
+            let rule = |condition: &Rules| {
+                Rule::from_condition(condition).ok_or_else(|| {
+                    format!(
+                        "PvPoke has no filter for this rule: {}. Export a Studio project instead.",
+                        condition.describe()
+                    )
+                })
             };
-            list.push(Rule::from_condition(condition).ok_or_else(|| {
-                format!(
-                    "PvPoke has no filter for this rule: {}. Export a Studio project instead.",
-                    filter.describe()
-                )
-            })?);
+            match condition {
+                Rules::Not(condition) => {
+                    let groups = match condition.as_ref() {
+                        Rules::Or(any) => by_kind(any),
+                        one => vec![one.clone()],
+                    };
+                    for group in &groups {
+                        exclude.push(rule(group)?);
+                    }
+                }
+                _ => include.push(rule(condition)?),
+            }
         }
     }
     check_field(gm, draft, &include, &exclude)?;

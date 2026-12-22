@@ -1,6 +1,7 @@
 use pvpoke_rust::ranker;
 use studio_formats::{
-    Draft, MoveOverride, export_pvpoke, import_pvpoke, ranking_setup, setup, snapshot,
+    Conditions, Draft, Filter, MoveOverride, export_pvpoke, import_pvpoke, ranking_setup, setup,
+    snapshot,
 };
 
 fn ids(draft: &Draft) -> Vec<String> {
@@ -313,4 +314,30 @@ fn level_cap_survives_exchange_and_applies_to_the_arena() {
     let imported = import(&export(&draft));
     assert_eq!(draft, imported);
     assert_eq!(ids(&draft), ids(&imported));
+}
+
+#[test]
+fn conditions_export_as_pvpoke_filters() {
+    let conditions = Conditions {
+        only: vec![
+            Filter::Generation(1),
+            Filter::Generation(9),
+            Filter::Stage(3),
+        ],
+        never: vec![
+            Filter::Tag("legendary".into()),
+            Filter::Move("CHARM".into()),
+            Filter::Tag("regional".into()),
+        ],
+        other: vec![],
+    };
+    let mut draft = conditions.apply(&Draft::default());
+    draft.advanced.as_mut().unwrap().stat_product_floor = true;
+    assert_eq!(ids(&import(&export(&draft))), ids(&draft));
+    let family = Conditions {
+        only: vec![Filter::Family("eevee".into())],
+        ..Default::default()
+    };
+    let error = export_pvpoke(&family.apply(&draft)).unwrap_err();
+    assert!(error.contains("Eevee, evolution family"), "{error}");
 }

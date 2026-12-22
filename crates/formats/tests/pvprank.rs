@@ -95,7 +95,7 @@ fn roster_uses_first_matching_price_floor_limits_and_distinct_dex_numbers() {
         .unwrap()
         .violations
         .join(" ");
-    for text in ["budget", "Ghost picks", "Pokédex"] {
+    for text in ["budget", "Ghost picks", "one species"] {
         assert!(errors.contains(text), "{errors}");
     }
 }
@@ -131,7 +131,7 @@ fn team_defaults_factions_and_type_overlap_survive_import() {
         .unwrap()
         .violations
         .join(" ");
-    assert!(errors.contains("Ice team") && errors.contains("shared types"));
+    assert!(errors.contains("Ice team") && errors.contains("share the"));
 }
 
 #[test]
@@ -208,9 +208,37 @@ fn publication_rejects_rule_loss_and_changed_exception_scope() {
     assert!(
         studio_formats::prepare_pvprank(&draft)
             .unwrap_err()
-            .contains("selected")
+            .contains("a player selects")
     );
     let roster: Draft =
         serde_json::from_str(include_str!("../../../examples/roster.json")).unwrap();
     assert!(studio_formats::prepare_pvprank(&roster).is_err());
+}
+
+#[test]
+fn publication_sends_filters_as_bans_when_the_field_stays_the_same() {
+    let mut draft: Draft = Draft {
+        advanced: serde_json::from_value(serde_json::json!({"eligibility": {"and": [
+            {"not": {"tag": "legendary"}}, {"generation": 1}
+        ]}}))
+        .unwrap(),
+        ..Draft::default()
+    };
+    let proposal = studio_formats::prepare_pvprank(&draft).unwrap();
+    assert_eq!(
+        proposal.draft.advanced.unwrap().eligibility,
+        draft.advanced.as_ref().unwrap().eligibility
+    );
+    assert!(proposal.notes[0].contains("bans"), "{:?}", proposal.notes);
+    let mut remote = eligible(&import(proposal.format)).unwrap();
+    let mut local = eligible(&draft).unwrap();
+    remote.sort();
+    local.sort();
+    assert_eq!(remote, local);
+    // A ban on Machamp would also cover Shadow Machamp.
+    draft.advanced =
+        serde_json::from_value(serde_json::json!({"eligibility": {"not": {"form": "machamp"}}}))
+            .unwrap();
+    let error = studio_formats::prepare_pvprank(&draft).unwrap_err();
+    assert!(error.contains("Shadow form"), "{error}");
 }

@@ -1,5 +1,6 @@
 use super::{
-    Draft, Filter, GameMaster, Type, eligibility::build, eligible, snapshot, unique, validate_type,
+    Draft, Filter, GameMaster, Type, eligibility::build, eligible, quick_add::match_names, range,
+    snapshot, unique, validate_type,
 };
 use pvpoke_rust::pokemon::Pokemon;
 use serde::{Deserialize, Serialize};
@@ -81,39 +82,16 @@ pub struct Limit {
 pub struct RosterCheck {
     pub legal: bool,
     pub points: f64,
+    pub members: Vec<Member>,
     pub violations: Vec<String>,
 }
 
-fn type_limit_message(
-    label: &str,
-    name: &str,
-    min: usize,
-    max: usize,
-    members: &[Pokemon<'_>],
-    matching: &[&str],
-) -> String {
-    let mut kind = name.to_owned();
-    kind[..1].make_ascii_uppercase();
-    let requirement = match (min, max) {
-        (0, 0) => "no".to_owned(),
-        _ if min == max => format!("exactly {min}"),
-        (0, _) => format!("at most {max}"),
-        _ if max == members.len() => format!("at least {min}"),
-        _ => format!("{min} to {max}"),
-    };
-    let names = members
-        .iter()
-        .filter(|p| matching.is_empty() || matching.contains(&p.species_id.as_str()))
-        .map(|p| p.data.species_name.as_str())
-        .collect::<Vec<_>>()
-        .join(", ");
-    let details = if matching.is_empty() {
-        format!("No matches among {names}.")
-    } else {
-        format!("Found {} ({names}).", matching.len())
-    };
-    let group = label.to_ascii_lowercase();
-    format!("The {group} must include {requirement} {kind}-type Pokémon. {details}")
+/// A member of a checked roster.
+#[derive(Debug, Serialize)]
+pub struct Member {
+    pub id: String,
+    pub name: String,
+    pub points: f64,
 }
 
 impl TeamRules {
@@ -153,72 +131,77 @@ impl TeamRules {
         Ok(())
     }
 
+    fn cost(&self, gm: &GameMaster, p: &Pokemon<'_>) -> f64 {
+        let rule = self.points.iter().find(|rule| rule.filter.matches(gm, p));
+        rule.map_or(self.floor.unwrap_or_default(), |rule| rule.cost)
+            .0
+    }
+
     fn check(
         &self,
         gm: &GameMaster,
         label: &str,
         members: &[Pokemon<'_>],
         violations: &mut Vec<String>,
-    ) -> f64 {
+    ) {
+        let names = |members: &[&Pokemon<'_>]| {
+            let names: Vec<_> = members
+                .iter()
+                .map(|p| p.data.species_name.as_str())
+                .collect();
+            names.join(", ")
+        };
+        let all: Vec<_> = members.iter().collect();
         if self.unique_dex {
             let mut seen = std::collections::HashSet::new();
             for p in members {
-                if p.data.dex > 0 && !seen.insert(p.data.dex) {
-                    violations.push(format!(
-                        "{label} has more than one form of Pokédex number {}.",
-                        p.data.dex
-                    ));
+                if p.data.dex > 0 && seen.insert(p.data.dex) {
+                    let same: Vec<_> = members
+                        .iter()
+                        .filter(|other| other.data.dex == p.data.dex)
+                        .collect();
+                    if same.len() > 1 {
+                        violations.push(format!(
+                            "The {label} has {} forms of one species: {}.",
+                            same.len(),
+                            names(&same)
+                        ));
+                    }
                 }
             }
         }
-        let ids = members
-            .iter()
-            .map(|p| p.species_id.as_str())
-            .collect::<Vec<_>>()
-            .join(", ");
-        let floor = self.floor.unwrap_or_default().0;
-        let points: f64 = members
-            .iter()
-            .map(|p| {
-                self.points
-                    .iter()
-                    .find(|rule| rule.filter.matches(gm, p))
-                    .map_or(floor, |rule| rule.cost.0)
-            })
-            .sum();
+        let points: f64 = members.iter().map(|p| self.cost(gm, p)).sum();
         if let Some(PointValue(budget)) = self.budget
             && points - budget > 8.0 * f64::EPSILON * points
         {
             violations.push(format!(
-                "{label} ({ids}) costs {points} points. The budget is {budget}."
+                "The {label} costs {points} points. The budget is {budget}."
             ));
         }
         for limit in &self.limits {
             let matching: Vec<_> = members
                 .iter()
                 .filter(|p| limit.filter.matches(gm, p))
-                .map(|p| p.species_id.as_str())
                 .collect();
-            let count = matching.len();
-            let min = usize::from(limit.min.unwrap_or(0));
             let max = limit.max.map_or(members.len(), usize::from);
-            if count < min || count > max {
-                if let (None, Filter::Type(name)) = (&limit.name, &limit.filter) {
-                    violations.push(type_limit_message(
-                        label, name, min, max, members, &matching,
-                    ));
-                    continue;
-                }
-                let filter = limit.name.clone().unwrap_or_else(|| {
-                    serde_json::to_string(&limit.filter).expect("filters contain only JSON values")
-                });
-                let affected = if matching.is_empty() {
-                    ids.clone()
-                } else {
-                    matching.join(", ")
-                };
-                violations.push(format!("{label} ({affected}) has {count} matches for {filter}. The limit is {min} to {max}."));
+            if (usize::from(limit.min.unwrap_or(0))..=max).contains(&matching.len()) {
+                continue;
             }
+            let pool = match (&limit.name, &limit.filter) {
+                (Some(name), _) => name.clone(),
+                (None, Filter::Type(_)) => format!("{}-type Pokémon", limit.filter.describe()),
+                (None, filter) => format!("Pokémon in the group \"{}\"", filter.describe()),
+            };
+            let found = if matching.is_empty() {
+                format!("No matches among {}.", names(&all))
+            } else {
+                format!("Found {} ({}).", matching.len(), names(&matching))
+            };
+            let count = match range(limit.min, limit.max) {
+                count if count == "none" => "no".into(),
+                count => count,
+            };
+            violations.push(format!("The {label} must include {count} {pool}. {found}"));
         }
         if self.no_shared_types {
             for (i, p) in members.iter().enumerate() {
@@ -226,9 +209,9 @@ impl TeamRules {
                     for t in p.data.types {
                         if t != Type::None && other.data.types.contains(&t) {
                             violations.push(format!(
-                                "{label} forbids shared types. {} and {} share {}.",
-                                other.species_id,
-                                p.species_id,
+                                "{} and {} share the {} type.",
+                                other.data.species_name,
+                                p.data.species_name,
                                 t.as_str()
                             ));
                         }
@@ -247,7 +230,8 @@ impl TeamRules {
             })
         {
             violations.push(format!(
-                "{label} ({ids}) must fit one faction. The options are {}.",
+                "The {label} ({}) must fit one faction. The options are {}.",
+                names(&all),
                 self.factions
                     .iter()
                     .enumerate()
@@ -259,53 +243,100 @@ impl TeamRules {
                     .join(" or ")
             ));
         }
-        points
     }
 }
 
+fn repeated(ids: &[String]) -> Option<&String> {
+    let mut seen = std::collections::HashSet::new();
+    ids.iter().find(|id| !seen.insert(*id))
+}
+
+/// The form of each ID or name. A name without a form becomes a violation.
+fn named(gm: &GameMaster, names: &[String], violations: &mut Vec<String>) -> Vec<String> {
+    let mut ids = vec![];
+    for name in names {
+        if gm
+            .pokemon_by_id(name)
+            .is_some_and(|p| p.species_id == *name)
+        {
+            ids.push(name.clone());
+            continue;
+        }
+        for found in match_names(name) {
+            match found.form() {
+                Ok(id) => ids.push(id),
+                Err(e) => violations.push(e),
+            }
+        }
+    }
+    ids
+}
+
+/// Checks the forms in `roster`, and the three that a player selects from it. Each entry is a form
+/// ID or a name.
 pub fn check_roster(
     draft: &Draft,
     roster: &[String],
     selected: &[String],
 ) -> Result<RosterCheck, String> {
     let gm = snapshot()?;
+    let name = |id: &String| {
+        gm.pokemon_by_id(id)
+            .map_or_else(|| id.clone(), |p| p.species_name.clone())
+    };
     let pool = eligible(draft)?;
     let mut result = RosterCheck::default();
     let violations = &mut result.violations;
-    if roster.len() != 6 {
+    let six = roster.len() == 6;
+    let three = selected.len() == 3;
+    let roster = &named(gm, roster, violations);
+    if !six {
         violations.push("Enter exactly six forms for the roster.".into());
     }
-    if let Err(e) = unique("roster", roster) {
-        violations.push(e);
+    if let Some(id) = repeated(roster) {
+        violations.push(format!("The roster has {} more than one time.", name(id)));
     }
     for id in roster {
         if !pool.contains(id) {
-            violations.push(format!("{id} is not eligible for the cup."));
+            violations.push(format!("{} is not eligible for the cup.", name(id)));
         }
     }
     let valid_roster = violations.is_empty();
     let advanced = draft.advanced.as_ref();
-    if valid_roster && let Some(rules) = advanced.and_then(|a| a.roster.as_ref()) {
+    if valid_roster {
         let team = roster
             .iter()
             .map(|id| build(gm, draft, id))
             .collect::<Result<Vec<_>, _>>()?;
-        result.points = rules.check(gm, "Roster", &team, violations);
+        let none = TeamRules::default();
+        let rules = advanced.and_then(|a| a.roster.as_ref()).unwrap_or(&none);
+        rules.check(gm, "roster", &team, violations);
+        result.members = team
+            .iter()
+            .map(|p| Member {
+                id: p.species_id.clone(),
+                name: p.data.species_name.clone(),
+                points: rules.cost(gm, p),
+            })
+            .collect();
+        result.points = result.members.iter().map(|m| m.points).sum();
     }
 
     if !selected.is_empty() {
         let before = violations.len();
-        if selected.len() != 3 {
+        let selected = &named(gm, selected, violations);
+        if !three {
             violations.push("Select exactly three forms or leave the selection empty.".into());
         }
-        if let Err(e) = unique("selection", selected) {
-            violations.push(e);
+        if let Some(id) = repeated(selected) {
+            violations.push(format!(
+                "The selected team has {} more than one time.",
+                name(id)
+            ));
         }
         for id in selected {
             if !roster.contains(id) {
-                violations.push(format!(
-                    "The selected form {id} is missing from the roster."
-                ));
+                violations.push(format!("{} is not in the roster.", name(id)));
             }
         }
         if valid_roster
@@ -316,7 +347,7 @@ pub fn check_roster(
                 .iter()
                 .map(|id| build(gm, draft, id))
                 .collect::<Result<Vec<_>, _>>()?;
-            rules.check(gm, "Selected team", &team, violations);
+            rules.check(gm, "selected team", &team, violations);
         }
     }
     result.legal = violations.is_empty();

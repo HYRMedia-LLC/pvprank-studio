@@ -322,19 +322,9 @@ fn named_forms(names: &str) -> Result<Vec<String>, String> {
     let mut ids = vec![];
     let mut errors = vec![];
     for name in quick_add::match_names(names) {
-        match name.result {
-            NameResult::Form(id) => ids.push(id),
-            NameResult::Forms(forms) => errors.push(format!(
-                "'{}' has more than one form. Use {}.",
-                name.text,
-                forms.join(" or ")
-            )),
-            NameResult::Similar(near) => errors.push(format!(
-                "'{}' has no exact match. The nearest names are {}.",
-                name.text,
-                near.join(", ")
-            )),
-            NameResult::Unknown => errors.push(format!("'{}' has no match.", name.text)),
+        match name.form() {
+            Ok(id) => ids.push(id),
+            Err(e) => errors.push(e),
         }
     }
     if !errors.is_empty() {

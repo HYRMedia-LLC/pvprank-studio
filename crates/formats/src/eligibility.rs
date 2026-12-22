@@ -29,12 +29,25 @@ pub(super) fn base_form(id: &str) -> String {
     id.replacen("_shadow", "", 1).replacen("_xs", "", 1)
 }
 
+/// The last Pokédex number of each generation but the ninth.
+const GENERATIONS: [i32; 8] = [151, 251, 386, 493, 649, 721, 807, 905];
+
+/// The Pokédex numbers of generation `n`, from 1 to 9.
+pub(super) fn dex_range(n: u8) -> [i32; 2] {
+    let last = |n: u8| {
+        usize::from(n)
+            .checked_sub(1)
+            .and_then(|i| GENERATIONS.get(i))
+    };
+    [
+        last(n.saturating_sub(1)).map_or(1, |last| last + 1),
+        last(n).copied().unwrap_or(9999),
+    ]
+}
+
 /// The generation, from 1 to 9, that introduced a Pokédex number.
 pub(super) fn generation(dex: i32) -> u8 {
-    1 + [151, 251, 386, 493, 649, 721, 807, 905]
-        .iter()
-        .filter(|last| **last < dex)
-        .count() as u8
+    1 + GENERATIONS.iter().filter(|last| **last < dex).count() as u8
 }
 
 impl Filter {
@@ -165,6 +178,11 @@ pub struct Explanation {
 
 pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
     let gm = snapshot()?;
+    let found = match super::quick_add::match_names(id).as_slice() {
+        [found] if form(gm, id).is_err() => found.form()?,
+        _ => id.to_owned(),
+    };
+    let id = found.as_str();
     let data = form(gm, id)?;
     let eligible = super::eligible(draft)?.contains(&data.species_id);
     let mut relaxed = draft.clone();
@@ -220,12 +238,21 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
             ));
         }
         if let Some(rule) = draft.advanced.as_ref().and_then(|a| a.eligibility.as_ref()) {
-            let matches = rule.matches(gm, &build(gm, draft, id)?);
-            let result = if matches { "matches" } else { "fails" };
-            reasons.push(format!(
-                "This form {result} the advanced filter {}.",
-                serde_json::to_string(rule).map_err(|e| e.to_string())?
-            ));
+            let p = build(gm, draft, id)?;
+            let one = std::slice::from_ref(rule);
+            let all = if let Filter::And(all) = rule {
+                all
+            } else {
+                one
+            };
+            for rule in all.iter().filter(|rule| !rule.matches(gm, &p)) {
+                reasons.push(match rule {
+                    Filter::Not(rule) => {
+                        format!("The cup excludes this group: {}.", rule.describe())
+                    }
+                    _ => format!("The cup permits only this group: {}.", rule.describe()),
+                });
+            }
         }
         if eligible {
             let types = data
@@ -238,6 +265,16 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
             reasons.push(format!(
                 "The cup permits this {types} form at {} CP and level cap {}.",
                 draft.cp, draft.level_cap
+            ));
+        }
+    }
+    if eligible {
+        let level = build(gm, draft, id)?.level;
+        if level < minimum_level(data) {
+            reasons.push(format!(
+                "PvPRank ranks this form at level {level}. In the game its lowest level is {}, so check that a player can have it at {} CP.",
+                minimum_level(data),
+                draft.cp
             ));
         }
     }

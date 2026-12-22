@@ -1,7 +1,11 @@
 use super::roster::PointValue;
-use super::{Advanced, Draft, Filter, Limit, PointRule, TeamRules, snapshot};
+use super::{
+    Advanced, Conditions, Draft, Filter, Limit, PointRule, TeamRules, quick_add::SpeciesList,
+    snapshot,
+};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
+use std::collections::HashSet;
 
 // Public format and ranking-set records also contain display and result metadata.
 // Only the rules document controls the local draft.
@@ -233,6 +237,8 @@ pub fn import_pvprank(json: &str) -> Result<Draft, String> {
 pub struct Proposal {
     pub draft: Draft,
     pub format: Value,
+    /// What PvPRank holds in a different way.
+    pub notes: Vec<String>,
 }
 
 fn public_pool(filter: &Filter) -> Result<Value, String> {
@@ -297,10 +303,22 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     use super::{Type, eligible};
     draft.validate(snapshot()?)?;
     let advanced = draft.advanced.clone().unwrap_or_default();
-    if advanced.selected.is_some() || advanced.eligibility.is_some() {
-        return Err(
-            "PvPRank cannot represent nested eligibility or rules for the selected three.".into(),
-        );
+    if advanced.selected.is_some() {
+        return Err("PvPRank has no rules for the three Pokémon that a player selects.".into());
+    }
+    let mut notes = vec![];
+    let mut bans = draft.bans.clone();
+    let filtered = advanced.eligibility.is_some();
+    if filtered {
+        let open = Conditions::default().apply(draft);
+        let field: HashSet<_> = eligible(draft)?.into_iter().collect();
+        let mut out = eligible(&open)?;
+        out.retain(|id| !field.contains(id));
+        bans = SpeciesList::Bans.add(&open, &out).bans;
+        notes.push(format!(
+            "PvPRank has no filters, so Studio sends them as {} bans. A new Pokémon does not get a ban by itself. Prepare the cup again after an update of the game data.",
+            bans.len() - draft.bans.len()
+        ));
     }
     let types = if draft.types.is_empty() {
         Type::ALL
@@ -318,7 +336,7 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     let mut format = json!({"name":draft.name,"rules":{
         "league":draft.cp,"levelCap":draft.level_cap,"allowedTypes":types,
         "bannedTypes":draft.excluded_types,"shadowAllowed":draft.shadows,"megaAllowed":draft.megas,
-        "allowedSpecies":draft.exceptions,"bannedSpecies":draft.bans,
+        "allowedSpecies":draft.exceptions,"bannedSpecies":bans,
         "includeLowStatProduct":!advanced.stat_product_floor
     }});
     if let Some(team) = &advanced.roster {
@@ -334,10 +352,12 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     local.sort();
     remote.sort();
     if local != remote {
-        return Err(
+        return Err(if filtered {
+            "PvPRank has no filters, and a ban there also covers the Shadow form. A filter of this cup excludes a Pokémon but permits its Shadow form."
+        } else {
             "PvPRank would change eligibility. Check exact form exceptions and Shadow forms."
-                .into(),
-        );
+        }
+        .into());
     }
     if local.len() < 6 {
         return Err("Select at least six eligible forms for PvPRank.".into());
@@ -347,5 +367,6 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     Ok(Proposal {
         draft: proposal,
         format,
+        notes,
     })
 }
