@@ -31,10 +31,10 @@ It stops a second search during a run and checks that completed trials remain av
 It checks that the optimizer stops without edits when Gymbreakers meets all three targets.
 The [target tests](crates/analysis/src/targets.rs) check the range limits before rounding.
 The [optimizer tests](crates/optimizer/src/lib.rs) check the search order, species counts and stop conditions.
-One test uses a field of ten forms. The fifth edit meets the last target. Check that the search stops at that edit.
-In the seven-form test, the Spiritomb ban leads to a dead end. Check that Studio returns to the Swoobat ban
-and then bans Latios and Armarouge. The result must meet all three targets.
-The native test checks the number of choices revisited and the stop reason for Willpower Cup.
+In the seven-form test, the best result with two edits does not lead to the best result with three edits.
+Check that Studio bans Spiritomb, Primeape and Hariyama. The result must meet all three targets.
+One test compares each reported balance with a new ranking of the revised rules. It also checks that no ban is lifted.
+The native test checks the edit limit and the stop reason for Willpower Cup.
 It also checks the publication preview and saves the required roster rules locally.
 The test does not send a format to PvPRank.
 

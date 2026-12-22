@@ -121,7 +121,8 @@ fn validate_type(name: &str) -> Result<(), String> {
 }
 
 impl Draft {
-    fn expand_exceptions(&self) -> bool {
+    /// Whether an exception also admits the Shadow and XS forms of its species.
+    pub fn expand_exceptions(&self) -> bool {
         self.shadows && self.advanced.as_ref().is_some_and(|a| a.expand_exceptions)
     }
     pub fn is_exception(&self, id: &str) -> bool {

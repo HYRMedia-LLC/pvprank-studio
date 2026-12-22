@@ -15,7 +15,7 @@ The [roadmap](ROADMAP.md) lists the work that remains for version 1.0.
 
 The development build supports custom rules, local revisions, and one-on-one battles.
 You can compare rankings, inspect matchups, and test changes to the rules.
-The **Meta** view simulates changes in the field. The **Balance** view uses equal weights.
+The **Meta** view simulates changes in the field. The **Balance** view measures the strongest 200 forms with equal weights.
 Team battles and tournament observations are still in development.
 
 ## Use a development package
@@ -76,17 +76,16 @@ Open **Balance** to check the results. For closer battles and more counter choic
 A hard pair has a winner with a rating of 700 or more. Peak pressure identifies the strongest dominance risk.
 Cycle exposure measures the frequency and severity of rock-paper-scissors matchups.
 The [experimental targets](ANALYSIS.md#quick-balance-targets) are 45% or less for hard pairs,
-50% or less for peak pressure and 3% or less for cycle exposure.
+50% or less for peak pressure and 4% or less for cycle exposure.
+They measure the strongest 200 forms. A smaller cup counts every form.
 Check the number of eligible species and the opponents that beat each threat.
 
 Select **Test changes** in **Balance** or **Optimize**. Studio ranks the current draft.
-Studio ranks each distinct field. If a sequence of edits stops improving the result,
-Studio returns to earlier choices and tests other combinations. It keeps the best result from all paths.
-The search stops when all three targets are met or no options remain.
-After the first return to an earlier choice, 32 consecutive tests without improvement also stop the search.
-Each improvement resets this count. There is no fixed limit on the number of edits.
-You can see the best values during the search. Select **Stop search** to finish the current step,
-keep the completed tests up to the stop, and discard the rest of that step.
+Studio tests each possible edit and combines the best ones, up to 10 edits.
+If a result meets all three targets, Studio puts the result with the fewest edits first.
+If not, the first result gives the most for its size. If no change is worth its edits, keep the current rules.
+Studio never lifts your bans, changes your types, or turns Shadow or Mega forms on.
+You can see the best values during the search. Select **Stop search** to keep the completed tests.
 Use **Previous**, **Next**, or the alternative menu to compare results.
 Check the [search results](OPTIMIZATION.md#quick-search) and the number of original species that remain.
 Select **Try & rank** to apply the selected edits, calculate the rankings and compare the results in **Balance**.
@@ -156,9 +155,8 @@ The [example drafts](examples) include basic, move, and roster rules.
   Form pressure and hard counters describe one scenario. They cannot establish team balance.
 - The forecast starts with equal weights. It retains all rounds, including an unresolved run.
   The [analysis method](ANALYSIS.md) explains each measure. Studio withholds the total health score.
-- The optimizer tests up to two high-pressure bans, the first ban removal, Shadow and Mega changes,
-  and changes to the allowed types. It samples up to 48 outside forms to find a possible counter.
-  It ranks the full revised field for each distinct candidate. It does not search every possible edit.
+- The optimizer tests species bans, Shadow and Mega bans, and exceptions. It samples up to 48 outside forms.
+  It calculates the exact balance of each candidate. It does not search every possible combination of edits.
 - PvPoke exchange supports Custom Rankings settings with default movesets enabled,
   the low performer filter disabled, and at most 100 move overrides. Export requires one shield.
   Unsupported rules cause an error. Different game data and default movesets can change rankings on the website.

@@ -167,7 +167,7 @@ export const guides: Guide[] = [
       {
         title: "Inspect the simulated field",
         text: "Open **Meta**. Select **Start** to see equal weights. Use **Next** to see how the model shifts weight toward forms that beat the previous field. Select **Last** to check whether the field settled, repeated, or remained unresolved.",
-        note: "The original Willpower Cup remains unresolved after 50 rounds. These percentages describe a simulated field. [Balance](/docs/balance) gives all forms equal weight."
+        note: "The original Willpower Cup remains unresolved after 50 rounds. These percentages describe a simulated field. [Balance](/docs/balance) gives each measured form equal weight."
       }
     ]
   },
@@ -178,7 +178,7 @@ export const guides: Guide[] = [
     sections: [
       {
         title: "Read the three targets",
-        text: "Run the rankings and open **Balance**. Lower values are better. These experimental targets give each eligible form equal weight. They cannot establish team balance."
+        text: "Run the rankings and open **Balance**. Lower values are better. The targets measure the strongest 200 eligible forms, because weak forms rarely enter a team. A smaller cup counts every form. These experimental targets cannot establish team balance."
       },
       {
         title: "How often is a battle one-sided?",
@@ -186,21 +186,21 @@ export const guides: Guide[] = [
       },
       {
         title: "Which form limits the field?",
-        text: "**Peak pressure** rises when a form wins often, wins decisively, and has few counters. The goal is 50% or less. Select a form under **Highest pressure** to inspect its losses. A counter must beat that form and score at least 45% of the possible points across the field."
+        text: "**Peak pressure** rises when a form wins often, wins decisively, and has few counters. The goal is 50% or less. Select a form under **Highest pressure** to inspect its losses. A counter must beat that form and score at least 45% of the possible points across the measured forms."
       },
       {
         title: "How severe are counter cycles?",
-        text: "In a cycle, A beats B, B beats C, and C beats A. **Cycle exposure** uses the weakest win in each cycle and zero for other groups of three. The goal is 3% or less. Select a pair under **Counter cycles** to check both ratings."
+        text: "In a cycle, A beats B, B beats C, and C beats A. **Cycle exposure** uses the weakest win in each cycle and zero for other groups of three. The goal is 4% or less. Select a pair under **Counter cycles** to check both ratings."
       },
       {
         title: "Test an alternative",
         steps: [
-          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of species bans, exceptions, and Shadow and Mega rules. It keeps the allowed and excluded types and adds at most three exceptions.",
-          "Check the edits and the number of original species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. Open **Rule experiments** to see the order of the edits.",
+          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of up to 10 edits. An edit bans a species, bans all Shadow or Mega forms, or admits one form by exception. Studio keeps your types and bans and adds at most three exceptions.",
+          "Read the first alternative. If a result meets all three targets, Studio puts the one with the fewest edits first. If not, the first result gives the most for its size. Check the number of original species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. Open **Rule experiments** to see the order of the edits.",
           "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
           "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
         ],
-        note: "The search covers a subset of possible edits. **Stop search** finishes the current step and keeps completed tests. [Try the Willpower search](/tutorials/optimize) to see what a lower score can cost."
+        note: "If no change is worth its edits, Studio tells you to keep the current rules. The search covers a subset of possible edits. **Stop search** finishes the current step and keeps completed tests. [Try the Willpower search](/tutorials/optimize) to see what a lower score can cost."
       }
     ]
   },
@@ -450,15 +450,15 @@ export const guides: Guide[] = [
         steps: [
           "Select **Willpower Cup** under **Examples**. Wait for 334 eligible forms.",
           "Select **Save revision**. Open **Compare**. If a run is pinned, select **Use recent runs**.",
-          "Open **Balance**. The original cup meets none of the three targets. Hard pairs account for 59.08% of matchups."
+          "Open **Balance**. The original cup meets one of the three targets. Hard pairs account for 52.85% of matchups between the strongest 200 forms. Peak pressure is 49.12% and cycle exposure is 5.18%."
         ]
       },
       {
         title: "Inspect the best result",
         steps: [
-          "Open **Optimize** and select **Test changes**. Let the search finish. Studio reports that it stopped after 32 tests without a better result.",
-          "Read the first alternative. Its 6 edits ban Murkrow and all Shadow forms, lift the Gardevoir ban, and admit three counters by exception. The Dark, Psychic, and Fighting types stay the same.",
-          "Check the species count. The new cup has 219 eligible species and keeps 215 of the original 217."
+          "Open **Optimize** and select **Test changes**. Let the search finish. Studio reports that no result with up to 10 edits meets all three targets.",
+          "Read the first alternative. Its 7 edits ban all Shadow forms, Murkrow, Primeape, Mankey, Mienshao, Machamp, and Breloom. The Dark, Psychic, and Fighting types stay the same.",
+          "Check the species count. The new cup keeps 210 of the original 217. The other alternatives show the best result for each number of edits."
         ],
         note: "For this result, let Studio finish every test. If you select **Stop search**, you see only the alternatives that Studio has completed."
       },
@@ -466,7 +466,7 @@ export const guides: Guide[] = [
         title: "Decide which rules to keep",
         steps: [
           "Select **Try & rank** on the first alternative. Studio opens **Balance**. Wait for **Complete**.",
-          "Compare **Previous** and **Current**. Peak pressure falls to 42.34%, below the 50% target. Hard pairs fall to 57.37% and cycle exposure to 3.67%. Both stay above their targets.",
+          "Compare **Previous** and **Current**. Peak pressure falls to 41.17% and cycle exposure to 4.31%. Hard pairs rise to 53.36%. Hard pairs and cycle exposure stay above their targets, because the three types beat each other by wide margins. To close these gaps, change the types.",
           "Open **Compare** to check which forms left. If you need to keep Shadow forms, select **Undo**, then **Run rankings**. To keep the edits instead, select **Save revision**."
         ],
         image: "experiments",

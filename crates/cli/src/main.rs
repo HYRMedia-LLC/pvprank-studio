@@ -154,7 +154,7 @@ fn write(data: &impl Serialize) -> Result<(), String> {
 }
 
 fn summary(draft: &Draft, r: &Report) -> serde_json::Value {
-    json!({"draft":draft,"forms":r.rows.len(),"hardPairFraction":r.hard_pairs as f64/r.pairs as f64,
+    json!({"draft":draft,"forms":r.rows.len(),"measured":r.measured,"hardPairFraction":r.hard_pairs as f64/r.pairs as f64,
         "cycleExposure":r.cycle_exposure,"cycleCount":r.cycle_count,"highestPressure":r.threats[0]})
 }
 
@@ -195,7 +195,7 @@ fn run(command: Operation) -> Result<(), String> {
             write(
                 &json!({"source":source,"draft":draft,"balance":report.balance,
                 "trials":search.trials,"stop":search.stop,"improved":search.improved,
-                "backtracks":search.backtracks,"backtrackLimit":search.backtrack_limit,
+                "tested":search.tested,"editLimit":search.edit_limit,
                 "originalSpecies":search.original_species}),
             )
         }

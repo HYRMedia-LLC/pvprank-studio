@@ -195,7 +195,10 @@ fn workspace(v: &V) -> El {
                 .children([
                     note(k, count(report.rows.len())),
                     note(k, "eligible forms   ·  "),
-                    note(k, count(report.pairs)),
+                    note(
+                        k,
+                        count(report.rows.len() * report.rows.len().saturating_sub(1) / 2),
+                    ),
                     note(k, "matchups").help("Distinct pairs, excluding mirror matches."),
                 ]),
         );

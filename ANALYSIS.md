@@ -41,18 +41,24 @@ Show remaining HP, energy, shields, and the alternate scenarios that reverse the
 
 ## Quick balance targets
 
-Use these experimental limits for the selected shield setting and a field with equal weights.
+Use these experimental limits for the selected shield setting.
+Measure the strongest 200 forms with equal weights. Measure all forms of a smaller field.
+A form is strong if it has many mean points against the full field. The form ID breaks a tie.
+Weak forms lose to most opponents by wide margins. If you count them, each open field misses the hard-pair target,
+and a small number of bans cannot change the result. The rankings and the forecast still use the full field.
+
 A result of **Good** or **Excellent** meets the target. Apply the limits before rounding.
 
 | Measure | Excellent | Good | Above target | Needs review |
 | --- | --- | --- | --- | --- |
 | Hard pairs | ≤ 40% | > 40% to 45% | > 45% to 50% | > 50% |
 | Peak pressure | ≤ 40% | > 40% to 50% | > 50% to 60% | > 60% |
-| Cycle exposure | ≤ 2% | > 2% to 3% | > 3% to 4% | > 4% |
+| Cycle exposure | ≤ 3% | > 3% to 4% | > 4% to 5% | > 5% |
 
 The cycle count depends on the field size. Use cycle exposure for the target.
 With fewer than three forms, cycle exposure is unavailable. Do not count this target as met.
-These limits help a designer compare rules. They cannot establish team balance or predict tournament results.
+Method `quick-v2` uses these rules. Method `quick-v1` measured all forms and had a limit of 3% for **Good** cycle exposure.
+Do not compare values from different methods. These limits help a designer compare rules. They cannot establish team balance or predict tournament results.
 
 ## Field model
 

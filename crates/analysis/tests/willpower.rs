@@ -41,7 +41,7 @@ fn a_rule_and_a_move_change_are_distinct() {
         assert_eq!(rank(report, "gardevoir"), regular);
         assert_eq!(rank(report, "gardevoir_shadow"), shadow);
         assert!(!report.rows.iter().any(|r| r.id == "gardevoir_mega"));
-        assert_eq!(report.pairs, 336 * 335 / 2);
+        assert_eq!((report.measured, report.pairs), (200, 200 * 199 / 2));
     }
     assert_eq!(rating(&charm, "gardevoir_shadow", "murkrow_shadow"), 778);
     assert_eq!(rating(&charm, "murkrow_shadow", "gardevoir_shadow"), 221);

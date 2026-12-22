@@ -76,6 +76,10 @@ impl Studio {
             .or(report.rows.first())
             .map(|row| row.id.clone())
             .unwrap_or_default();
+        // Without a recommendation the current rules stay on the screen.
+        if suggestions.as_ref().is_some_and(|s| !s.improved) {
+            self.trial_index = None;
+        }
         self.suggestions = suggestions;
         self.progress = None;
         self.stopping = false;
@@ -320,6 +324,32 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::studio::tests::studio;
+
+    #[test]
+    fn a_search_without_a_recommendation_keeps_the_current_rules_on_the_screen() {
+        let draft = studio_formats::Draft {
+            types: vec![],
+            advanced: serde_json::from_value(serde_json::json!({"eligibility": {"or": [
+                {"form": "murkrow_shadow"}, {"form": "annihilape_shadow"},
+                {"form": "greninja_shadow"}, {"form": "wigglytuff"}
+            ]}}))
+            .unwrap(),
+            ..Default::default()
+        };
+        let (report, search) = studio_optimizer::optimize_with_report(&draft).unwrap();
+        let report = Arc::new(report);
+        for improved in [true, false] {
+            let mut s = studio();
+            s.optimize();
+            let search = Search {
+                improved,
+                ..search.clone()
+            };
+            s.ranked(s.version, report.clone(), Some(Arc::new(search)));
+            assert_eq!(s.trial().is_some(), improved);
+        }
+    }
 
     #[test]
     fn a_battle_rating_outside_0_to_1000_fails_the_run() {

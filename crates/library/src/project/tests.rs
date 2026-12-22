@@ -1,6 +1,6 @@
 use super::*;
 use rusqlite::Connection;
-use studio_analysis::ENGINE;
+use studio_analysis::{ENGINE, METHOD};
 use studio_formats::Draft;
 
 fn library() -> Library {
@@ -89,6 +89,25 @@ fn a_revision_from_the_previous_engine_pin_can_branch_and_travel() {
         .map(|r| r.engine)
         .collect();
     assert_eq!(engines, [ENGINE, previous]);
+}
+
+#[test]
+fn a_revision_from_the_previous_method_can_branch_and_travel() {
+    let db = library();
+    let root = db.save(&Draft::default(), None).unwrap();
+    db.0.execute("UPDATE revision SET method = 'quick-v1'", [])
+        .unwrap();
+    let child = db.save(&Draft::default(), Some(&root)).unwrap();
+    let copy = library();
+    copy.import_project(&db.export_project(&child).unwrap())
+        .unwrap();
+    let methods: Vec<_> = copy
+        .history()
+        .unwrap()
+        .into_iter()
+        .map(|r| r.method)
+        .collect();
+    assert_eq!(methods, [METHOD, "quick-v1"]);
 }
 
 #[test]

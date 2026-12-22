@@ -10,37 +10,35 @@ Each command ranks the current draft first. If all three [targets](ANALYSIS.md#q
 are met, the search stops. If cycle exposure is unavailable, the search reports the missing measure.
 
 For each measure, divide the result by the upper limit for **Good**. Subtract one.
-Use zero if the difference is negative. Add the three differences. For example, 3.3% cycle exposure
+Use zero if the difference is negative. Add the three differences. For example, 4.4% cycle exposure
 and 55% peak pressure each add 0.1. A value below its limit cannot cancel a gap on another measure.
 This sum only sets the search order. It is not a measure of format health.
 
-The search keeps the allowed and excluded types, because they set the theme of the cup.
-Each edit bans a high-pressure species, restores a banned species, admits one counter by exception,
-or changes the Shadow or Mega rule. A result adds at most three exceptions
-to the exceptions in the starting rules.
+A battle result does not depend on the other forms in the field. Studio ranks the current field
+and the possible exceptions one time. It then calculates the exact balance of each candidate from these battles.
 
-1. At each step, test up to six single edits. Skip an edit that reverses a previous step.
-   Skip a repeated field and a field with fewer than three forms.
-2. Rank the full field for each candidate. Keep the same simulation settings.
-   Stop at the first result that meets all three targets.
-3. Put the smallest sum first. For equal sums, prefer the smallest maximum gap.
-   Then prefer more original species, fewer edits and finally the first candidate ID in lexical order.
+The search keeps all rules of the designer. It never lifts a ban, changes a type, or turns the Shadow or Mega rule on.
+Each edit bans one species, bans all Shadow or all Mega forms, or admits one form by exception.
+The search samples up to 48 forms outside the field. A result has up to 10 edits and up to three new exceptions.
+
+1. Test each single edit. A ban must remove one of the strongest 200 forms.
+   An exception must not admit a form that a ban or another rule keeps out.
+   Skip a field that the search already tested, unless the edits allow different exceptions.
+   Skip a field with fewer than three forms.
+   Add the same edits to the best results of the previous step.
+   The second step tests about 10,000 pairs, which is each pair in a cup with up to 100 single edits.
+   Each later step runs about 1,000 tests.
+2. Put the smallest sum first. For equal sums, prefer the smallest maximum gap.
+   Then prefer more original species and finally the first candidate ID in lexical order.
    Count each Pokédex number once.
-4. Compare each result with the best result from all paths. A smaller sum is an improvement.
-   If the sum is equal, only a smaller maximum gap is an improvement.
-   Continue from the best new result. Keep the other choices for later tests.
-5. If no test improves the best result, return to a previous choice.
-   Try a different combination of Shadow and Mega rules first.
-   Within each group, use the order in step 3. A temporary increase in a gap is permitted.
-   Each path starts from its own rules and edit history.
-6. Stop if no choices remain. After the first return to a previous choice, stop after
-   32 consecutive tests without an improvement. Each improvement resets the count.
-   This limit applies to tests across paths. There is no fixed edit limit.
+3. Stop at the first step with a result that meets all three targets. A result with one edit, or with two edits in a cup with up to 100 single edits, has the fewest possible edits of these types.
+4. Stop after 10 edits. Subtract 0.02 for each edit from the decrease in the sum.
+   Recommend the result with the largest difference. If no difference is above zero, keep the current rules.
 
-Studio shows the number of completed tests, the number of choices revisited and the best result from all paths.
-Studio ranks the edits in a fixed order. The engine can run independent battles in parallel within each ranking.
-Select **Stop search** to keep the completed tests. Studio finishes the rankings of the current step first.
-It keeps the tests up to the stop and discards the rest of the step.
+Studio shows the recommended result first. The other alternatives show the best result for each number of edits.
+Studio omits an alternative if the starting rules or fewer edits give an equal or smaller sum.
+The report gives the number of tested candidates and the stop reason.
+Select **Stop search** to keep the completed tests. The best result up to the stop remains available.
 If you change the draft during a search, Studio discards the results for the old rules.
 
 The search can miss a better combination. A result can improve one measure and make another worse.

@@ -12,13 +12,6 @@ use super::*;
 use crate::draft::inputs;
 use crate::studio::{AppliedTrial, Job, Run, Studio};
 
-fn revisited(n: usize) -> String {
-    format!(
-        "Revisited {n} earlier {}",
-        if n == 1 { "choice" } else { "choices" }
-    )
-}
-
 fn outcome(s: &Search) -> String {
     match s.stop {
         Stop::TargetsMet if s.improved => "Found a change that meets all three targets.".into(),
@@ -26,10 +19,20 @@ fn outcome(s: &Search) -> String {
         Stop::MissingExposure => {
             "Add a third eligible form to test cycle exposure and optimize the cup.".into()
         }
-        Stop::NoImprovement => "No more combinations to test with these edits.".into(),
-        Stop::SearchLimit => format!(
-            "Stopped after {} tests without a better result.",
-            s.backtrack_limit
+        Stop::NoImprovement if s.improved => {
+            "No more combinations to test. The best one gives the most for its size.".into()
+        }
+        Stop::NoImprovement => {
+            "No more combinations to test, and none is worth the change. Keep the current rules."
+                .into()
+        }
+        Stop::EditLimit if s.improved => format!(
+            "No result with up to {} edits meets all three targets. The best one gives the most for its size.",
+            s.edit_limit
+        ),
+        Stop::EditLimit => format!(
+            "No result with up to {} edits is worth the change. Keep the current rules.",
+            s.edit_limit
         ),
         Stop::Stopped => "Search stopped. Only completed tests are shown.".into(),
     }
@@ -142,7 +145,7 @@ pub fn optimize(v: &V, run: &Run) -> El {
                 k,
                 format!(
                     "{} tested  ·  Best so far  ·  {} edit{}",
-                    p.tested,
+                    count(p.tested),
                     p.edits,
                     if p.edits == 1 { "" } else { "s" }
                 ),
@@ -155,9 +158,6 @@ pub fn optimize(v: &V, run: &Run) -> El {
                 "search-start"
             }),
         );
-        if p.backtracks > 0 {
-            review.push(note(k, revisited(p.backtracks)));
-        }
     }
     if !stale || progress.is_some() {
         review.push(comparison(
@@ -193,38 +193,30 @@ pub fn optimize(v: &V, run: &Run) -> El {
         ));
     }
     if let Some(s) = suggestions {
-        let tested = if s.trials.is_empty() {
+        let tested = if s.tested == 0 {
             String::new()
         } else {
-            format!("{} alternatives tested. ", s.trials.len())
+            format!("{} alternatives tested. ", count(s.tested))
         };
         review.push(
             label(k, format!("{tested}{}", outcome(s)))
                 .role("status")
                 .key("search-outcome"),
         );
-        if s.backtracks > 0 && (item.is_none() || app.show_targets) {
-            review.push(label(k, revisited(s.backtracks)).key("revisited"));
-        }
     }
     if item.is_none() || app.show_targets {
         let text = if app.stopping {
             "Finishing the current step and keeping completed tests…".to_owned()
-        } else if let Some(p) = progress.filter(|p| p.backtracks > 0) {
-            format!(
-                "Trying other combinations. Studio will stop in {} more tests unless it finds a better result.",
-                p.remaining
-            )
         } else if testing {
             if progress.is_some() {
-                "Testing edits. If progress stalls, Studio will revisit earlier choices.".to_owned()
+                "Testing combinations with one more edit at each step.".to_owned()
             } else {
                 "Ranking the current draft…".to_owned()
             }
         } else if stale {
             "Test changes ranks your edited cup first. It then searches for rules that meet all three targets.".to_owned()
         } else if item.is_some() {
-            "Studio lists the smallest total gap first. It measures each gap above a target as a fraction of that target.".to_owned()
+            if suggestions.is_some_and(|s| s.improved) { "Best comes first. The others show the best result for each number of edits. Studio never lifts your bans or turns Shadow or Mega on." } else { "Each result improves the balance a little, but not enough for its number of edits." }.to_owned()
         } else {
             "Lower is better. A rule change can improve one target and worsen another.".to_owned()
         };
