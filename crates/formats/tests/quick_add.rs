@@ -135,6 +135,32 @@ fn an_active_group_always_responds() {
 }
 
 #[test]
+fn a_group_that_nobody_added_keeps_the_manual_entries() {
+    let mut start = open_cup();
+    start.bans = vec!["mewtwo_mega_x".into()];
+    let mut applied = Applied::default();
+    let draft = applied.add(&start, BANS, Group::Legendary).unwrap();
+    let next = applied.remove(&draft, BANS, Group::LegendaryMega).unwrap();
+    assert!(next.bans.contains(&"mewtwo_mega_x".into()));
+    assert_eq!(next.bans.len(), 71);
+}
+
+#[test]
+fn removing_a_group_keeps_the_forms_that_it_covered_for_another_group() {
+    let mut applied = Applied::default();
+    let mut add = |draft: &Draft, group| applied.add(draft, BANS, group).unwrap();
+    // The ban on Mewtwo covers Shadow Mewtwo, so the second group does not name it.
+    let first = add(&open_cup(), Group::Generation(1));
+    let both = add(&first, Group::LegendaryShadow);
+    assert!(!both.bans.contains(&"mewtwo_shadow".into()));
+    let next = applied.remove(&both, BANS, Group::Generation(1)).unwrap();
+    let shadows = state(&next, BANS, Group::LegendaryShadow);
+    assert_eq!((next.bans.len(), shadows), (27, (27, GroupState::On)));
+    let next = applied.remove(&next, BANS, Group::LegendaryShadow).unwrap();
+    assert_eq!(next, open_cup());
+}
+
+#[test]
 fn exceptions_name_exact_forms_and_keep_to_the_switches() {
     let mut draft = add_group(&open_cup(), BANS, Group::Legendary).unwrap();
     draft.megas = false;

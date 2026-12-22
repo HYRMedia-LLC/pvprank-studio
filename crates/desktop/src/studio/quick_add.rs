@@ -29,6 +29,16 @@ impl Studio {
             set_text(&mut self.species_search, "");
         }
         self.species_searched();
+        // The other forms of a species are not the same on each list.
+        let draft = self.draft();
+        for name in &mut self.listed {
+            if let NameResult::Form(id) = &name.result
+                && name.chosen.len() > 1
+                && let Ok(all) = species_forms(&draft, kind, id)
+            {
+                name.chosen = all;
+            }
+        }
     }
 
     /// The designer changed the species search.
@@ -295,6 +305,26 @@ mod tests {
         s.include_other_forms();
         assert_eq!(s.listed_forms().len(), 6);
         assert!(s.plain_names().is_empty());
+    }
+
+    #[test]
+    fn the_other_forms_follow_the_tab() {
+        let mut s = studio();
+        s.editor.draft.shadows = true;
+        s.editor.draft.megas = false;
+        s.pokemon = vec![Pokemon {
+            id: "charizard".into(),
+            name: "Charizard".into(),
+            types: vec![],
+        }];
+        paste(&mut s, "Charizard, Giratina");
+        s.choose_listed(1, vec!["giratina_origin".into()]);
+        s.include_other_forms();
+        let bans = ["charizard", "charizard_mega_x", "charizard_mega_y"];
+        assert_eq!(s.listed_forms(), [&bans[..], &["giratina_origin"]].concat());
+        s.species_kind_picked(SpeciesList::Exceptions);
+        let exceptions = ["charizard", "charizard_shadow", "giratina_origin"];
+        assert_eq!(s.listed_forms(), exceptions);
     }
 
     #[test]

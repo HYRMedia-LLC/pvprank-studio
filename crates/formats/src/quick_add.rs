@@ -264,7 +264,8 @@ impl Applied {
 
     /// `draft` without `group` on `list`. An entry stays when the designer added it by hand, or
     /// when another added group has it. A larger group does not keep a group that is a part of
-    /// it. A group that nobody added, but that the list covers, loses all its entries.
+    /// it. The press must have a result, so the group loses those entries too when it has no
+    /// others. A saved cup has no record of its groups.
     pub fn remove(
         &mut self,
         draft: &Draft,
@@ -277,28 +278,34 @@ impl Applied {
             forms.into_iter().map(|p| p.species_id.as_str()).collect()
         };
         let own = ids(group);
-        let mut remove: HashSet<&str> = list.of(draft).iter().map(String::as_str).collect();
-        remove.retain(|id| own.contains(id));
-        if self.groups.contains(&group) {
-            let mut keep: HashSet<&str> = HashSet::new();
-            for other in self.groups.iter().filter(|g| **g != group) {
-                let other = ids(*other);
-                if !own.is_subset(&other) {
-                    keep.extend(other);
-                }
-            }
-            let stays = |id: &&str| keep.contains(id) || !self.added.contains(*id);
-            // The press must have a result, also when other groups have every entry.
-            if !remove.iter().all(stays) {
-                remove.retain(|id| !stays(id));
+        let mut keep: HashSet<&str> = HashSet::new();
+        let mut needed: Vec<String> = vec![];
+        for other in self.groups.iter().filter(|g| **g != group) {
+            let forms = ids(*other);
+            if !own.is_subset(&forms) {
+                keep.extend(forms);
+                needed.extend(list.entries(draft, &other.forms(gm)));
             }
         }
+        let listed: HashSet<&str> = list.of(draft).iter().map(String::as_str).collect();
+        let entries: HashSet<&str> = listed.intersection(&own).copied().collect();
+        let mut added = entries.clone();
+        added.retain(|id| self.added.contains(*id));
+        let free: HashSet<&str> = added.difference(&keep).copied().collect();
+        let remove = [free, added, entries]
+            .into_iter()
+            .find(|ids| !ids.is_empty())
+            .unwrap_or_default();
         let mut next = draft.clone();
         list.of_mut(&mut next)
             .retain(|id| !remove.contains(id.as_str()));
         self.groups.retain(|g| *g != group);
         self.added.retain(|id| !remove.contains(id.as_str()));
-        Ok(next)
+        // A ban that goes can cover a Shadow form of another group.
+        needed.retain(|id| list.covers(draft, &listed, id) && !remove.contains(id.as_str()));
+        let needed = list.missing(&next, &needed);
+        self.added.extend(needed.iter().cloned());
+        Ok(list.add(&next, &needed))
     }
 
     /// The designer removed the entry `id`.
