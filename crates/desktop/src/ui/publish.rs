@@ -68,7 +68,7 @@ fn review(v: &V, run: &Run, remote: &Remote) -> El {
         .selectable(true),
         note(
             k,
-            "Studio Quick → PvPRank Leads. The service selects its own moves and battle settings. Check the official result before publishing.",
+            "Studio Leads → PvPRank Leads. Both use the same method, so the ranks are the same unless you fixed moves or the game data differs. Check the official result before publishing.",
         )
         .max_lines(3),
         button(k, "open-official", "Preview official rankings").on(visit(format!("sets/{set_id}?category=leads"))),

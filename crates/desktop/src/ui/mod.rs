@@ -146,9 +146,8 @@ pub fn scenario_level(draft: &Draft, level: bool) -> String {
     } else {
         String::new()
     };
-    let s = if draft.shields == 1 { "" } else { "s" };
     format!(
-        "{}{level}  ·  {} shield{s} each  ·  0 energy",
+        "{}{level}  ·  {}-shield matchups",
         cap(draft.cp),
         draft.shields
     )

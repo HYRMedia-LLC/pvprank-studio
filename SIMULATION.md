@@ -21,8 +21,8 @@ Use the same input identity for the desktop app and the command line.
 
 | Mode | Required evidence |
 | --- | --- |
-| Quick | Rank all eligible forms with one shield each and zero starting energy. Show individual matchup risk. |
-| Standard | Add the overall ranking, equal-shield scenarios with zero and two shields each, and energy advantages on both sides. Test alternative competitive movesets. |
+| Quick | Show the official rankings. Test all eligible forms with one shield each and zero starting energy. Show individual matchup risk. |
+| Standard | Add equal-shield scenarios with zero and two shields each, and energy advantages on both sides. Test alternative competitive movesets. |
 | Comprehensive | Add IV distributions, wider moveset tests, team and series simulations, and sensitivity to field weights and strategies. |
 
 The subject and the opponent start with the same settings unless the test explicitly changes them.
@@ -30,31 +30,54 @@ Save the actual energy value when a scenario gives an advantage in fast move tur
 Use the five engine categories for the overall ranking. They are leads, closers, switches, chargers, and attackers.
 Keep separate results for each symmetric scenario. Do not use a lead rank as an overall rank.
 
+## Official rankings
+
+Studio ranks a cup with the method of [PvPRank](https://pvprank.win/rankings). The two sites must give the same order,
+scores and moves for the same rules and game data. Studio must not show a ranking of its own.
+The [parity tests](crates/analysis/tests/parity.rs) calculate ten public PvPRank rankings. They compare the SHA-256 digest
+of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers, Attackers and Consistency.
+
+- **Engine rules.** PvPRank differs from PvPoke in two rules. Each cup includes the duplicate Swalot form `swalotm`.
+  At CP 2500, Aegislash changes to a Blade Form at `(level + 1) / 2`. Studio selects `Rules::PvPRank` in the engine.
+  PvPRank publishes CP 2500 lists only at level cap 50. For other level caps, the Blade Form level is an inference.
+- **League and official cup.** The rules match an open league, a Mega league or a bundled cup.
+  Studio starts from the PvPoke ranking and moveset overrides of that cup in [data/official](data/official).
+- **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no moveset overrides,
+  so one ban in an open league can change many ranks. **Compare** shows a warning in this case.
+- **Forms without a rank.** The method omits a form with a low score in the open league. Studio lists the form last, without a rank.
+- **Shields.** The rankings always include all shield counts. **Matchup shields** changes only the matchups, the balance and the forecast.
+- **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list in [leagues.json](data/official/leagues.json).
+  This list does not depend on the draft. At CP 500, PvPRank publishes only Little Cup, so Studio uses that list.
+
+To update the data, change the commit in [SOURCE.json](data/SOURCE.json) and run `node scripts/update-official.mjs`.
+Run it with `--check` to compare the bundled files with the sources. Then update the digests in the parity tests
+from the public PvPRank files.
+
 ## One-on-one battles
 
 1. Resolve the cup rules and individual form exceptions. Check the full eligible list against the game data.
-2. Include low stat products. Disable exclusions derived from other leagues' scores. Mark any unavoidable engine exclusions.
+2. Test all eligible forms, also a form without an official rank. Mark any unavoidable engine exclusions.
 3. Select legal moves for each form. Keep the same moveset against every opponent in a run. Record all overrides.
-4. Run the engine in `Force` mode with `RunOptions::matrix` enabled. An empty ranking list permits automatic move selection.
+4. Run the engine in `Force` mode with `RunOptions::matrix` enabled. Use the moves of the official ranking for the custom format.
 5. Match matrix rows and columns by ID. Verify that all requested opponents have results. Exclude mirrors from the balance report.
 6. Repeat with alternate assumptions. Report each matchup reversal and each change in rank or warning.
 
 The engine's `Auto` mode selects moves and returns neutral cells. Those cells cannot support balance claims.
 Preserve the engine's order within an overall run. A battle can change the form or moves in the shared list.
 Start each independent experiment with fresh state. Give each independent run its own list.
-See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/78595dbacfe1940bea340514d87663f4d7623743/docs/usage.md).
+See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/8365c63154a3cab1108c96cb41c8de04f36368fe/docs/usage.md).
 
 ### Willpower Cup reference case
 
-Use engine commit `78595dbacfe1940bea340514d87663f4d7623743` and its bundled game master.
+Use engine commit `8365c63154a3cab1108c96cb41c8de04f36368fe` and its bundled game master.
 Copy Willpower Cup into a custom cup at 1,500 CP and level cap 50. Remove only the Gardevoir ID ban.
-Keep the bans on Megas, Zorua, and Zoroark. Use the engine's default IVs and an empty ranking list.
-Give both Gardevoir forms Synchronoise and Triple Axel. Start each scenario separately with zero energy.
+Keep the bans on Megas, Zorua, and Zoroark. Use the engine's default IVs and the [custom format](#official-rankings) method.
+Give both Gardevoir forms Synchronoise and Triple Axel. The cup has 336 eligible forms and 247 ranks.
 
-| Fast move on both forms | Shields each | Shadow Gardevoir rank among 336 forms |
-| --- | --- | --- |
-| Confusion | 1 | 110 |
-| Charm | 1 | 3 |
+| Fast move on both forms | Shadow Gardevoir Overall rank |
+| --- | --- |
+| Confusion | 155 |
+| Charm | 20 |
 
 With Charm, Shadow Gardevoir beats Shadow Murkrow with a rating of 778 at one shield each.
 With no shields, Shadow Murkrow wins with 588. These results test moveset and shield sensitivity.
@@ -62,7 +85,7 @@ They do not establish usage, full team outcomes, or grounds for a ban.
 
 ## Complete battles and series
 
-The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/78595dbacfe1940bea340514d87663f4d7623743/src/battle/simulated.rs#L40-L52) stops at the first faint or time limit.
+The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/8365c63154a3cab1108c96cb41c8de04f36368fe/src/battle/simulated.rs#L40-L52) stops at the first faint or time limit.
 The 1.0 team mode requires a public engine extension. A sequence of independent duels cannot substitute for a team battle.
 
 For show six, pick three, validate both registered rosters of six. Apply point budgets, group limits, faction rules, and other roster restrictions.

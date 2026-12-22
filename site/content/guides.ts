@@ -110,7 +110,7 @@ export const guides: Guide[] = [
           "Paste a list in **Find or paste Pokémon**. Separate the names or form IDs with commas, semicolons or line breaks. Studio shows the names that it found. Select a form under **Which form?** or **Did you mean?** for each unclear name. A plain name such as Deoxys means the regular form. To add the rest, select **Include other forms**. Then select **Ban** or press Enter. A name without a match stays in the field.",
           "For one species, type its name. Select the row that ends in **all forms** to include regional and Mega forms. Select **evolution family** to add its evolutions too.",
           "Select **Quick add** for a group such as **Legendaries**, **Legendary Megas**, **Mythicals** or **Ultra Beasts**. The number shows the size of the group. Clear the check box to remove the group. Your own entries and the entries of other groups stay, with two exceptions. The forms go if a larger group contains them. All entries of the group go if you added each one yourself, or if you opened the cup again after you saved it.",
-          "Under **Last ranking**, select **Top 10**, **Top 25**, **Top 50** or **Top 100**. These buttons need a ranking of the current rules. Select **Done**, then **Run rankings**."
+          "Under **Great League ranking**, or the name of your league, select **Top 10**, **Top 25**, **Top 50** or **Top 100**. Studio bans the first forms of the official Overall list of the league. The list works offline and stays the same after you add bans. Select **Done**, then **Run rankings**."
         ],
         note: "A ban on a regular form includes its Shadow form, but not its Mega forms. The categories follow the tags in the game data. For example, Necrozma is an Ultra Beast and not a Legendary."
       },
@@ -137,13 +137,14 @@ export const guides: Guide[] = [
     sections: [
       {
         title: "Run one scenario",
-        text: "In **Cup rules**, set **Shields per side** to 0, 1, or 2. Select **Run rankings**. Wait for **Complete**. If you see **Out of date**, the table still shows the last run.",
-        note: "Quick analysis uses default individual values, zero starting energy, and equal shields. Studio simulates one-on-one battles. Team battles and tournament observations are still in development."
+        text: "Select **Run rankings**. Wait for **Complete**. If you see **Out of date**, the table still shows the last run. Studio calculates the same rankings as PvPRank for the same rules and moves. Select **Overall**, **Leads**, **Closers**, **Switches**, **Chargers**, **Attackers** or **Consistency** to see each list.",
+        note: "PvPRank gives no rank to a form with a low score in the open league. Studio lists these forms last, without a rank. A league or an official cup uses its own ranking data, and a custom format uses the data for custom formats. For this reason, one ban in an open league can change many ranks."
       },
       {
         title: "Inspect a loss",
         steps: [
           "In **Rankings**, search by form, type, or move. Select a row to see its moves and **Matchups**.",
+          "In **Cup rules**, set **Matchup shields** to 0, 1, or 2. Select **Run rankings** to calculate the matchups, **Balance** and **Meta** again. The official rankings include all shield counts, so this setting does not change them.",
           "Select **Losses**. Choose an opponent to see **Raw ratings**. The first value belongs to the form you selected. The higher value wins. Equal values indicate a tie.",
           "Select **Inspect opponent** to examine the other form, or **Back to matchups** to return to the list. Select **Done** to close the details."
         ],
@@ -244,10 +245,10 @@ export const guides: Guide[] = [
       },
       {
         title: "Exchange rules with other tools",
-        text: "In PvPoke Custom Rankings, set `Use League Default Movesets` to `Force`. Turn off `Exclude Low-Performing Pokemon`. Use a level cap of 50 or less and at most 100 move overrides.",
+        text: "In PvPoke Custom Rankings, set `Use League Default Movesets` to `Force`. Use a level cap of 50 or less and at most 100 move overrides.",
         steps: [
           "To import the settings into Studio, open **Formats & history**. Select **Import PvPoke JSON** and choose the settings file.",
-          "To export from Studio, use one shield per side. Open **Formats & history** and select **Export PvPoke JSON**. Studio stops if the export would omit a rule."
+          "To export from Studio, open **Formats & history** and select **Export PvPoke JSON**. Studio stops if the export would omit a rule."
         ],
         note: "For PvPRank, follow the [Nightfall Cup import](/tutorials/import). Use a format file with rules. A rankings download contains scores only."
       }
@@ -303,7 +304,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Reproduce the Gardevoir test",
-        text: "The first command writes a report for 334 forms. The comparison adds both Gardevoir forms with Charm. Look for `gardevoir_shadow` with a `newRank` of 3.",
+        text: "The first command writes a report for 334 forms. The comparison adds both Gardevoir forms with Charm. Look for `gardevoir_shadow` with a `newRank` of 20.",
         code: "./pvprank-studio analyze examples/willpower.json --matrix > baseline.json\n./pvprank-studio compare examples/willpower.json examples/charm.json",
         note: "Keep `source` and `draft` with the report. They identify the engine, game data, method, and inputs. Both axes of `report.matrix` follow `report.rows`."
       },
@@ -314,7 +315,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Add bans to a draft",
-        text: "The first command bans two groups and one named form. The second bans the ten highest ranks. Each command writes a new draft and does not change the file. An unclear name stops the command and lists the possible forms. Add `--exceptions` to change the exceptions.",
+        text: "The first command bans two groups and one named form. The second bans the first ten forms of the official Great League list. Each command writes a new draft and does not change the file. An unclear name stops the command and lists the possible forms. Add `--exceptions` to change the exceptions.",
         code: "./pvprank-studio quick-add examples/willpower.json --group legendary,mythical --names \"Shadow Machamp\" > banned.json\n./pvprank-studio quick-add examples/willpower.json --top 10 > top.json"
       },
       {
@@ -338,7 +339,7 @@ export const guides: Guide[] = [
         title: "Save the original cup",
         text: "Select **Willpower Cup** under **Examples**. Select it again to reset the example.",
         steps: [
-          "Wait for **Complete**. Check that the cup has 334 eligible forms, a 1,500 CP limit, and one shield per side.",
+          "Wait for **Complete**. Check that the cup has 334 eligible forms, a 1,500 CP limit, and one matchup shield.",
           "Select **Save revision**. Open **Rule tools**. Enter `gardevoir` in **Exact form ID** and select **Explain**. The ban excludes Gardevoir.",
           "Select **Close** to return to the cup."
         ]
@@ -347,11 +348,11 @@ export const guides: Guide[] = [
         title: "Rank both forms with Charm",
         steps: [
           "In **Cup rules**, select **Gardevoir example**. Set **Gardevoir forms** to **Both**. Set **Gardevoir fast move** to **Charm**.",
-          "Select **Run rankings**. The field grows to 336 forms. Shadow Gardevoir ranks third and regular Gardevoir ranks seventh.",
-          "Select **Save revision**. In **Rankings**, select **Gardevoir (Shadow)**. Check that its charged moves are Synchronoise and Triple Axel."
+          "Select **Run rankings**. The field grows to 336 forms. Search for `gardevoir`. Shadow Gardevoir has rank 20 and regular Gardevoir has rank 32.",
+          "Select **Save revision**. Select **Gardevoir (Shadow)**. Check that its charged moves are Synchronoise and Triple Axel."
         ],
         image: "charm",
-        alt: "Gardevoir (Shadow) at rank 3 with Charm, Synchronoise, and Triple Axel in a field of 336 forms."
+        alt: "Gardevoir (Shadow) at rank 20 with Charm, Synchronoise, and Triple Axel in a field of 336 forms."
       },
       {
         title: "Compare the two fields",
@@ -368,10 +369,10 @@ export const guides: Guide[] = [
         title: "Reverse the matchup",
         steps: [
           "In **Gardevoir example**, change only the fast move to **Confusion**. Select **Run rankings**.",
-          "Open **Compare**. Shadow Gardevoir drops from rank 3 to rank 110. Select its row and open **Flips**.",
+          "Open **Compare**. Shadow Gardevoir drops from rank 20 to rank 155. Select its row and open **Flips**.",
           "Find **Murkrow (Shadow)** again. Shadow Gardevoir now loses by 248 to 751."
         ],
-        note: "The same 336 forms qualify in both runs. [Open the saved Charm revision](/docs/projects) to test a different shield count."
+        note: "The same 336 forms qualify in both runs. [Open the saved Charm revision](/docs/projects) to test the matchup with a different shield count."
       }
     ]
   },
@@ -402,20 +403,20 @@ export const guides: Guide[] = [
           "Wait for **Complete**. Check for 160 eligible forms and 12,720 matchups.",
           "Select **Save revision**. Open **Formats & history** to find Nightfall Cup under **Local**."
         ],
-        note: "For a live format, open **PvPRank** and select **Browse public formats**. You can also enter a public format link or slug and select **Preview**. Studio uses its own data and movesets. Local scores can differ from published scores."
+        note: "For a live format, open **PvPRank** and select **Browse public formats**. You can also enter a public format link or slug and select **Preview**. Studio uses the ranking method of PvPRank. A published list can differ if its moves are different or if the game data changed after the publication."
       }
     ]
   },
   {
     slug: "tutorials/roster",
     title: "Fix an illegal roster",
-    summary: "Keep the same six Pokémon and point total. Change one pick to make the selected team legal.",
+    summary: "Replace two Pokémon to meet the point budget and the Shadow limit. Then select a legal team.",
     sections: [
       {
         title: "Load the roster rules",
         steps: [
           "Select **Willpower Cup** under **Examples**. Wait for 334 eligible forms.",
-          "Open **Rule tools** and select **Advanced**. Select **Load example**. The example sets a six-point budget and requires a Psychic type in the selected three.",
+          "Open **Rule tools** and select **Advanced**. Select **Load example**. The example sets a six-point budget, permits one Shadow form, and requires a Psychic type in the selected three.",
           "Select **Apply rules**. Check the new count of eligible forms. Leave the last rankings in place for this test."
         ]
       },
@@ -423,17 +424,17 @@ export const guides: Guide[] = [
         title: "Find the violation",
         steps: [
           "Open **Roster**. Select **Use top six from last run**. Studio fills both fields and selects the first three forms.",
-          "Select **Check roster**. Studio shows **Illegal roster** · **Points 6**. The selected team must include at least 1 Psychic-type Pokémon. No matches among Murkrow (Shadow), Murkrow, Annihilape."
+          "Select **Check roster**. Studio shows **Illegal roster** · **Points 8**. Each Dark type costs 2 points, so the roster is over the budget of 6. It also has three Shadow forms. The last message is: The selected team must include at least 1 Psychic-type Pokémon. No matches among Muk (Alolan), Annihilape, Annihilape (Shadow)."
         ],
         image: "roster",
-        alt: "The roster costs six points, but the selected three have no Psychic type."
+        alt: "The roster costs eight points and has three Shadow forms. The selected three have no Psychic type."
       },
       {
-        title: "Select Metang",
-        text: "Metang is a Psychic type on the registered roster. Replace Annihilape with Metang in the selected three.",
+        title: "Add Metang and Medicham",
+        text: "Metang and Medicham are Psychic types and cost no points. They replace Sableye (Shadow) and Murkrow (Shadow) on the roster.",
         steps: [
-          "Leave **Registered roster of six** unchanged. In **Selected three (optional)**, enter `murkrow_shadow,murkrow,metang`.",
-          "Select **Check roster**. The result changes to **Legal roster** · **Points 6**. The cost stays the same.",
+          "In **Registered roster of six**, enter `muk_alolan,annihilape,annihilape_shadow,murkrow,metang,medicham`. In **Selected three (optional)**, enter `muk_alolan,annihilape,metang`.",
+          "Select **Check roster**. The result changes to **Legal roster** · **Points 4**.",
           "Select **Close**, then **Run rankings** to apply the new eligibility rules to the field."
         ],
         note: "To check only the registered six, clear the selected three before you select **Check roster**."
@@ -450,15 +451,15 @@ export const guides: Guide[] = [
         steps: [
           "Select **Willpower Cup** under **Examples**. Wait for 334 eligible forms.",
           "Select **Save revision**. Open **Compare**. If a run is pinned, select **Use recent runs**.",
-          "Open **Balance**. The original cup meets one of the three targets. Hard pairs account for 52.85% of matchups between the strongest 200 forms. Peak pressure is 49.12% and cycle exposure is 5.18%."
+          "Open **Balance**. The original cup meets one of the three targets. Hard pairs account for 50.83% of matchups between the strongest 200 forms. Peak pressure is 46.89% and cycle exposure is 5.06%."
         ]
       },
       {
         title: "Inspect the best result",
         steps: [
           "Open **Optimize** and select **Test changes**. Let the search finish. Studio reports that no result with up to 10 edits meets all three targets.",
-          "Read the first alternative. Its 7 edits ban all Shadow forms, Murkrow, Primeape, Mankey, Mienshao, Machamp, and Breloom. The Dark, Psychic, and Fighting types stay the same.",
-          "Check the species count. The new cup keeps 210 of the original 217. The other alternatives show the best result for each number of edits."
+          "Read the first alternative. Its 4 edits ban all Shadow forms, Pawniard, Hoopa, and Mienshao. The Dark, Psychic, and Fighting types stay the same.",
+          "Check the species count. The new cup keeps 213 of the original 217. The other alternatives show the best result for each number of edits."
         ],
         note: "For this result, let Studio finish every test. If you select **Stop search**, you see only the alternatives that Studio has completed."
       },
@@ -466,7 +467,7 @@ export const guides: Guide[] = [
         title: "Decide which rules to keep",
         steps: [
           "Select **Try & rank** on the first alternative. Studio opens **Balance**. Wait for **Complete**.",
-          "Compare **Previous** and **Current**. Peak pressure falls to 41.17% and cycle exposure to 4.31%. Hard pairs rise to 53.36%. Hard pairs and cycle exposure stay above their targets, because the three types beat each other by wide margins. To close these gaps, change the types.",
+          "Compare **Previous** and **Current**. Peak pressure falls to 43.58% and cycle exposure to 4.49%. Hard pairs rise to 52.93%. Hard pairs and cycle exposure stay above their targets, because the three types beat each other by wide margins. To close these gaps, change the types.",
           "Open **Compare** to check which forms left. If you need to keep Shadow forms, select **Undo**, then **Run rankings**. To keep the edits instead, select **Save revision**."
         ],
         image: "experiments",

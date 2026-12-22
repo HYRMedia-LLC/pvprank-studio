@@ -1,4 +1,6 @@
 mod eligibility;
+mod official;
+pub use official::{League, custom_setup, league, leagues, official_cup, ranking_setup, setup};
 mod pvpoke;
 mod pvprank;
 pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
@@ -7,8 +9,8 @@ mod roster;
 
 use pvpoke_rust::{
     damage::Type,
-    gamemaster::{Cup, GameMaster, OverrideEntry, PokemonData, Scenario},
-    ranker::{self, Config},
+    gamemaster::{GameMaster, PokemonData, Rules},
+    ranker,
 };
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::LazyLock};
@@ -195,57 +197,24 @@ pub static PVPOKE_LICENSE: &str = include_str!("../../../data/LICENSE-pvpoke.txt
 pub static PVPOKE_SOURCE: &str = include_str!("../../../data/SOURCE.json");
 
 pub fn snapshot() -> Result<&'static GameMaster, String> {
-    static SNAPSHOT: LazyLock<Result<GameMaster, String>> =
-        LazyLock::new(|| GameMaster::parse(GAME_MASTER.as_bytes()).map_err(|e| e.to_string()));
+    static SNAPSHOT: LazyLock<Result<GameMaster, String>> = LazyLock::new(|| {
+        let mut gm = GameMaster::parse(GAME_MASTER.as_bytes()).map_err(|e| e.to_string())?;
+        gm.rules = Rules::PvPRank;
+        Ok(gm)
+    });
     SNAPSHOT.as_ref().map_err(Clone::clone)
 }
 
-pub fn setup(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
-    draft.validate(gm)?;
-    let (include, exclude) = pvpoke::filters(draft);
-    let mut cup = Cup {
-        name: ranker::CUSTOM_CUP.into(),
-        include: include.into_iter().map(Into::into).collect(),
-        exclude: exclude.into_iter().map(Into::into).collect(),
-        include_low_stat_product: !draft
-            .advanced
-            .as_ref()
-            .is_some_and(|a| a.stat_product_floor),
-        level_cap: Some(f64::from(draft.level_cap)),
-        ..Cup::default()
-    };
-    if draft.expand_exceptions() {
-        for rule in &mut cup.include {
-            if matches!(rule.filter_type, pvpoke_rust::gamemaster::FilterType::Id) {
-                rule.include_shadows = true;
-            }
-        }
-    }
-    let overrides = draft
-        .moves
-        .iter()
-        .map(|m| OverrideEntry {
-            species_id: m.id.clone(),
-            fast_move: Some(m.fast.clone()),
-            fast_move_array: false,
-            charged_moves: Some(m.charged.clone()),
-            extra_charged_moves: vec![],
-            weight: None,
-            editor_score: None,
-            editor_notes: None,
-        })
-        .collect();
-    let mut config = ranker::custom_config(cup, draft.cp, Some(vec![]), overrides);
-    config.exclude_low = Some(false);
-    config.species = eligibility::species(gm, draft)?;
-    config.scenarios = Some(vec![Scenario {
-        shields: [draft.shields; 2],
-        ..ranker::page_scenario()
-    }]);
-    Ok(config)
+/// PvPoke cups that Studio offers with their official rankings.
+pub const OFFICIAL_CUPS: [&str; 3] = ["mountain", "gymbreakers", "euic2027"];
+
+/// The draft with the rules of an official cup.
+pub fn official_draft(gm: &GameMaster, cup: &str) -> Result<Draft, String> {
+    pvpoke::official_draft(gm, cup)
 }
 
 pub fn eligible(draft: &Draft) -> Result<Vec<String>, String> {
     let gm = snapshot()?;
-    ranker::pokemon_list(gm, &setup(gm, draft)?).map_err(|e| e.to_string())
+    draft.validate(gm)?;
+    ranker::pokemon_list(gm, &official::pool(gm, draft)?).map_err(|e| e.to_string())
 }

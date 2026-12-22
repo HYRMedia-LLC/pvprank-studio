@@ -701,17 +701,16 @@ mod tests {
 
     #[test]
     fn two_edits_that_meet_the_goals_come_before_a_longer_result() {
-        // The single bans with the smallest gaps lead to a result with four bans.
+        // The single ban with the smallest gap leads to a result with three bans.
         let draft = small_field(&[
-            "sirfetchd",
-            "delphox",
-            "jirachi",
-            "mienfoo",
-            "kubfu",
-            "krokorok",
-            "poliwrath",
-            "crabominable",
-            "flittle",
+            "murkrow",
+            "gumshoos",
+            "delibird",
+            "drilbur",
+            "carnivine",
+            "machamp",
+            "indeedee_male",
+            "urshifu_rapid_strike",
         ]);
         let (_, search) = optimize_with_report(&draft).unwrap();
         assert_eq!(search.stop, Stop::TargetsMet);
@@ -745,13 +744,13 @@ mod tests {
     #[test]
     fn the_best_second_edit_does_not_hide_a_better_third_edit() {
         let draft = small_field(&[
-            "hariyama",
-            "latios",
-            "hitmonlee",
-            "spiritomb",
-            "swoobat",
-            "primeape",
-            "armarouge",
+            "pichu",
+            "alomomola",
+            "hoopa",
+            "genesect",
+            "larvesta",
+            "mudkip_shadow",
+            "patrat",
         ]);
         let (_, search) = optimize_with_report(&draft).unwrap();
         assert_eq!(search.stop, Stop::TargetsMet);
@@ -759,9 +758,9 @@ mod tests {
         assert_eq!(
             ids,
             [
-                "ban-spiritomb+ban-primeape+ban-hariyama",
-                "ban-spiritomb",
-                "ban-spiritomb+ban-swoobat"
+                "ban-genesect+ban-hoopa+ban-larvesta",
+                "ban-genesect",
+                "ban-genesect+ban-mudkip_shadow"
             ]
         );
         let best = &search.trials[0];

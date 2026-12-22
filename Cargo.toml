@@ -14,7 +14,7 @@ studio-formats = { path = "crates/formats" }
 studio-exchange = { path = "crates/exchange" }
 studio-optimizer = { path = "crates/optimizer" }
 studio-library = { path = "crates/library" }
-pvpoke-rust = { git = "https://github.com/HYRMedia-LLC/pvpoke-rust", rev = "78595dbacfe1940bea340514d87663f4d7623743" }
+pvpoke-rust = { git = "https://github.com/HYRMedia-LLC/pvpoke-rust", rev = "8365c63154a3cab1108c96cb41c8de04f36368fe" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 

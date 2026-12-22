@@ -11,8 +11,8 @@ An explicit species inclusion can override other filters.
 
 [PvPRank](https://pvprank.win/published) hosts public formats and downloadable rankings.
 Its [Usage page](https://pvprank.win/usage) reports tournament roster data and results from Zygarden.
-PvPRank and Studio use Rust for rankings.
-The two builds can use different engine versions, game data, and ranking settings.
+PvPRank and Studio use Rust for rankings and must give [equal results](SIMULATION.md#official-rankings) for the same rules and game data.
+The two builds can use different game data for a short time after an update.
 
 ## Files and community formats
 

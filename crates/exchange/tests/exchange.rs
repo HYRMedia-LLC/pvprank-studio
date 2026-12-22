@@ -47,13 +47,27 @@ fn csv_preserves_rank_order_and_both_directions_of_a_battle() {
         assert!(header.contains("moveset"));
         let rows: Vec<_> = lines.collect();
         assert_eq!(rows.len(), 336);
-        assert!(rows[2].contains(",gardevoir_shadow,CHARM SYNCHRONOISE TRIPLE_AXEL,"));
-        assert!(rows[2].contains(DATA_SHA256));
-        assert!(rows[2].contains(ENGINE));
-        assert!(rows[2].contains(METHOD));
-        assert!(rows[2].contains(",13,"));
-        assert!(rows[6].contains(",gardevoir,"));
+        assert!(rows[19].contains(",gardevoir_shadow,CHARM SYNCHRONOISE TRIPLE_AXEL,"));
+        assert!(rows[19].contains(",1500,50,1,0,20,282,"));
+        assert!(rows[19].contains(DATA_SHA256));
+        assert!(rows[19].contains(ENGINE));
+        assert!(rows[19].contains(METHOD));
+        assert!(rows[19].contains(",13,"));
+        assert!(rows[31].contains(",gardevoir,"));
     }
+    // The forms after rank 247 have no official rank and no scores.
+    let row = |n: usize| {
+        rankings
+            .lines()
+            .nth(n)
+            .unwrap()
+            .split(',')
+            .collect::<Vec<_>>()
+    };
+    assert!(rankings.starts_with("source,category,") && rankings.contains("\nStudio,overall,"));
+    assert_eq!((row(20)[10], row(20)[14]), ("20", "86.7"));
+    assert_eq!((row(247)[10], row(248)[10]), ("247", ""));
+    assert!(row(248)[14..21].iter().all(|score| score.is_empty()));
     let mut lines = matrix.lines();
     let header = lines.next().unwrap().split(',').collect::<Vec<_>>();
     let rating = |attacker: &str, opponent: &str| {

@@ -369,7 +369,8 @@ fn overview(v: &V, example: bool) -> El {
         panel(k).children(rules),
         species_editor(v),
         center().children([
-            note(k, "Shields per side"),
+            note(k, "Matchup shields")
+                .help("Matchups, Balance and Meta use this setting. The official rankings do not."),
             spacer(),
             keyed(shields, "shields"),
         ]),

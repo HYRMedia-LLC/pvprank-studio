@@ -62,12 +62,11 @@ pub fn inspector(v: &V) -> El {
         ]);
     };
     let entry = &run.report.rows[index];
+    let rank = run.report.rank(index);
     let before = app.baseline().map(|b| {
-        b.report
-            .rows
-            .iter()
-            .position(|r| r.id == entry.id)
-            .map_or(-1, |i| i as i64)
+        let ranks = &b.report.rankings.overall;
+        let old = ranks.iter().position(|r| r.id == entry.id);
+        old.map_or(-1, |i| i as i64)
     });
     let over = app.editor.draft.moves.iter().find(|o| o.id == entry.id);
     let selected = over.cloned().unwrap_or_else(|| MoveOverride {
@@ -87,10 +86,17 @@ pub fn inspector(v: &V) -> El {
     if let Some(before) = before {
         types.push(note(
             k,
-            if before < 0 {
-                "New".to_owned()
-            } else {
-                format!("Was #{}  {}", before + 1, rank_change(before, index as i64))
+            match (before, rank) {
+                (..0, None) => String::new(),
+                (..0, Some(_)) => "New".to_owned(),
+                (_, None) => format!("Was #{}", before + 1),
+                (_, Some(rank)) => {
+                    format!(
+                        "Was #{}  {}",
+                        before + 1,
+                        rank_change(before, rank as i64 - 1)
+                    )
+                }
             },
         ));
     }
@@ -129,7 +135,8 @@ pub fn inspector(v: &V) -> El {
     pane.children([
         col().gap(7.0).w_full().children([
             center().children([
-                heading(k, format!("#{}", index + 1)).color(k.c.text_accent),
+                heading(k, rank.map_or("–".to_owned(), |rank| format!("#{rank}")))
+                    .color(k.c.text_accent),
                 heading(k, entry.name.clone())
                     .grow(1.0)
                     .min_w(0.0)
@@ -142,8 +149,15 @@ pub fn inspector(v: &V) -> El {
             note(
                 k,
                 format!(
-                    "{} rating  ·  {} wins  ·  {} hard losses",
-                    entry.rating, entry.wins, entry.hard_losses
+                    "{}  ·  {} wins  ·  {} hard losses",
+                    entry
+                        .score
+                        .map_or("No official rank".to_owned(), |s| format!(
+                            "Score {}",
+                            fixed(s, 1)
+                        )),
+                    entry.wins,
+                    entry.hard_losses
                 ),
             ),
         ]),

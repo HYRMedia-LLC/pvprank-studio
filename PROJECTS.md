@@ -11,7 +11,7 @@ a set with `formatName` and `rules`, or the rules object alone. Studio reads the
 It omits descriptions, remote IDs, results, and account data. It stops if a rule or form is unknown.
 
 Studio uses the CP and level limits, type lists, exceptions, bans, Shadow and Mega settings, and stat product rule.
-Quick analysis starts with one shield per side and local movesets. It does not use published scores to remove low performers.
+Studio calculates the [official rankings](SIMULATION.md#official-rankings) for these rules. The matchups start with one shield per side.
 Roster checks apply team restrictions to six members. The defaults permit one form per Pokédex number and at most one Mega or Primal.
 A team limit can change the Mega count. Use **Rule tools** → **Advanced** to inspect the converted rules.
 
@@ -75,7 +75,8 @@ Use **Find or paste Pokémon** for one form or for a list. Commas, semicolons, a
 Studio accepts names and form IDs in any case, and words such as Shadow or Alolan before or after the name.
 Settle each unclear name before you add it. Studio does not add a guess.
 
-**Quick add** contains groups from the game data and the first ranks of the last ranking.
+**Quick add** contains groups from the game data and the first ranks of the official league list.
+This list is a part of Studio and does not depend on your rules. A second press of the same button changes nothing.
 Studio adds each form to the list, so you can edit it and publish the cup. Forms in later game data do not join the list.
 On **Exceptions**, a group follows the **Shadow** and **Mega** switches. A form that you name does not.
 
@@ -87,7 +88,7 @@ For the CLI, use `quick-add FILE` with `--names`, `--group`, `--species`, `--fam
 | --- | --- |
 | Studio project | Saved revisions, branches, rules, and a copy of the game data |
 | PvPoke JSON | Compatible Custom Rankings settings. Studio stops if the export would omit a rule. |
-| Rankings CSV and Matrix CSV | One row per form in rank order. Attacker rows and opponent columns identify the direction of each battle. |
+| Rankings CSV and Matrix CSV | One row per form in the order of the Overall ranking. A form without a rank comes last. Attacker rows and opponent columns identify the direction of each battle. |
 | Rulesheet and Balance report | Markdown with the full rules, revision or unsaved state, snapshot, and engine. The report includes one-on-one results. |
 | GO search | Copy only the first line. It filters CP and Pokédex numbers. Check each form and roster in Studio. |
 | Save licenses | Studio and PvPoke notices and the game data source |

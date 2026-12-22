@@ -3,7 +3,8 @@
 use rune::{Color, El, GrowthSpec, ScrollSpec, col, row, spacer};
 use rune_kit::{ButtonVariant, ControlSize, Kit, TextInput};
 use std::collections::{HashMap, HashSet};
-use studio_analysis::Entry;
+use studio_analysis::{Entry, Role, Scored};
+use studio_formats::league;
 
 use super::*;
 use crate::studio::{Run, Studio};
@@ -72,10 +73,42 @@ pub fn virtual_list(key: String, row_h: f32, rows: Vec<El>) -> El {
         )
 }
 
+/// A form in the list. A rank of -1 means that the form has no official rank.
 struct Ranked<'a> {
     row: &'a Entry,
     index: i64,
     old: i64,
+    score: Option<f64>,
+    /// Whether the form can enter the current cup.
+    eligible: bool,
+}
+
+/// The rows of `run` in the order of one official list.
+fn listed(run: &Run, role: Role) -> Vec<(&Entry, &Scored)> {
+    let rows: HashMap<&str, &Entry> = run
+        .report
+        .rows
+        .iter()
+        .map(|row| (row.id.as_str(), row))
+        .collect();
+    let list = run.report.rankings.list(role).iter();
+    list.filter_map(|scored| Some((*rows.get(scored.id.as_str())?, scored)))
+        .collect()
+}
+
+/// Where the ranking comes from.
+fn source(run: &Run) -> String {
+    let moves = if run.draft.moves.is_empty() {
+        ""
+    } else {
+        "  ·  With your fixed moves"
+    };
+    let source = match run.report.rankings.cup {
+        Some("all" | "mega") => format!("Official {} ranking", league(&run.draft).name),
+        Some(_) => "Official cup ranking".into(),
+        None => "PvPRank ranking for a custom format".into(),
+    };
+    format!("{source}{moves}")
 }
 
 fn header(k: &Kit, s: &str, w: f32) -> El {
@@ -101,33 +134,40 @@ pub fn rankings(v: &V, run: &Run) -> El {
 fn table(v: &V, run: &Run, compare: bool) -> El {
     let (app, k) = (v.app, v.k);
     let reference = app.baseline();
-    let base: &[Entry] = reference.map_or(&[], |r| &r.report.rows);
+    let role = if compare { Role::Overall } else { app.role };
+    let base = reference.map_or_else(Vec::new, |r| listed(r, role));
     let before: HashMap<&str, i64> = base
         .iter()
         .enumerate()
-        .map(|(i, r)| (r.id.as_str(), i as i64))
+        .map(|(i, (row, _))| (row.id.as_str(), i as i64))
         .collect();
-    let now = &run.report.rows;
-    let current: HashSet<&str> = now.iter().map(|r| r.id.as_str()).collect();
+    let old = |id: &str| before.get(id).copied().unwrap_or(-1);
+    let now = listed(run, role);
     let mut results: Vec<Ranked> = now
         .iter()
         .enumerate()
-        .map(|(i, row)| Ranked {
+        .map(|(i, (row, scored))| Ranked {
             row,
             index: i as i64,
-            old: before.get(row.id.as_str()).copied().unwrap_or(-1),
+            old: old(&row.id),
+            score: scored.score,
+            eligible: true,
         })
         .collect();
+    let without = |row, eligible| Ranked {
+        row,
+        index: -1,
+        old: old(&row.id),
+        score: None,
+        eligible,
+    };
     if compare {
-        for (old, row) in base.iter().enumerate() {
-            if !current.contains(row.id.as_str()) {
-                results.push(Ranked {
-                    row,
-                    index: -1,
-                    old: old as i64,
-                });
-            }
-        }
+        let ranked: HashSet<&str> = now.iter().map(|(row, _)| row.id.as_str()).collect();
+        let current: HashSet<&str> = run.report.rows.iter().map(|r| r.id.as_str()).collect();
+        let gone = base
+            .iter()
+            .filter(|(row, _)| !ranked.contains(row.id.as_str()));
+        results.extend(gone.map(|(row, _)| without(row, current.contains(row.id.as_str()))));
         let gain = |r: &Ranked| {
             if r.old < 0 || r.index < 0 {
                 i64::MAX
@@ -136,6 +176,8 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
             }
         };
         results.sort_by_key(|r| std::cmp::Reverse(gain(r)));
+    } else {
+        results.extend(run.report.unranked().iter().map(|row| without(row, true)));
     }
     let matches = filter(&app.search.text);
     let filtered: Vec<&Ranked> = results.iter().filter(|r| matches(r.row)).collect();
@@ -157,11 +199,31 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
             0.0
         };
     let separate_types = width >= 860.0;
-    let opponents = now.len().saturating_sub(1) as f64;
 
-    let mut top = vec![col().grow(1.0).min_w(0.0).child(search_field(v))];
-    if !app.inspector.open && !compare {
-        top.push(note(k, "Select a Pokémon to see moves and matchups."));
+    let mut out = Vec::new();
+    if !compare {
+        let labels = Role::ALL.map(Role::label);
+        let roles = segmented(
+            &labels,
+            Role::ALL.iter().position(|r| *r == role),
+            "Official ranking",
+            |s, i, _| {
+                s.role = Role::ALL[i];
+                s.page = 0;
+            },
+        )
+        .fit();
+        out.push(keyed(roles.build(k), "role"));
+        let mut line = vec![note(k, source(run)).key("ranking-source"), spacer()];
+        let unranked = run.report.unranked().len();
+        if unranked > 0 {
+            line.push(
+                note(k, format!("{} eligible forms have no rank", count(unranked))).help(
+                    "PvPRank does not rank a form with a low score in the open league. Studio still tests its matchups.",
+                ),
+            );
+        }
+        out.push(center().children(line));
     }
     let mut head = Vec::new();
     if !compare {
@@ -186,27 +248,16 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                 .w_frac(0.32),
         );
     }
-    head.push(if compare {
-        header(k, "Before", 60.0)
+    if compare {
+        head.push(header(k, "Before", 60.0));
+        head.push(header(k, "Now", 52.0));
     } else {
-        header(k, "Wins", 56.0)
-    });
-    head.push(if compare {
-        header(k, "Now", 52.0)
-    } else {
-        header(k, "Win rate", 76.0)
-    });
-    if !compare {
-        head.push(header(k, "Rating", 64.0));
+        head.push(header(k, "Score", 64.0));
     }
     if show_change {
         head.push(header(k, "Change", 54.0));
     }
-    let mut out = vec![
-        center().gap(18.0).children(top),
-        layout().children(head),
-        line(k),
-    ];
+    out.extend([search_field(v), layout().children(head), line(k)]);
     if filtered.is_empty() {
         out.push(note(
             k,
@@ -218,12 +269,15 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                 let (e, index, old) = (r.row, r.index, r.old);
                 let selected = app.details && app.inspector.open && e.id == app.selected;
                 let change = rank_change(old, index);
-                let enabled = index >= 0;
-                let rank = if enabled {
+                let enabled = r.eligible;
+                let rank = if index >= 0 {
                     format!("Rank {}", index + 1)
+                } else if enabled {
+                    "No official rank".into()
                 } else {
                     "Left the cup".into()
                 };
+                let score = r.score.map_or("–".into(), |score| fixed(score, 1));
                 let stats = if compare {
                     format!(
                         "Previously {}",
@@ -234,12 +288,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                         }
                     )
                 } else {
-                    format!(
-                        "{} wins, {} win rate, rating {}",
-                        e.wins,
-                        ratio(e.wins as f64, opponents),
-                        e.rating
-                    )
+                    format!("Score {score}")
                 };
                 let mut label = vec![rank, e.name.clone()];
                 label.extend(e.types.iter().cloned());
@@ -255,7 +304,11 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                 if !compare {
                     cells.push(value(
                         k,
-                        (index + 1).to_string(),
+                        if index < 0 {
+                            "–".into()
+                        } else {
+                            (index + 1).to_string()
+                        },
                         36.0,
                         if selected {
                             k.c.text_accent
@@ -266,7 +319,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                 }
                 let mut name = vec![
                     ts(k, e.name.clone(), 14.0, Some(MEDIUM))
-                        .color(if enabled {
+                        .color(if index >= 0 {
                             k.c.text_base
                         } else {
                             k.c.text_muted
@@ -302,14 +355,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                         k.c.text_base,
                     ));
                 } else {
-                    cells.push(value(k, e.wins.to_string(), 56.0, k.c.text_base));
-                    cells.push(value(
-                        k,
-                        ratio(e.wins as f64, opponents),
-                        76.0,
-                        k.c.text_base,
-                    ));
-                    cells.push(value(k, e.rating.to_string(), 64.0, k.c.text_base));
+                    cells.push(value(k, score, 64.0, k.c.text_base));
                 }
                 if show_change {
                     let color = if change == "·" {
@@ -347,7 +393,14 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                 .label(label.join(", "))
             })
             .collect();
-        out.push(virtual_list(format!("rankings-{page}-{compare}"), ROW_HEIGHT, rows).min_h(0.0));
+        out.push(
+            virtual_list(
+                format!("rankings-{page}-{}-{compare}", role.label()),
+                ROW_HEIGHT,
+                rows,
+            )
+            .min_h(0.0),
+        );
     }
     if let Some(p) = pages(k, filtered.len(), page, false) {
         out.push(p);
@@ -374,7 +427,8 @@ pub fn compare(v: &V, run: &Run) -> El {
             note(
                 k,
                 format!(
-                    "{} forms  ·  {} hard in the strongest {}",
+                    "{} ranked of {} forms  ·  {} hard in the strongest {}",
+                    count(report.rankings.overall.len()),
                     count(report.rows.len()),
                     ratio(report.hard_pairs as f64, report.pairs as f64),
                     report.measured
@@ -420,6 +474,16 @@ pub fn compare(v: &V, run: &Run) -> El {
                     summary("Current", run),
                 ]),
             );
+            if base.report.rankings.cup != run.report.rankings.cup {
+                out.push(
+                    note(
+                        k,
+                        "One of these runs uses the ranking of a league or an official cup. PvPRank ranks a custom format with other data, so many ranks change.",
+                    )
+                    .color(k.c.warning.fg)
+                    .max_lines(2),
+                );
+            }
             out.push(table(v, run, true));
         }
         None => out.push(note(

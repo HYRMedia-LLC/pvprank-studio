@@ -82,13 +82,38 @@ fn restrictions(draft: &Draft) -> String {
 }
 
 fn summary(draft: &Draft, report: &Report) -> String {
+    let source = match report.rankings.cup {
+        Some(cup) => format!("the `{cup}` ranking of PvPRank at {} CP", draft.cp),
+        None => "the ranking that PvPRank gives a custom format with these rules".into(),
+    };
     let mut text = format!(
-        "## Quick analysis ({METHOD})\n\n\
-        The simulation uses default IVs and zero starting energy. Each side starts with {}. It selects moves automatically unless an override applies.\n\n\
-        The rankings contain all {} eligible forms. The balance measures describe the strongest {}. \
+        "## Official ranking\n\n\
+        This is {source}. It combines leads, closers, switches, chargers, attackers and consistency. \
+        It has {} of the {} eligible forms. The official method leaves the others out.\n\n\
+        Rank | Form ID | Moves | Overall score\n---: | --- | --- | ---:\n",
+        report.rankings.overall.len(),
+        report.rows.len(),
+    );
+    let ranked = report.rows.iter().zip(&report.rankings.overall);
+    for (rank, (row, entry)) in (1..=10).zip(ranked) {
+        let score = entry.score.map_or("none".into(), |s| s.to_string());
+        writeln!(
+            text,
+            "{rank} | `{}` | {} | {score}",
+            row.id,
+            row.moves.join(", ")
+        )
+        .unwrap();
+    }
+    write!(
+        text,
+        "\n## Quick analysis ({METHOD})\n\n\
+        The matchups use default IVs, zero starting energy and the moves of the official ranking. Each side starts with {}. \
+        A move override replaces the official moves.\n\n\
+        The matchups contain all {} eligible forms. The balance measures describe the strongest {}. \
         Of their {} distinct pairs, {} have a winning battle rating of at least 700 points. \
         They have {} counter cycles. In {} cycles, each win reaches 700 points.\n\n\
-        ## Lead rankings\n\nRank | Form ID | Moves | Rating in points | Wins\n---: | --- | --- | ---: | ---:\n",
+        ## Limitations\n\nThe balance measures cover one scenario of individual battles. Pair counts exclude mirrors. They do not predict team performance or tournament use. A counter cycle alone does not establish a balance problem.\n\n",
         match draft.shields {
             0 => "no shields",
             1 => "one shield",
@@ -100,20 +125,8 @@ fn summary(draft: &Draft, report: &Report) -> String {
         report.hard_pairs,
         report.cycle_count,
         report.hard_cycles
-    );
-    for (i, row) in report.rows.iter().take(10).enumerate() {
-        writeln!(
-            text,
-            "{} | `{}` | {} | {} | {}",
-            i + 1,
-            row.id,
-            row.moves.join(", "),
-            row.rating,
-            row.wins
-        )
-        .unwrap();
-    }
-    text.push_str("\n## Limitations\n\nThese results cover one scenario of individual battles. Pair counts exclude mirrors. They do not predict team performance or tournament use. A counter cycle alone does not establish a balance problem.\n\n");
+    )
+    .unwrap();
     text
 }
 

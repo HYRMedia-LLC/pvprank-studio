@@ -1,7 +1,7 @@
 use super::{Draft, MoveOverride, snapshot};
 use pvpoke_rust::{
     damage::Type,
-    gamemaster::{Filter, FilterType},
+    gamemaster::{Filter, FilterType, GameMaster},
     ranker::CUSTOM_CUP,
 };
 use serde::{Deserialize, Serialize};
@@ -107,7 +107,50 @@ pub(super) fn filters(draft: &Draft) -> (Vec<Rule>, Vec<Rule>) {
     (include, exclude)
 }
 
+fn cup_rules(filters: &[Filter]) -> Vec<serde_json::Value> {
+    filters
+        .iter()
+        .map(|filter| {
+            let kind = match filter.filter_type {
+                FilterType::Type => "type",
+                FilterType::Id => "id",
+                FilterType::Tag => "tag",
+                _ => "other",
+            };
+            serde_json::json!({ "filterType": kind, "values": &filter.values })
+        })
+        .collect()
+}
+
+/// The rules of a cup in the game data.
+pub(super) fn official_draft(gm: &GameMaster, cup: &str) -> Result<Draft, String> {
+    let format = gm
+        .formats
+        .iter()
+        .find(|f| f.cup == cup)
+        .ok_or_else(|| format!("Missing format {cup}."))?;
+    let source = gm
+        .cup_by_name(cup)
+        .ok_or_else(|| format!("Missing cup {cup}."))?;
+    let settings = serde_json::json!({
+        "name": CUSTOM_CUP,
+        "title": format.title,
+        "league": format.cp,
+        "include": cup_rules(&source.include),
+        "exclude": cup_rules(&source.exclude),
+    });
+    let mut draft = parse(gm, &settings.to_string())?;
+    if !source.include_low_stat_product {
+        draft.advanced.get_or_insert_default().stat_product_floor = true;
+    }
+    Ok(draft)
+}
+
 pub fn import_pvpoke(json: &str) -> Result<Draft, String> {
+    parse(snapshot()?, json)
+}
+
+fn parse(gm: &GameMaster, json: &str) -> Result<Draft, String> {
     let s: Settings =
         serde_json::from_str(json).map_err(|e| format!("Invalid PvPoke settings. {e}"))?;
     if s.level_cap.is_some_and(|cap| cap > 50) {
@@ -122,8 +165,8 @@ pub fn import_pvpoke(json: &str) -> Result<Draft, String> {
     if s.use_default_movesets.is_some_and(|mode| mode != 1) {
         return Err("Studio requires Force mode. Enable Use League Default Movesets.".into());
     }
-    if s.exclude_low_pokemon != 0 {
-        return Err("Disable Exclude Low-Performing Pokemon before import.".into());
+    if s.exclude_low_pokemon > 1 {
+        return Err("Use 0 or 1 for excludeLowPokemon.".into());
     }
     let mut draft = Draft {
         name: s.title,
@@ -180,7 +223,7 @@ pub fn import_pvpoke(json: &str) -> Result<Draft, String> {
             }
         }
     }
-    draft.validate(snapshot()?)?;
+    draft.validate(gm)?;
     Ok(draft)
 }
 
@@ -216,9 +259,6 @@ pub fn export_pvpoke(draft: &Draft) -> Result<String, String> {
     if draft.moves.len() > MAX_OVERRIDES {
         return Err("PvPoke accepts at most 100 move overrides.".into());
     }
-    if draft.shields != 1 {
-        return Err("PvPoke settings omit shield counts. Use the one-shield scenario.".into());
-    }
     let (include, exclude) = filters(draft);
     let settings = Settings {
         name: CUSTOM_CUP.into(),
@@ -237,7 +277,7 @@ pub fn export_pvpoke(draft: &Draft) -> Result<String, String> {
             })
             .collect(),
         use_default_movesets: Some(1),
-        exclude_low_pokemon: 0,
+        exclude_low_pokemon: 1,
     };
     serde_json::to_string_pretty(&settings).map_err(|e| e.to_string())
 }

@@ -21,19 +21,20 @@ The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune app
 On a new profile, it checks that Studio shows the league list before it starts a ranking.
 It creates a cup with 501 eligible forms. It opens examples, local revisions, copies, and imports directly.
 It checks keyboard selection for bans, removal, exceptions, and the saved appearance.
-It compares the first seven displayed entries with CLI output. It also checks the raw ratings,
+It compares the ranks and scores of the first seven displayed entries with CLI output. It also checks the raw ratings,
 saves two revisions, reopens the latest revision, and replays the complete matrix in the CLI.
-The test checks a rule experiment, the simulated field, and a cup with 1,509 forms.
+The test checks a rule experiment, the simulated field, and a cup with 1,510 forms.
 On a failure, inspect the printed directory for the test profile, event files, images, and element trees.
 The test ranks a changed draft from **Balance**. It checks the three target ranges and the grades.
 It applies a candidate with more than three edits and checks the result against the CLI.
 It stops a second search during a run and checks that completed trials remain available.
 It checks that the optimizer stops without edits when Gymbreakers meets all three targets.
+The [parity tests](crates/analysis/tests/parity.rs) calculate ten rankings that PvPRank publishes. Each of the 70 files must be equal byte for byte.
 The [target tests](crates/analysis/src/targets.rs) check the range limits before rounding.
 The [optimizer tests](crates/optimizer/src/lib.rs) check the search order, species counts and stop conditions.
 In the seven-form test, the best result with two edits does not lead to the best result with three edits.
 Check that Studio bans Spiritomb, Primeape and Hariyama. The result must meet all three targets.
-One test compares each reported balance with a new ranking of the revised rules. It also checks that no ban is lifted.
+One test compares each reported balance with a new analysis of the revised rules. It also checks that no ban is lifted.
 The native test checks the edit limit and the stop reason for Willpower Cup.
 It also checks the publication preview and saves the required roster rules locally.
 The test does not send a format to PvPRank.
@@ -87,28 +88,28 @@ Run `node site/check.mjs --live --release` to check the public site.
 
 ## A. Reproduce a format change
 
-The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/78595dbacfe1940bea340514d87663f4d7623743)
-and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/78595dbacfe1940bea340514d87663f4d7623743/data/SOURCE.json).
-The engine ranks every eligible form with the custom cup method.
+The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/8365c63154a3cab1108c96cb41c8de04f36368fe)
+and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/8365c63154a3cab1108c96cb41c8de04f36368fe/data/SOURCE.json).
+The engine ranks the cup with the [custom format method](SIMULATION.md#official-rankings) of PvPRank.
 These results describe a controlled simulation. They do not predict tournament use.
 
 1. Start a new project with the Willpower Cup rules and a 1,500 CP limit.
 2. Include Dark, Fighting, or Psychic types. Exclude Megas, Gardevoir, Zorua, and Zoroark.
-3. Disable the minimum stat product and low performer filters.
-4. Use the engine's default IVs, zero energy, and one shield on each side.
-5. Use automatic moveset selection in Force mode with an empty ranking list. Start each scenario with fresh battle state.
+3. Disable the minimum stat product filter. Keep the low performer filter, as PvPRank does.
+4. Use the engine's default IVs. For the matchups, use zero energy and one shield on each side.
+5. Start each scenario with fresh battle state.
 6. Run the baseline. Remove the Gardevoir ban in a copy. Keep the Mega ban.
 7. Set both Gardevoir forms to Synchronoise and Triple Axel. Run once with each Fast Attack.
-8. Check the lead rankings against this table. Verify all other movesets stay the same.
+8. Check the Overall ranking against this table. Verify all other movesets stay the same.
 
 | Rules | Fast Attack | Eligible forms | Gardevoir rank | Shadow Gardevoir rank |
 | --- | --- | ---: | ---: | ---: |
 | Original | No entry | 334 | Banned | Banned |
-| Standard Gardevoir only | Charm | 335 | 5 | Banned |
-| Both forms | Confusion | 336 | 97 | 110 |
-| Both forms | Charm | 336 | 7 | 3 |
+| Standard Gardevoir only | Charm | 335 | 28 | Banned |
+| Both forms | Confusion | 336 | 123 | 155 |
+| Both forms | Charm | 336 | 32 | 20 |
 
-Repeat the last row with zero shields. Expect ranks 85 and 112.
+Repeat the last row with zero shields. The ranks must not change. Shadow Gardevoir must then lose to Shadow Murkrow by 411 to 588.
 Run each case twice. Compare ordered form IDs, movesets, ratings, and rank positions.
 Verify the desktop client and CLI agree. Confirm the old result remains available after an edit.
 Change one expected count in a disposable copy. The check must detect the change.
@@ -158,7 +159,7 @@ The script extracts both ZIP files, tests both programs, and records both checks
 | Calibration | Record organizer assessments before fitting thresholds. Publish errors by held-out cup family. Keep unvalidated scores experimental. |
 
 Test the last Willpower Cup case with Charm at each equal shield count.
-Hawlucha beats Malamar, Malamar beats Medicham, and Medicham beats Hawlucha in all three cases.
+Annihilape beats Alolan Muk, Alolan Muk beats Malamar, and Malamar beats Annihilape in all three cases.
 The cycle with Shadow Gardevoir, Shadow Murkrow, and Metang breaks at zero shields.
 Check the edge ratings. Do not infer a format-wide problem from these examples.
 

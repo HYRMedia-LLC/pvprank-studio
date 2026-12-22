@@ -185,7 +185,7 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
         ));
     } else if draft.cp < 2500 && gm.great_league_ineligible.contains(&data.species_id) {
         reasons.push(format!("This form is unavailable at {} CP.", draft.cp));
-    } else if data.has_tag("duplicateeuic") || data.has_tag("duplicate1500") {
+    } else if !eligible && data.has_tag("duplicate1500") {
         reasons.push("The engine excludes this duplicate form in custom cups.".into());
     } else if draft.cp == 500 && data.has_tag("shadow") && build(gm, draft, id)?.level < 8.0 {
         reasons.push("This Shadow form would need a level below 8 at 500 CP.".into());

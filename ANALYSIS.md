@@ -9,7 +9,7 @@ Use the [simulation record](SIMULATION.md) for each result. Keep four quantities
 | Quantity | Meaning |
 | --- | --- |
 | Battle rating | The result for one side of one matchup |
-| Rank | A position in an engine ranking for a specified field and scenario |
+| Rank | A position in an official list: Overall, a role, or Consistency |
 | Field weight | The relative frequency assigned to a form in a model |
 | Party usage | The fraction of registered battle parties that include a form |
 
@@ -57,7 +57,9 @@ A result of **Good** or **Excellent** meets the target. Apply the limits before 
 
 The cycle count depends on the field size. Use cycle exposure for the target.
 With fewer than three forms, cycle exposure is unavailable. Do not count this target as met.
-Method `quick-v2` uses these rules. Method `quick-v1` measured all forms and had a limit of 3% for **Good** cycle exposure.
+Method `quick-v3` uses these rules and the moves of the [official rankings](SIMULATION.md#official-rankings).
+Method `quick-v2` used the same limits, but it selected its own moves and ranked the field by one scenario.
+Method `quick-v1` also measured all forms and had a limit of 3% for **Good** cycle exposure.
 Do not compare values from different methods. These limits help a designer compare rules. They cannot establish team balance or predict tournament results.
 
 ## Field model

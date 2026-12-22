@@ -259,17 +259,16 @@ pub struct Comparison<'a> {
     pub missing: Vec<String>,
 }
 
-/// Compares the official ranking of a review with the local run.
+/// Compares the Leads list of a review with the Leads list of the local run.
 pub fn compared<'a>(run: &'a Run, remote: &Remote) -> Option<Comparison<'a>> {
     let Remote::Review { rankings, .. } = remote else {
         return None;
     };
-    let local: HashMap<&str, (usize, &studio_analysis::Entry)> = run
-        .report
-        .rows
-        .iter()
-        .enumerate()
-        .map(|(i, r)| (r.id.as_str(), (i + 1, r)))
+    let rows: HashMap<&str, &studio_analysis::Entry> =
+        run.report.rows.iter().map(|r| (r.id.as_str(), r)).collect();
+    let leads = run.report.rankings.leads.iter().enumerate();
+    let local: HashMap<&str, (usize, &studio_analysis::Entry)> = leads
+        .filter_map(|(i, r)| Some((r.id.as_str(), (i + 1, *rows.get(r.id.as_str())?))))
         .collect();
     let mut missing = Vec::new();
     let mut differences = Vec::new();

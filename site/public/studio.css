@@ -156,7 +156,6 @@ tr > :last-child { padding-right: 1.25rem }
 thead th { color: var(--muted); font-weight: 550; font-size: .83rem }
 thead th:first-child { width: 3.4rem }
 thead th:nth-child(3) { width: 28% }
-thead th:nth-child(4) { width: 3rem }
 thead th:last-child { width: 4.25rem }
 :is(th,td):is(:nth-child(2),:nth-child(3)) { text-align: left }
 tbody td:first-child { color: var(--muted) }
