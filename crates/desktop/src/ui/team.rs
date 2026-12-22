@@ -338,7 +338,7 @@ fn limits(v: &V, rules: &TeamRules) -> El {
         );
         let forms = survey.and_then(|s| s.limits.get(i));
         let mut detail = forms_of(forms.copied());
-        if limit.name.is_some() {
+        if limit.name.as_ref().is_some_and(|name| *name != pool) {
             detail = format!("{pool}  ·  {detail}");
         }
         out.push(sentence(v, &format!("limit-{i}"), item, words, detail));

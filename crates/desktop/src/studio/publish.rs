@@ -104,6 +104,8 @@ impl Studio {
             return;
         }
         self.change(edit(&proposal.draft), false);
+        // The rules can have other positions now.
+        self.open_team_item(None);
         self.publication.proposal = Some(Proposal {
             changes: false,
             slug: None,
