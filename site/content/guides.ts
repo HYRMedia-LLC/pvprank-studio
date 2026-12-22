@@ -117,7 +117,7 @@ export const guides: Guide[] = [
       {
         title: "Check a decision",
         steps: [
-          "Open **Rule tools**. In **Eligibility**, enter an **Exact form ID**. Select **Explain** to see the decision and its reasons.",
+          "Open **Rule tools**. In **Eligibility**, enter a **Pokémon**, for example `Shadow Gardevoir`. Select **Explain** to see the decision and its reasons.",
           "Select **Close**, then **Run rankings**. Check the eligible count before you select **Save revision**."
         ],
         note: "A form can qualify on its own and still break a team rule. [Check a roster of six](/tutorials/roster) before you share the rules."
@@ -340,7 +340,7 @@ export const guides: Guide[] = [
         text: "Select **Willpower Cup** under **Examples**. Select it again to reset the example.",
         steps: [
           "Wait for **Complete**. Check that the cup has 334 eligible forms, a 1,500 CP limit, and one matchup shield.",
-          "Select **Save revision**. Open **Rule tools**. Enter `gardevoir` in **Exact form ID** and select **Explain**. The ban excludes Gardevoir.",
+          "Select **Save revision**. Open **Rule tools**. Enter `Gardevoir` in **Pokémon** and select **Explain**. The ban excludes Gardevoir.",
           "Select **Close** to return to the cup."
         ]
       },

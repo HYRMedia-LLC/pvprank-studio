@@ -210,16 +210,15 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
     } else if below_floor {
         reasons.push("This form is below the league stat product floor.".into());
     } else if draft.is_exception(id) && eligible {
-        reasons.push(format!(
-            "The named exception for {id} overrides the cup filters."
-        ));
+        reasons.push("This form is an exception, so the cup filters do not apply to it.".into());
     } else {
         if let Some(ban) = draft
             .bans
             .iter()
             .find(|ban| **ban == id || **ban == base_form(id))
         {
-            reasons.push(format!("The ban on {ban} covers {id}."));
+            let ban = form(gm, ban).map_or(ban.as_str(), |p| &p.species_name);
+            reasons.push(format!("The ban on {ban} covers this form."));
         }
         if !draft.shadows && data.has_tag("shadow") {
             reasons.push("The cup excludes Shadow forms.".into());

@@ -628,19 +628,27 @@ fn check(tool: ToolTab, editor: Editor, fields: [String; 5]) -> Checked {
         }
         ToolTab::Roster => {
             match studio_formats::check_roster(&draft, &ids(&roster), &ids(&selected)) {
-                Ok(r) => Checked::Result(CheckResult {
-                    title: format!(
-                        "{}  ·  Points {}",
-                        if r.legal {
-                            "Legal roster"
-                        } else {
-                            "Illegal roster"
-                        },
-                        crate::ui::plain_number(r.points)
-                    ),
-                    ok: r.legal,
-                    lines: r.violations,
-                }),
+                Ok(r) => {
+                    let mut lines = r.violations;
+                    lines.extend(
+                        r.members.iter().filter(|_| r.points > 0.0).map(|m| {
+                            format!("{}  ·  {}", m.name, crate::ui::plain_number(m.points))
+                        }),
+                    );
+                    Checked::Result(CheckResult {
+                        title: format!(
+                            "{}  ·  Points {}",
+                            if r.legal {
+                                "Legal roster"
+                            } else {
+                                "Illegal roster"
+                            },
+                            crate::ui::plain_number(r.points)
+                        ),
+                        ok: r.legal,
+                        lines,
+                    })
+                }
                 Err(e) => failed(e),
             }
         }

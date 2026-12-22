@@ -435,15 +435,17 @@ try {
   assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /advanced rules/)
   assert.match(run(bin("pvprank-studio"), ["export", "rulesheet", advanced]), /Level limit 40/)
   assert.equal(cli(["community", "mountain"]).name, "Mountain Cup")
-  const eligibility = render("explanation", [click(1.6, "rule-tools"), click(2, "explain")], 2.8)
-  eligibility.has("Gardevoir (gardevoir)  ·  Excluded", "The ban on gardevoir covers gardevoir.")
+  const eligibility = render("explanation", [
+    click(1.6, "rule-tools"), click(2, "form-id"), type(2.2, "Shadow Gardevoir"), click(2.8, "explain")
+  ], 3.6)
+  eligibility.has("Gardevoir (Shadow) (gardevoir_shadow)  ·  Excluded", "The ban on Gardevoir covers this form.")
   const roster = [
     click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.3, "example-rules"),
     click(2.6, "apply-rules"), click(3.2, "tools-tabs/segment1"), click(3.5, "example-roster"), click(3.8, "check-roster")
   ]
   render("roster", roster, 4.5).has("Illegal roster  ·  Points 8",
-    "Roster (muk_alolan, annihilape, annihilape_shadow, murkrow, sableye_shadow, murkrow_shadow) costs 8 points. The budget is 6.",
-    'Roster (annihilape_shadow, sableye_shadow, murkrow_shadow) has 3 matches for {"tag":"shadow"}. The limit is 0 to 1.',
+    "The roster costs 8 points. The budget is 6.",
+    'The roster must include at most 1 Pokémon in the group "Shadow". Found 3 (Annihilape (Shadow), Sableye (Shadow), Murkrow (Shadow)).',
     "The selected team must include at least 1 Psychic-type Pokémon. No matches among Muk (Alolan), Annihilape, Annihilape (Shadow).")
   // Return breaks the line in a text area. Only Cmd+Return (Ctrl+Return off macOS) adds no line.
   const mac = process.platform === "darwin"
@@ -457,9 +459,9 @@ try {
   assert.equal(lines.field("advanced-json"), mac ? "{}\nAB\nC\nD" : "{}\nAB\nC")
   if (proof) render("legal", [
     ...roster, click(4.4, "roster-ids"), { t: 4.65, type: "key", name: "a", cmd: true },
-    type(4.9, "muk_alolan,annihilape,annihilape_shadow,murkrow,metang,medicham"),
+    type(4.9, "Alolan Muk, Annihilape, Shadow Annihilape, Murkrow, Metang, Medicham"),
     click(6.6, "selected-ids"), { t: 6.85, type: "key", name: "a", cmd: true },
-    type(7.1, "muk_alolan,annihilape,metang"), click(8, "check-roster")
+    type(7.1, "Alolan Muk, Annihilape, Metang"), click(8, "check-roster")
   ], 8.8).has("Legal roster  ·  Points 4")
   const copy = join(home, "roundtrip.json")
   const document = render("project", [

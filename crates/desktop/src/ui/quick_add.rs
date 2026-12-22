@@ -34,7 +34,7 @@ fn pokemon<'a>(app: &'a Studio, id: &str) -> Option<&'a Pokemon> {
     app.pokemon.iter().find(|p| p.id == id)
 }
 
-fn name_of(app: &Studio, id: &str) -> String {
+pub(super) fn name_of(app: &Studio, id: &str) -> String {
     pokemon(app, id).map_or_else(|| title(id), |p| p.name.clone())
 }
 

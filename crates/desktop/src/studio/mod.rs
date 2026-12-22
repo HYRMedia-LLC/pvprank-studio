@@ -553,7 +553,7 @@ impl Studio {
             search_preview: TextEdit::default(),
             deletion: None,
             tool: None,
-            form_id: TextEdit::new("gardevoir"),
+            form_id: TextEdit::default(),
             roster_ids: TextEdit::default(),
             selected_ids: TextEdit::default(),
             level_cap: TextEdit::new("50"),
