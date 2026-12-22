@@ -57,7 +57,7 @@ fn move_row(k: &Kit, key: String, i: usize, entry: &Entry, weight: f32) -> El {
             note(k, label)
                 .px(6.0)
                 .radius(4.0)
-                .fill(k.c.layer_02)
+                .fill(k.c.pressed)
                 .help(help),
         );
     }
@@ -265,27 +265,34 @@ pub fn inspector(v: &V) -> El {
     ])
 }
 
-/// The result of a battle at 0, 1 and 2 shields. A count without completed battles shows "…".
-fn at_each_shield_count(v: &V, subject: &str, opponent: &str) -> Option<El> {
+/// The result of a battle at 0, 1 and 2 shields. The baseline has only the count of its run. A
+/// count without completed battles shows "…".
+fn at_each_shield_count(v: &V, run: &Run, subject: &str, opponent: &Matchup) -> El {
     let (app, k) = (v.app, v.k);
-    let rows = &app.run.as_ref()?.report.rows;
-    let index = |id: &str| rows.iter().position(|row| row.id == id);
-    let (a, b) = (index(subject)?, index(opponent)?);
-    let lines = (0..3).map(|shields| {
-        let ratings = app.ratings_at(shields).map(|m| (m[a][b], m[b][a]));
-        let (result, text) = ratings.map_or(("…", String::new()), |(a, b)| {
-            (outcome(a, b), format!("{a}  /  {b}"))
+    let index = |id: &str| run.report.rows.iter().position(|row| row.id == id);
+    let ratings = |shields: i32| {
+        if shields == run.draft.shields {
+            return Some((opponent.a, opponent.b));
+        }
+        let (a, b) = (index(subject)?, index(&opponent.row.id)?);
+        app.ratings_at(shields).map(|m| (m[a][b], m[b][a]))
+    };
+    let lines = (0..3)
+        .filter(|shields| !app.before || *shields == run.draft.shields)
+        .map(|shields| {
+            let (result, text) = ratings(shields).map_or(("…", String::new()), |(a, b)| {
+                (outcome(a, b), format!("{a}  /  {b}"))
+            });
+            center().key(format!("shields-{shields}")).children([
+                note(k, shield_words(shields)).w(76.0),
+                label(k, result),
+                spacer(),
+                rune::text(text)
+                    .font(sized(k.ty.mono, 13.0, None))
+                    .color(k.c.text_base),
+            ])
         });
-        center().key(format!("shields-{shields}")).children([
-            note(k, shield_words(shields)).w(76.0),
-            label(k, result),
-            spacer(),
-            rune::text(text)
-                .font(sized(k.ty.mono, 12.0, None))
-                .color(k.c.text_base),
-        ])
-    });
-    Some(col().w_full().gap(6.0).children(lines))
+    col().w_full().gap(8.0).children(lines)
 }
 
 struct Matchup<'a> {
@@ -383,23 +390,11 @@ fn matchups(v: &V, run: &Run, base_run: Option<&Run>, index: usize) -> El {
         if let Some(p) = sel.previous.filter(|p| *p != sel.result) {
             out.push(note(k, format!("Previous result  ·  {p}")));
         }
-        out.push(
-            center().children([
-                note(k, "Raw ratings"),
-                spacer(),
-                rune::text(format!("{}  /  {}", sel.a, sel.b))
-                    .font(sized(k.ty.mono, 14.0, None))
-                    .color(k.c.text_base)
-                    .wrap(),
-            ]),
-        );
+        out.push(at_each_shield_count(v, run, &subject.id, sel));
         out.push(note(
             k,
             format!("The first rating belongs to {}.", subject.name),
         ));
-        if !app.before {
-            out.extend(at_each_shield_count(v, &subject.id, &sel.row.id));
-        }
         out.push(line(k));
         out.push(heading_at(k, "Opponent moves", 15.0));
         let moves = 0..sel.row.moves.len();

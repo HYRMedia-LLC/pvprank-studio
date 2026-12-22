@@ -128,6 +128,10 @@ Use the field radius for search and type choices. Use the row radius for cup and
 - **Type choice.** Show the type dot and name. Add a check mark and a pressed background when selected. An empty selection allows all types.
 - **Ranking row.** Keep the whole row selectable. Open details in the inspector. Return to the rules when the user closes details. Keep the numeric columns aligned when a name wraps or truncates. Give the types their own column. **Tab** goes to the list one time. Arrow keys, **Home** and **End** move in it.
 - **Quick add.** Use a check box for each group, with its count on the right. Show a mixed check box when the list has part of the group. Collapse a list of more than eight entries.
+- **Condition.** Show a category, generation, stage or attack as one row with **Only** and **No**. Each cell shows the change in the forms that can enter. An active cell has a check mark and a pressed background.
+- **Team rule.** Show a limit, a cost or a faction as a sentence. Open one sentence at a time to edit it. Show a problem in words next to the rule.
+- **Matchup grid.** Give each result a shape: a filled triangle for a hard win or loss, an open triangle for a win or loss, an equal sign for a tie. Color is a second cue. Keep the names and the headings in view during a scroll. **Tab** goes to the grid one time. Arrow keys move in two directions.
+- **Core.** Show the open opponents below the grid. Never call a core strong and never make a score from it.
 - **Rule group.** Keep the league, types, Shadow, and Mega controls together. Use a separate group for **Bans** and **Exceptions**. Give each remove button an accessible name that includes the form.
 
 Use native hover, keyboard focus, pressed, and disabled states. A hover effect must not replace the selection indicator. See `crates/desktop/src/ui/rules.rs` and `crates/desktop/src/ui/mod.rs`.

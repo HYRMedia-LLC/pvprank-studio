@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
+use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze, matchups};
 use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
 use studio_formats::{Draft, export_pvpoke, import_pvpoke, league};
 use studio_library::{Library, MAX_PROJECT_BYTES};
@@ -64,6 +64,17 @@ enum Operation {
     Shields {
         /// The Studio draft, or - for stdin.
         file: PathBuf,
+    },
+    /// Find the opponents that a core of one to three Pokémon does not beat.
+    Core {
+        /// The Studio draft, or - for stdin. Its shield count applies.
+        file: PathBuf,
+        /// Names or form IDs of the core, separated by commas.
+        #[arg(long)]
+        names: String,
+        /// Test the first forms of the Overall ranking as opponents.
+        #[arg(long, default_value_t = 24, value_parser = clap::value_parser!(u16).range(1..))]
+        top: u16,
     },
     /// Convert supported PvPoke Custom Rankings settings into a Studio draft. The low performer
     /// filter of the settings is always on in Studio, as on PvPRank.
@@ -283,6 +294,42 @@ fn run(command: Operation) -> Result<(), String> {
             let draft = draft(&file)?;
             let balances = studio_analysis::shield_balances(&draft)?;
             write(&json!({"source":source,"draft":draft,"balances":balances}))
+        }
+        Operation::Core { file, names, top } => {
+            let draft = draft(&file)?;
+            let names = named_forms(&names)?;
+            if names.len() > 3 {
+                return Err("A core has one to three Pokémon.".into());
+            }
+            let Report { rows, matrix, .. } = analyze(&draft)?;
+            let row = |id: &String| {
+                let form = rows.iter().position(|row| row.id == *id);
+                form.ok_or_else(|| format!("{id} cannot enter this cup."))
+            };
+            let core = names.iter().map(row).collect::<Result<Vec<_>, _>>()?;
+            let opponents: Vec<_> = (0..rows.len().min(top.into())).collect();
+            let all: Vec<_> = (0..rows.len()).collect();
+            let open = matchups::open(&matrix, &core, &opponents);
+            let ids = |forms: &[usize]| -> Vec<_> { forms.iter().map(|&i| &rows[i].id).collect() };
+            let results: Vec<_> = opponents
+                .iter()
+                .filter_map(|&o| {
+                    let form = matchups::best(&matrix, &core, o)?;
+                    Some(
+                        json!({"id":rows[o].id,"best":rows[form].id,"rating":matrix[form][o],
+                        "opponentRating":matrix[o][form]}),
+                    )
+                })
+                .collect();
+            let partners: Vec<_> = matchups::partners(&matrix, &core, &opponents, &all)
+                .into_iter()
+                .take(5)
+                .map(|p| json!({"id":rows[p.form].id,"open":ids(&p.open)}))
+                .collect();
+            write(
+                &json!({"source":source,"draft":draft,"core":ids(&core),"opponents":results,
+                "open":ids(&open),"partners":partners}),
+            )
         }
         Operation::PreparePvprank { file } => {
             write(&studio_formats::prepare_pvprank(&draft(&file)?)?)

@@ -66,6 +66,7 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
     textColor: text => tree.elements.find(e => e.text === text).color,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean),
+    cell: (row, id) => tree.elements.filter(e => e.path.includes(`/cell-${row}-${id}/`)).map(e => e.text).filter(Boolean),
     boxFill: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.key === "control").fill,
     field: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.text)?.text
   }
@@ -300,6 +301,44 @@ function checkSearch(report) {
     .has("Dark  ·  " + dark, "Pokémon  ·  " + dark)
 }
 
+// The conditions and the team rules are sentences. The number on a choice is the change in the forms.
+function checkRules() {
+  const open = click(1.5, "edit-conditions")
+  const field = conditions => {
+    const draft = read("examples/willpower.json")
+    return cli(["analyze", "-"], JSON.stringify({ ...draft, advanced: { eligibility: conditions } })).report.rows.length
+  }
+  const left = field({ not: { tag: "legendary" } })
+  const view = render("conditions", [open, click(2.2, "no-legendary"), { t: 2.6, type: "move", key: "condition-remove-0", wait_s: 30 }], 3.4)
+  view.has("Conditions", String(left), "of 334 forms stay")
+  const ran = render("conditions-run", [open, click(2.2, "no-legendary"), click(2.8, "rules-done"), click(3.2, "run"), awaitField(3.6, left)], 4.4)
+  ran.has("Complete", String(left))
+  render("conditions-removed", [
+    open, click(2.2, "no-legendary"), click(2.8, "condition-remove-0")
+  ], 3.6).has("334")
+
+  const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter")]
+  render("team-limit", limit, 3.8).has("Steel: at most 1")
+  const level = render("level-cap", [click(1.5, "level-trigger"), click(2, "option0")], 2.8)
+  level.has("Level 40")
+}
+
+function checkMatchups(base) {
+  const board = [click(1.5, "tabs/segment1"), { t: 1.9, type: "move", key: "grid-shields", wait_s: 90 }]
+  const [first, second] = base.report.rows
+  const grid = render("board", board, 2.6)
+  assert(grid.cell(0, second.id).some(text => text.endsWith(String(base.report.matrix[0][1]))))
+  const core = render("board-core", [...board, click(2.3, "grid-tick-" + first.id), click(2.6, "grid-tick-" + second.id)], 3.4)
+  core.has("Best of 2", "Each number is one battle between two Pokémon. It is not a team win rate.")
+  const { open, opponents } = cli(["core", "examples/willpower.json", "--names", `${first.id}, ${second.id}`, "--top", "12"])
+  assert(open.length > 0)
+  core.has(`${open.length} of ${opponents.length} open`)
+  const nameOf = id => base.report.rows.find(row => row.id === id).name
+  assert.equal(core.element("core-open").text, open.map(nameOf).join(", "))
+  const opened = render("board-details", [...board, click(2.3, `cell-0-${second.id}`), { t: 2.7, type: "move", key: "evidence", wait_s: 30 }], 3.6)
+  opened.has("vs. #2 " + second.name, `${base.report.matrix[0][1]}  /  ${base.report.matrix[1][0]}`, "0 shields", "2 shields")
+}
+
 function checkRow(view, row, rank) {
   const cells = view.row(row.id)
   assert.equal(cells[0], String(rank + 1))
@@ -362,6 +401,8 @@ try {
   checkComparison()
   checkBan()
   checkSearch(base.report)
+  checkRules()
+  checkMatchups(base)
   const format = resolve("examples/pvprank.json")
   const nightfall = cli(["import-pvprank", format])
   assert.deepEqual(cli(["import-pvprank", "-"], readFileSync(format)), nightfall)
@@ -385,8 +426,8 @@ try {
     assert.deepEqual(panel.element("library-tabs").rect, tabs)
     assert.deepEqual(panel.element("library-dialog").rect, local.element("library-dialog").rect)
   }
-  preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "League stat product minimum applies",
-    "Ghost picks   1 to 3  ·  Ghost", "Team budget   8 points  ·  Default cost 1", "Cost 2.5   Machamp")
+  preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "Pokémon with a low stat product for the league cannot enter.",
+    "Ghost picks: 1 to 3. Ghost.", "The team can cost 8 points.", "2.5 points: Machamp and its Shadow.", "Each other Pokémon costs 1 point.")
   const copyView = render("local-copy", [
     click(0.4, "import-rules"), click(0.9, "import-file"), { t: 1.3, type: "file-dialog", path: format },
     click(2.2, "open-pvprank"), awaitField(2.8, 160)
@@ -613,13 +654,13 @@ try {
   assert.deepEqual(Object.keys(previewRules.format).sort(), ["name", "rules"])
   assert.deepEqual(cli(["prepare-pvprank", "-"], JSON.stringify(nightfall)).draft, nightfall)
   const publish = render("publish", [click(1.6, "tabs/segment6")], 2.6, { size: "1080x740" })
-  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply roster rules", "One form per Pokédex number")
+  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply team rules", "Use each species one time.", "Mega or Primal: at most 1.")
   assert(!publish.element("pvprank-publish"))
   const blocked = render("publish-blocked", [
     click(0.6, projectKey), { t: 1, type: "move", key: "tabs/segment6", wait_s: 90 }, click(1.4, "tabs/segment6"),
     { t: 1.8, type: "move", key: "blocked-rulesheet", wait_s: 90 }
   ], 2.3, { fresh: true })
-  blocked.has("PvPRank cannot hold this cup", 'PvPRank cannot hold the condition "not Legendary".')
+  blocked.has("PvPRank cannot hold this cup", "PvPRank cannot hold rules for the selected three. Psychic: at least 1.")
   assert(!blocked.element("connect-discord"))
   const prepared = render("prepare", [
     click(1.6, "tabs/segment6"), click(2.2, "adopt"), click(3.6, "save-for-publish")

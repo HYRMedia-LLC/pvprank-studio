@@ -36,6 +36,10 @@ Use the winner's rating for both display classes.
 Keep the exact outcome even for a neutral display class. A rating of 700 after a knockout means at least 40% HP remains.
 A winner at 699 and loser at 300 form one soft result. A loss cutoff of 300 would give inconsistent classes.
 
+The **Matchups** tab and the CLI command `core` use these classes. An opponent is open if no member of the core wins against it.
+A tie stays open. The count of open opponents describes single battles. It is not a team win rate.
+Studio does not make a rank or a score from these counts.
+
 Use unadjusted matrix cells for this calculation. Keep the shield bonus in the ranking calculation.
 Show remaining HP, energy, shields, and the alternate scenarios that reverse the result. Use a battle trace if the matrix lacks these details.
 

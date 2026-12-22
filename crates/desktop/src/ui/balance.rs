@@ -389,7 +389,7 @@ pub(super) fn rule_changes(
     let line_of = |label: &str, values: Vec<String>| {
         (!values.is_empty()).then(|| {
             row().w_full().gap(8.0).items_start().children([
-                note(k, label).w(90.0),
+                note(k, label).w(110.0),
                 ts(k, values.join(", "), 13.0, None)
                     .wrap_anywhere()
                     .grow(1.0)
@@ -401,9 +401,9 @@ pub(super) fn rule_changes(
     if before.shadows != after.shadows {
         forms.push(
             if after.shadows {
-                "Allow Shadow"
+                "Allow Shadows"
             } else {
-                "Ban Shadow"
+                "Ban Shadows"
             }
             .to_owned(),
         );
@@ -411,9 +411,9 @@ pub(super) fn rule_changes(
     if before.megas != after.megas {
         forms.push(
             if after.megas {
-                "Allow Mega"
+                "Allow Megas"
             } else {
-                "Ban Mega"
+                "Ban Megas"
             }
             .to_owned(),
         );
@@ -720,9 +720,12 @@ pub fn balance(v: &V, run: &Run) -> El {
             name(&threat.id),
             40.0,
             shown(&threat.id),
-            Some(format!("{} counters", threat.counters)),
-        )
-        .badge(ratio(threat.pressure, 1.0));
+            Some(format!(
+                "{} counters  ·  {} pressure",
+                threat.counters,
+                ratio(threat.pressure, 1.0)
+            )),
+        );
         out.push(row_el(k, format!("threat-{}", threat.id), r, {
             let id = threat.id.clone();
             move |s, _| s.show_losses(id.clone())
@@ -820,5 +823,6 @@ pub fn balance(v: &V, run: &Run) -> El {
         .min_h(0.0)
         .gap(12.0)
         .scroll(ScrollSpec::default())
+        .padding(1.0)
         .children(out)
 }

@@ -482,6 +482,7 @@ pub fn rules(v: &V) -> El {
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec::default())
+            .padding(1.0)
             .child(body),
     );
     out.push(

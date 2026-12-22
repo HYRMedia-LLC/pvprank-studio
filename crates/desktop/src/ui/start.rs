@@ -137,7 +137,9 @@ pub fn sidebar(v: &V) -> El {
                 .color(k.c.text_accent)
                 .fill(k.c.pressed)
                 .radius(4.0)
-                .padding(2.0),
+                .py(2.0)
+                .w(22.0)
+                .align(rune::Align::Center),
             note(k, league_name(draft.cp)),
             spacer(),
         ];

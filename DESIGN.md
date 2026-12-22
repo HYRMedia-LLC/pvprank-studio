@@ -83,5 +83,7 @@ Use the system font for labels. Align ranks and scores to the right in a monospa
 
 - [New format](crates/desktop/src/ui/start.rs) starts with the league. Open a saved cup directly in the [workspace](crates/desktop/src/ui/workspace.rs).
 - [Rule controls](crates/desktop/src/ui/rules.rs) show type choices and form suggestions. Use the form ID to distinguish identical names.
+- [Conditions](crates/desktop/src/ui/conditions.rs) and [team rules](crates/desktop/src/ui/team.rs) are sentences and counts. The JSON field stays in **Rule tools** for nested rules.
+- [Matchups](crates/desktop/src/ui/matchups.rs) show each result with a shape, a number and a color.
 - [Rankings](crates/desktop/src/ui/rankings.rs) keep each row selectable. **Tab** goes to the list one time. Arrow keys move in it. Preserve a pinned result when the user opens a revision.
 - Use the [Rune Kit controls](crates/desktop/src/ui/mod.rs) for focus and keyboard input.

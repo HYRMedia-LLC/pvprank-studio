@@ -279,7 +279,7 @@ pub fn publish(v: &V, run: &Run) -> El {
     }
     if p.blocked.is_none() {
         out.push(text(
-        "Only the cup name, eligibility and roster rules go to PvPRank. Notes, history, simulation settings and local rankings stay on this device."
+        "Only the cup name, eligibility and team rules go to PvPRank. Notes, history, simulation settings and local rankings stay on this device."
             .into(),
     ));
     }
@@ -295,7 +295,7 @@ pub fn publish(v: &V, run: &Run) -> El {
         }
         if changes {
             card.push(
-                note(k, "PvPRank requires these roster rules. Apply them to your draft before you save the revision.")
+                note(k, "PvPRank requires these team rules. Apply them to your draft before you save the revision.")
                     .color(k.c.warning.fg)
                     .max_lines(3),
             );
@@ -312,15 +312,21 @@ pub fn publish(v: &V, run: &Run) -> El {
         if !published {
             if changes {
                 out.push(
-                    button(k, "adopt", "Apply roster rules")
-                        .disabled(busy)
-                        .on(|s, _| s.adopt()),
+                    row().child(
+                        button(k, "adopt", "Apply team rules")
+                            .variant(ButtonVariant::Submit)
+                            .disabled(busy)
+                            .on(|s, _| s.adopt()),
+                    ),
                 );
             } else if !current {
                 out.push(
-                    button(k, "save-for-publish", "Save revision locally")
-                        .disabled(app.saving || busy)
-                        .on(|s, _| s.save(false)),
+                    row().child(
+                        button(k, "save-for-publish", "Save revision locally")
+                            .variant(ButtonVariant::Submit)
+                            .disabled(app.saving || busy)
+                            .on(|s, _| s.save(false)),
+                    ),
                 );
             } else if !ranked {
                 out.push(text(
@@ -368,6 +374,7 @@ pub fn publish(v: &V, run: &Run) -> El {
         .grow(1.0)
         .min_h(0.0)
         .scroll(ScrollSpec::default())
+        .padding(1.0)
         .gap(12.0)
         .children(out)
 }

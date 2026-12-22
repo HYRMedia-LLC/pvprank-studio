@@ -90,7 +90,7 @@ export const guides: Guide[] = [
         steps: [
           "Select **Duplicate** to make a separate draft. To keep the revision history, edit the open revision and save a new revision.",
           "In **Cup rules**, select **Rename** to change the name. Use **League** to change the CP limit.",
-          "To change the default level cap of 50, open **Rule tools** and select **Advanced**. Enter a whole number from 1 to 51. Select **Apply rules**, then **Close**."
+          "Use **Level cap** to change the default cap of 50. For another level from 1 to 51, open **Rule tools** and select **Advanced**. Enter the level. Select **Apply rules**, then **Close**."
         ]
       },
       {
@@ -113,6 +113,31 @@ export const guides: Guide[] = [
           "Under **Great League ranking**, or the name of your league, select **Top 10**, **Top 25**, **Top 50** or **Top 100**. Studio bans the first forms of the official Overall list of the league. The list works offline and stays the same after you add bans. Select **Done**, then **Run rankings**."
         ],
         note: "A ban on a regular form includes its Shadow form, but not its Mega forms. The categories follow the tags in the game data. For example, Necrozma is an Ultra Beast and not a Legendary."
+      },
+      {
+        title: "Set conditions",
+        text: "A condition permits or excludes a category, a generation, an evolution stage, an attack or a range of Pokédex numbers.",
+        steps: [
+          "In **Cup rules**, select **Conditions**. The top line shows how many forms stay.",
+          "Open a group such as **Generation**. Each row has a number under **Only** and a number under **No**. The number is the change in the forms that can enter. Select a number to add the condition.",
+          "Select two rows of one group under **Only** to permit both, for example Generation 1 and Generation 2. A form must match all the groups that you use. Each row under **No** excludes more forms.",
+          "To find an attack or a range, type `Charm` or `1-151` in the search field.",
+          "Select the number again or the × beside a condition to remove it. Select **Done**, then **Run rankings**."
+        ],
+        note: "Before publication, Studio changes the conditions to bans, because PvPRank has no filters. If a ban would exclude other forms, Studio stops and gives their names."
+      },
+      {
+        title: "Set team rules",
+        text: "A team rule limits the combination, not the single Pokémon. It does not change a rank.",
+        steps: [
+          "In **Cup rules**, select **Team rules**. Choose **Six registered** or **Three in battle**.",
+          "Set **One of each species** and **No shared types**.",
+          "Select **Add a limit**. Find a Pokémon, a type or a group, and press Enter. Set **At most**, **At least**, **Exactly** or **Between**, and the number. The limit reads as a sentence, for example **Steel: at most 1**.",
+          "For a point cup, select **Set a budget**. Set the budget and the cost of each other Pokémon. Select **Add a cost** for each price.",
+          "Select **Add a faction** and choose its types. The whole team must fit one faction.",
+          "Check the messages in color. Studio tells you if a rule cannot apply, or if no team can obey the rules."
+        ],
+        note: "Then [check a roster of six](/tutorials/roster) against the rules."
       },
       {
         title: "Check a decision",
@@ -145,10 +170,28 @@ export const guides: Guide[] = [
         steps: [
           "In **Rankings**, search by form, type, or attack. Use words in any order. You can also select a type in **All types**. Select a row to see its scores, moves and **Matchups**.",
           "In **Cup rules**, set **Matchup shields** to 0, 1, or 2. Select **Run rankings** to calculate the matchups, **Balance** and **Meta** again. The official rankings include all shield counts, so this setting does not change them.",
-          "Select **Losses**. The opponents with the best ranks come first. Select **By rating** to see the hardest losses first. A hard loss has an opponent rating of 700 or more. Choose an opponent to see **Raw ratings**. The first value belongs to the form you selected. The higher value wins. Equal values indicate a tie.",
+          "Select **Losses**. The opponents with the best ranks come first. Select **By rating** to see the hardest losses first. A hard loss has an opponent rating of 700 or more. Choose an opponent to see the raw ratings at 0, 1 and 2 shields. The first value belongs to the form you selected. The higher value wins. Equal values indicate a tie.",
           "Select **Inspect opponent** to examine the other form, or **Back to matchups** to return to the list. Select **Done** to close the details."
         ],
         note: "The ratings can add up to 999. Read both values. For example, Shadow Murkrow loses to Alolan Raichu by 162 to 837 in the original Willpower Cup."
+      },
+      {
+        title: "Compare a group",
+        text: "Open **Matchups**. Each row is a Pokémon, and each column is an opponent. A cell gives the rating of the row. A filled triangle is a hard win or a hard loss. **W–T–L** counts the wins, ties and losses.",
+        steps: [
+          "Set **Shields** to 0, 1 or 2. This changes only this tab.",
+          "Under **Group**, choose **Top 12**, **Top 24** or **Top 48**. To use your own group, paste the names in **Find or paste Pokémon**. Set **Opponents** in the same way.",
+          "Select a cell or press Enter on it to see the battle. Use the arrow keys to move. Select a column heading to sort."
+        ]
+      },
+      {
+        title: "Test a core",
+        steps: [
+          "In **Matchups**, tick up to three Pokémon. For two or three, the **Best of** row shows the best result of the core against each opponent.",
+          "Read **Core** below the grid. It lists the open opponents, which no member beats, and counts them at each shield count.",
+          "Under **Beat the most of them**, select a Pokémon to add it to the core. Without a core, select one of the pairs with the fewest open opponents."
+        ],
+        note: "Each number is one battle between two Pokémon. It is not a team win rate."
       },
       {
         title: "Test a different moveset",
@@ -272,7 +315,7 @@ export const guides: Guide[] = [
         text: "You can stop after the local checks. Online publication requires a PvPRank Editor account and a service that supports Studio connections and private drafts.",
         steps: [
           "Run the rankings. Open **Publish**. Check the cup name, eligible forms, and roster limits.",
-          "If Studio lists required changes, review them before you select **Apply roster rules**. This changes your local draft and keeps the rankings.",
+          "If Studio lists required changes, review them before you select **Apply team rules**. This changes your local draft and keeps the rankings.",
           "Select **Save revision locally** if shown. If the rankings are out of date, select **Run rankings**."
         ],
         note: "If the service is unavailable, [export a rulesheet](/docs/projects) for your event. If PvPRank cannot hold a rule, Studio names the rule and offers **Export rulesheet**."
@@ -334,7 +377,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Test changes offline",
-        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, the effect of each edit, and the stop reason. Add `--max-edits`, `--never-ban`, or `--keep-shadows` to limit the search. Use `shields` to get the balance at 0, 1, and 2 shields. Use `prepare-pvprank` to check the rules locally without sending a draft.",
+        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, the effect of each edit, and the stop reason. Add `--max-edits`, `--never-ban`, or `--keep-shadows` to limit the search. Use `shields` to get the balance at 0, 1, and 2 shields. Use `core` with `--names` to list the opponents that a core does not beat. Use `prepare-pvprank` to check the rules locally without sending a draft.",
         code: "./pvprank-studio optimize examples/willpower.json > trials.json\n./pvprank-studio prepare-pvprank examples/willpower.json"
       }
     ]

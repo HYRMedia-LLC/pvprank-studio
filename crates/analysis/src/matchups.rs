@@ -32,7 +32,7 @@ pub fn ratings(draft: &Draft, ids: &[String], shields: i32) -> Result<Vec<Vec<i3
 pub enum Outcome {
     HardLoss,
     Loss,
-    Even,
+    Tie,
     Win,
     HardWin,
 }
@@ -41,7 +41,7 @@ pub fn outcome(matrix: &[Vec<i32>], form: usize, opponent: usize) -> Outcome {
     match metrics::points(matrix, form, opponent) {
         2 if matrix[form][opponent] >= metrics::HARD_WIN => Outcome::HardWin,
         2 => Outcome::Win,
-        1 => Outcome::Even,
+        1 => Outcome::Tie,
         _ if matrix[opponent][form] >= metrics::HARD_WIN => Outcome::HardLoss,
         _ => Outcome::Loss,
     }

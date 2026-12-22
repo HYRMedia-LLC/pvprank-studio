@@ -27,6 +27,8 @@ The test checks a rule experiment, the simulated field, and a cup with 1,510 for
 On a failure, inspect the printed directory for the test profile, event files, images, and element trees.
 The test ranks a changed draft from **Balance**. It checks the three target ranges and the grades.
 It applies a candidate with more than three edits and checks the result against the CLI.
+It adds a condition and compares the number of forms with the CLI. It writes a limit as a sentence and changes the level cap.
+It compares a cell of the matchup grid with the CLI matrix, and the open opponents of a core with the CLI command `core`.
 It stops a second search during a run and checks that completed trials remain available.
 It checks that the optimizer stops without edits when Gymbreakers meets all three targets.
 The [parity tests](crates/analysis/tests/parity.rs) calculate ten rankings that PvPRank publishes. Each of the 70 files must be equal byte for byte.
@@ -36,7 +38,7 @@ In the seven-form test, the best result with two edits does not lead to the best
 Check that Studio bans Genesect, Hoopa and Larvesta. The result must meet all three targets.
 One test compares each reported balance with a new analysis of the revised rules. It also checks that no ban is lifted.
 The native test checks the edit limit and the stop reason for Willpower Cup.
-It also checks the publication preview and saves the required roster rules locally.
+It also checks the publication preview and saves the required team rules locally.
 The test does not send a format to PvPRank.
 
 Use `npm run package` to build a local desktop package for the current operating system.

@@ -36,7 +36,7 @@ fn shape(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::HardWin => "▲",
         Outcome::Win => "△",
-        Outcome::Even => "=",
+        Outcome::Tie => "=",
         Outcome::Loss => "▽",
         Outcome::HardLoss => "▼",
     }
@@ -46,7 +46,7 @@ fn word(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::HardWin => "hard win",
         Outcome::Win => "win",
-        Outcome::Even => "even",
+        Outcome::Tie => "tie",
         Outcome::Loss => "loss",
         Outcome::HardLoss => "hard loss",
     }
@@ -59,7 +59,7 @@ fn result_box(k: &Kit, outcome: Option<Outcome>, rating: String) -> El {
         Some(Outcome::Win) => (k.c.success.fg.alpha(0.12), k.c.text_base),
         Some(Outcome::Loss) => (k.c.danger.fg.alpha(0.10), k.c.text_base),
         Some(Outcome::HardLoss) => (k.c.danger.fg.alpha(0.30), k.c.text_base),
-        Some(Outcome::Even) => (k.c.layer_02, k.c.text_base),
+        Some(Outcome::Tie) => (k.c.layer_02, k.c.text_base),
         None => (k.c.layer_01, k.c.text_muted),
     };
     let mark = outcome.map(shape).unwrap_or_default();
@@ -154,7 +154,7 @@ impl Grid<'_> {
             col().gap(2.0).children([
                 item(Outcome::HardWin, "Hard win, 700 or more"),
                 item(Outcome::Win, "Win"),
-                item(Outcome::Even, "Even, 500"),
+                item(Outcome::Tie, "Tie, 500"),
             ]),
             col().gap(2.0).children([
                 item(Outcome::HardLoss, "Hard loss"),
@@ -178,7 +178,7 @@ impl Grid<'_> {
             ts(k, "Pokémon", 12.0, Some(MEDIUM))
                 .color(k.c.text_muted)
                 .w(NAME),
-            self.sort_button("grid-sort-wins", "W–E–L", Sort::Wins, RECORD),
+            self.sort_button("grid-sort-wins", "W–T–L", Sort::Wins, RECORD),
             third,
         ]);
         let left = col()
@@ -372,7 +372,7 @@ impl Grid<'_> {
                 let result = outcome(matrix, member, o);
                 match result {
                     Outcome::HardWin | Outcome::Win => sum.wins += 1,
-                    Outcome::Even => sum.draws += 1,
+                    Outcome::Tie => sum.draws += 1,
                     _ => sum.losses += 1,
                 }
                 let body = result_box(k, Some(result), matrix[member][o].to_string());
@@ -462,8 +462,7 @@ impl Grid<'_> {
                 .flex_wrap()
                 .children(all)
         };
-        let help =
-            "An opponent is open if no member of the core beats it. An even battle stays open.";
+        let help = "An opponent is open if no member of the core beats it. A tie stays open.";
         let title = if self.core.is_empty() {
             "Core".to_owned()
         } else {

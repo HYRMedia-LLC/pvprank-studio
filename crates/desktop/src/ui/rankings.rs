@@ -11,7 +11,7 @@ use crate::studio::{Run, Studio};
 
 /// Rows with a column for the types, and rows with the types below the name.
 const ROW_HEIGHT: f32 = 36.0;
-const TALL_ROW: f32 = 54.0;
+const TALL_ROW: f32 = 46.0;
 /// The narrowest results pane that has space for the role tabs and a column for the types.
 const WIDE: f32 = 700.0;
 const TYPE_WIDTH: f32 = 168.0;
@@ -130,9 +130,7 @@ fn source(run: &Run) -> String {
 /// What a role list measures. Each battle of the first four has one shield per side.
 pub fn meaning(role: Role) -> &'static str {
     match role {
-        Role::Overall => {
-            "The main list. It combines the four best role scores of a form with its Consistency."
-        }
+        Role::Overall => "The main list, from the four best role scores and Consistency.",
         Role::Leads => "The first Pokémon of a battle. Each side has one shield and no energy.",
         Role::Closers => "The last Pokémon of a battle. No side has a shield.",
         Role::Switches => {
@@ -425,7 +423,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                 if !wide {
                     name.push(types());
                 }
-                cells.push(col().grow(1.0).shrink().min_w(0.0).gap(4.0).children(name));
+                cells.push(col().grow(1.0).shrink().min_w(0.0).gap(1.0).children(name));
                 if wide {
                     cells.push(types());
                 }
