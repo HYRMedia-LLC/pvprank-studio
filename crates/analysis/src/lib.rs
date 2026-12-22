@@ -1,6 +1,6 @@
 mod battles;
-pub mod cores;
 mod forecast;
+pub mod matchups;
 mod metrics;
 mod official;
 mod targets;
