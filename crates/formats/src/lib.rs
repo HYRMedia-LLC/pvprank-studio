@@ -6,6 +6,7 @@ mod pvprank;
 pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
 pub mod quick_add;
 mod roster;
+pub use roster::{Need, roster_needs};
 mod words;
 
 use pvpoke_rust::{
@@ -18,9 +19,7 @@ use std::{collections::HashSet, sync::LazyLock};
 
 pub use eligibility::{Explanation, Filter, explain};
 pub use pvpoke::{Converted, export_pvpoke, import_pvpoke};
-pub use roster::{
-    Limit, Need, PointRule, PointValue, RosterCheck, TeamRules, check_roster, roster_needs,
-};
+pub use roster::{Limit, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
 pub use words::{points, range, tag_name};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
