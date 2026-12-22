@@ -251,7 +251,7 @@ function checkComparison() {
     click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment3"), click(4.4, "pin")
   ]
   const restored = render("unpin", [
-    ...pinned, click(4.8, "row-gardevoir_shadow"), awaitInspector(4.9), click(5.3, "match-filter/segment3"), click(5.7, "pin")
+    ...pinned.slice(0, -1), click(4.4, "row-gardevoir_shadow"), awaitInspector(4.5), click(4.9, "pin"), click(5.3, "match-filter/segment3"), click(5.7, "pin")
   ], 6.2)
   restored.has("Previous  ·  Willpower Cup", "335 of 335")
   for (const id of ["gardevoir_shadow", "gardevoir"]) assert.equal(restored.row(id).at(-1), "New")
