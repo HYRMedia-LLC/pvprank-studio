@@ -426,7 +426,11 @@ pub fn table_row(
             });
         });
     }
-    k.interactive(if selected { r.fill(k.c.pressed) } else { r })
+    k.interactive(if selected {
+        r.fill(k.c.pressed).border(1.0, k.c.border_strong)
+    } else {
+        r
+    })
 }
 
 /// An SVG drawn at `w`×`h` points. It holds its box while it decodes.
