@@ -101,7 +101,7 @@ function demo(h: H) {
     h.div.class("example").children(
       h.div.class("example-head").children(
         h.h2("Willpower Cup"),
-        h.p("1,500 CP · One shield each")
+        h.p("1,500 CP")
       ),
       h.div.class("scenario").children(
         h.h3("Overall ranking"),
@@ -148,7 +148,7 @@ function overview(h: H) {
             alt: "Willpower Cup in PvPRank Studio with the eligibility rules and the overall ranking."
           })
         ),
-        h.figcaption("Compare two saved runs at 1,500 CP with one shield on each side. ", h.a.attr("href", "/tutorials/willpower").children("Start tutorial"))
+        h.figcaption("Compare two saved runs and inspect each matchup. ", h.a.attr("href", "/tutorials/willpower").children("Start tutorial"))
       )
     ),
     h.section.class("learn wrap").children(h.h2("Tutorials"), guideList(h, groups[1].guides, true))
