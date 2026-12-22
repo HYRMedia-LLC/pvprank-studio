@@ -163,7 +163,7 @@ function checkQuickAdd() {
   const groups = cli(["quick-add", willpower, "--group", "legendary,mythical", "--names", "Shadow Machamp"])
   assert.equal(groups.bans.length, 110)
   assert.equal(groups.bans.at(-1), "machamp_shadow")
-  assert.throws(() => cli(["quick-add", willpower, "--names", "Lugia, Giratina"]), /giratina_altered or giratina_origin/)
+  assert.throws(() => cli(["quick-add", willpower, "--names", "Lugia, Giratina"]), /Giratina \(Altered\), Giratina \(Origin\)/)
   assert.equal(cli(["history"]).length, 0)
 }
 
@@ -301,7 +301,8 @@ try {
   assert.deepEqual(cli(["analyze", original, "--matrix"]), base)
   assert.deepEqual(cli(["analyze", revised, "--matrix"]), charm)
   const settings = cli(["export-pvpoke", revised])
-  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), read(revised))
+  // PvPoke always applies its stat product floor, so the import turns it on.
+  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), { ...read(revised), advanced: { statProductFloor: true } })
   const comparison = cli(["compare", original, revised])
   assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 20)
 
