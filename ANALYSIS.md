@@ -60,6 +60,9 @@ With fewer than three forms, cycle exposure is unavailable. Do not count this ta
 Method `quick-v3` uses these rules and the moves of the [official rankings](SIMULATION.md#official-rankings).
 Method `quick-v2` used the same limits, but it selected its own moves and ranked the field by one scenario.
 Method `quick-v1` also measured all forms and had a limit of 3% for **Good** cycle exposure.
+**Compare 0, 1 and 2 shields** and the CLI command `shields` give the measures at each shield count.
+The cycle examples come from the 50 highest-ranked measured forms, and each form is in one example. They do not change a measure.
+**Variety** counts the species and types of the measured forms. It is not a target.
 Do not compare values from different methods. These limits help a designer compare rules. They cannot establish team balance or predict tournament results.
 
 ## Field model

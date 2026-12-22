@@ -8,6 +8,7 @@ pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
 pub mod quick_add;
 mod roster;
 pub mod team;
+pub use roster::{Need, roster_needs};
 mod words;
 
 use pvpoke_rust::{

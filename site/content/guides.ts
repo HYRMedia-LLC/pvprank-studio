@@ -167,7 +167,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Inspect the simulated field",
-        text: "Open **Meta**. Select **Start** to see equal weights. Use **Next** to see how the model shifts weight toward forms that beat the previous field. Select **Last** to check whether the field settled, repeated, or remained unresolved.",
+        text: "Open **Meta**. It shows the last round, and tells you whether the field settled, repeated, or remained unresolved. Select **Start** to see equal weights. Use **Next** to see how the model shifts weight toward forms that beat the previous field.",
         note: "The original Willpower Cup remains unresolved after 50 rounds. These percentages describe a simulated field. [Balance](/docs/balance) gives each measured form equal weight."
       }
     ]
@@ -187,17 +187,21 @@ export const guides: Guide[] = [
       },
       {
         title: "Which form limits the field?",
-        text: "**Peak pressure** rises when a form wins often, wins decisively, and has few counters. The goal is 50% or less. Select a form under **Highest pressure** to inspect its losses. A counter must beat that form and score at least 45% of the possible points across the measured forms."
+        text: "**Peak pressure** rises when a form wins often, wins decisively, and has few counters. The goal is 50% or less. Select a form under **Highest pressure** to see the battles that it loses. A counter must beat that form and score at least 45% of the possible points across the measured forms."
       },
       {
         title: "How severe are counter cycles?",
-        text: "In a cycle, A beats B, B beats C, and C beats A. **Cycle exposure** uses the weakest win in each cycle and zero for other groups of three. The goal is 4% or less. Select a pair under **Counter cycles** to check both ratings."
+        text: "In a cycle, A beats B, B beats C, and C beats A. **Cycle exposure** uses the weakest win in each cycle and zero for other groups of three. The goal is 4% or less. The examples under **Counter cycles** use the highest-ranked forms. Select a pair to check both ratings."
+      },
+      {
+        title: "Does the shield count change the result?",
+        text: "The measures use the count in **Matchup shields**. Select **Compare 0, 1 and 2 shields** to see the measures at each count. A cup can meet the targets at one count and miss them at another."
       },
       {
         title: "Test an alternative",
         steps: [
-          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of up to 10 edits. An edit bans a species, bans all Shadow or Mega forms, or admits one form by exception. Studio keeps your types and bans and adds at most three exceptions.",
-          "Read the first alternative. If a result meets all three targets, Studio puts the one with the fewest edits first. If not, the first result gives the most for its size. Check the number of original species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. Open **Rule experiments** to see the order of the edits.",
+          "Select **Save revision** to keep the original rules. In **Optimize**, set the maximum number of edits. Add the Pokémon that must stay to **Never ban**. Turn on **Keep Shadow forms** if the cup needs them. Select **Test changes**. Studio ranks the draft and tests combinations of edits. An edit bans a species, bans all Shadow or Mega forms, or admits one form by exception. Studio keeps your types and bans and adds at most three exceptions.",
+          "Read the first alternative. If a result meets all three targets, Studio puts the one with the fewest edits first. If not, the first result gives the most for its number of edits. Its name is **Best** only if it meets more targets. Check the forms and species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. **Effect of each edit** shows what each edit adds. **Alternatives** shows all results in one table.",
           "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
           "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
         ],
@@ -325,7 +329,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Test changes offline",
-        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, and the stop reason. Use `prepare-pvprank` to check the rules locally without sending a draft.",
+        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, the effect of each edit, and the stop reason. Add `--max-edits`, `--never-ban`, or `--keep-shadows` to limit the search. Use `shields` to get the balance at 0, 1, and 2 shields. Use `prepare-pvprank` to check the rules locally without sending a draft.",
         code: "./pvprank-studio optimize examples/willpower.json > trials.json\n./pvprank-studio prepare-pvprank examples/willpower.json"
       }
     ]

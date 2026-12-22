@@ -70,8 +70,42 @@ pub struct Report {
     pub hard_cycles: u64,
     pub cycle_exposure: Option<f64>,
     pub threats: Vec<Threat>,
+    pub variety: Variety,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub matrix: Vec<Vec<i32>>,
+}
+
+/// How varied the measured forms are. This is a count, not a target.
+#[derive(Debug, Serialize)]
+pub struct Variety {
+    /// Each Pokédex number counts once.
+    pub species: usize,
+    /// The most common type first. A form with two types counts for both.
+    pub types: Vec<TypeCount>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TypeCount {
+    pub name: String,
+    pub forms: usize,
+}
+
+fn variety(gm: &GameMaster, measured: &[Threat]) -> Variety {
+    let forms = || measured.iter().filter_map(|t| gm.pokemon_by_id(&t.id));
+    let mut types: Vec<_> = Type::ALL
+        .iter()
+        .filter(|t| **t != Type::None)
+        .map(|t| TypeCount {
+            name: t.as_str().to_owned(),
+            forms: forms().filter(|p| p.types.contains(t)).count(),
+        })
+        .filter(|t| t.forms > 0)
+        .collect();
+    types.sort_by_key(|t| std::cmp::Reverse(t.forms));
+    Variety {
+        species: forms().map(|p| p.dex).collect::<HashSet<_>>().len(),
+        types,
+    }
 }
 
 impl Report {
@@ -203,6 +237,7 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
         forecast: forecast::forecast(&matrix),
         matrix,
         measured: summary.measured,
+        variety: variety(gm, &summary.threats),
         hard_pairs: summary.hard_pairs,
         pairs: summary.pairs,
         threats: summary.threats,
@@ -211,6 +246,20 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
         hard_cycles: summary.hard_cycles,
         cycle_exposure: summary.cycle_exposure,
     })
+}
+
+/// The balance that `analyze` gives at 0, 1 and 2 shields per side.
+pub fn shield_balances(draft: &Draft) -> Result<[Balance; 3], String> {
+    let gm = snapshot()?;
+    let at = |shields| {
+        let draft = Draft {
+            shields,
+            ..draft.clone()
+        };
+        let battles = battle(gm, &setup(gm, &draft)?)?;
+        Ok::<_, String>(metrics::metrics(&battles.ids, &battles.matrix).balance())
+    };
+    Ok([at(0)?, at(1)?, at(2)?])
 }
 
 #[derive(Serialize)]

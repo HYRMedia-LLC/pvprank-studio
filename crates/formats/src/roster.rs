@@ -5,6 +5,7 @@ use super::{
 use pvpoke_rust::pokemon::Pokemon;
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
+use std::collections::{HashMap, HashSet};
 
 // Keep whole costs as JSON integers so existing project digests stay valid.
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -153,7 +154,7 @@ impl TeamRules {
         };
         let all: Vec<_> = members.iter().collect();
         if self.unique_dex {
-            let mut seen = std::collections::HashSet::new();
+            let mut seen = HashSet::new();
             for p in members {
                 if p.data.dex > 0 && seen.insert(p.data.dex) {
                     let same: Vec<_> = members
@@ -352,4 +353,50 @@ pub fn check_roster(
     }
     result.legal = violations.is_empty();
     Ok(result)
+}
+
+/// Forms that each legal roster needs some of.
+#[derive(Debug)]
+pub struct Need {
+    /// The forms, each with a group. A roster can use one form of each group.
+    pub forms: HashMap<String, usize>,
+    pub count: usize,
+}
+
+impl Need {
+    /// Whether the forms are enough.
+    pub fn met(&self) -> bool {
+        self.forms.values().collect::<HashSet<_>>().len() >= self.count
+    }
+}
+
+/// What the forms `ids` of a cup must supply for a legal roster: six species, and the minimum of
+/// each limit of the team rules. Point budgets, maximums and factions are not here.
+pub fn roster_needs(draft: &Draft, ids: &[String]) -> Result<Vec<Need>, String> {
+    let gm = snapshot()?;
+    let team = ids
+        .iter()
+        .map(|id| build(gm, draft, id))
+        .collect::<Result<Vec<_>, _>>()?;
+    let dex = |p: &Pokemon<'_>| p.data.dex as usize;
+    let mut needs = vec![Need {
+        forms: ids.iter().cloned().zip(team.iter().map(dex)).collect(),
+        count: 6,
+    }];
+    let Some(advanced) = &draft.advanced else {
+        return Ok(needs);
+    };
+    let unique_dex = advanced.roster.as_ref().is_some_and(|r| r.unique_dex);
+    let rules = [&advanced.roster, &advanced.selected].into_iter().flatten();
+    for limit in rules.flat_map(|r| &r.limits) {
+        let forms = ids.iter().zip(&team).enumerate();
+        needs.push(Need {
+            forms: forms
+                .filter(|(_, (_, p))| limit.filter.matches(gm, p))
+                .map(|(i, (id, p))| (id.clone(), if unique_dex { dex(p) } else { i }))
+                .collect(),
+            count: usize::from(limit.min.unwrap_or(0)),
+        });
+    }
+    Ok(needs)
 }
