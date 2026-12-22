@@ -484,6 +484,9 @@ impl Studio {
         self.page = 0;
         self.selected.clear();
         self.run = None;
+        self.search_options = Options::default();
+        self.never_ban_error.clear();
+        set_text(&mut self.never_ban, "");
         self.previous = previous;
         if id.is_none() {
             self.pinned = None;

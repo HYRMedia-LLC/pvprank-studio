@@ -14,6 +14,7 @@ use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
 use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
 use studio_formats::{Draft, export_pvpoke, import_pvpoke, league};
 use studio_library::{Library, MAX_PROJECT_BYTES};
+use studio_optimizer::{MAX_EDITS, Options, forms_to_keep, optimize_with_report};
 
 #[derive(Parser)]
 #[command(
@@ -37,7 +38,21 @@ enum Operation {
     /// Compare the same diagnostics across two drafts.
     Compare { original: PathBuf, revised: PathBuf },
     /// Search for rule edits that meet all three experimental balance targets.
-    Optimize { file: PathBuf },
+    Optimize {
+        file: PathBuf,
+        /// The largest number of rule edits in a result.
+        #[arg(long, default_value_t = MAX_EDITS as u8, value_parser = clap::value_parser!(u8).range(1..=MAX_EDITS as i64))]
+        max_edits: u8,
+        /// Names or form IDs that the search must not ban, separated by commas. A name also
+        /// protects its Shadow form, but not from a ban on all Shadow forms.
+        #[arg(long, value_name = "NAMES")]
+        never_ban: Option<String>,
+        /// Do not test a ban on all Shadow forms.
+        #[arg(long)]
+        keep_shadows: bool,
+    },
+    /// Give the balance measures at 0, 1 and 2 shields per side.
+    Shields { file: PathBuf },
     /// Convert supported PvPoke Custom Rankings settings into a Studio draft. The low performer
     /// filter of the settings is always on in Studio, as on PvPRank.
     ImportPvpoke {
@@ -190,15 +205,31 @@ fn run(command: Operation) -> Result<(), String> {
                 &json!({"source":source,"original":summary(&a,&left),"revised":summary(&b,&right),"changes":changes}),
             )
         }
-        Operation::Optimize { file } => {
+        Operation::Optimize {
+            file,
+            max_edits,
+            never_ban,
+            keep_shadows,
+        } => {
             let draft = draft(&file)?;
-            let (report, search) = studio_optimizer::optimize_with_report(&draft)?;
+            let options = Options {
+                max_edits: max_edits.into(),
+                never_ban: forms_to_keep(&never_ban.unwrap_or_default())?,
+                keep_shadows,
+            };
+            let (report, search) = optimize_with_report(&draft, &options)?;
             write(
                 &json!({"source":source,"draft":draft,"balance":report.balance,
                 "trials":search.trials,"stop":search.stop,"improved":search.improved,
                 "tested":search.tested,"editLimit":search.edit_limit,
-                "originalSpecies":search.original_species}),
+                "originalSpecies":search.original_species,
+                "originalForms":search.original_forms}),
             )
+        }
+        Operation::Shields { file } => {
+            let draft = draft(&file)?;
+            let balances = studio_analysis::shield_balances(&draft)?;
+            write(&json!({"source":source,"draft":draft,"balances":balances}))
         }
         Operation::PreparePvprank { file } => {
             write(&studio_formats::prepare_pvprank(&draft(&file)?)?)

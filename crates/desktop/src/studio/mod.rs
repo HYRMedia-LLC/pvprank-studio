@@ -23,12 +23,12 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
-use studio_analysis::{Report, Role};
+use studio_analysis::{Balance, Report, Role};
 use studio_exchange::publication::State as Remote;
 use studio_exchange::{Community, Published};
 use studio_formats::{Draft, MoveOverride};
 use studio_library::Revision;
-use studio_optimizer::{Progress, Search};
+use studio_optimizer::{Options, Progress, Search};
 
 use crate::draft::{Editor, blank, edit, inputs};
 use crate::updates::Offer;
@@ -222,6 +222,8 @@ impl Default for Publication {
 #[derive(Clone, Copy)]
 pub struct AppliedTrial {
     pub edits: usize,
+    pub forms: usize,
+    pub original_forms: usize,
     pub retained_species: usize,
     pub original_species: usize,
     pub species: usize,
@@ -400,6 +402,13 @@ pub struct Studio {
     pub trial_index: Option<usize>,
     pub show_targets: bool,
     pub applied_trial: Option<AppliedTrial>,
+    /// What the next search can do.
+    pub search_options: Options,
+    pub never_ban: TextEdit,
+    pub never_ban_error: String,
+    /// The balance of the current run at 0, 1 and 2 shields.
+    pub shield_balances: Option<[Balance; 3]>,
+    pub comparing_shields: bool,
 
     // The inspector.
     pub details: bool,
@@ -532,6 +541,11 @@ impl Studio {
             trial_index: Some(0),
             show_targets: false,
             applied_trial: None,
+            search_options: Options::default(),
+            never_ban: TextEdit::default(),
+            never_ban_error: String::new(),
+            shield_balances: None,
+            comparing_shields: false,
             details: false,
             selected: String::new(),
             opponent: String::new(),
