@@ -282,7 +282,7 @@ export const guides: Guide[] = [
         title: "Review the public result",
         text: "PvPRank chooses its own moves and battle settings. Studio blocks publication during an active ranking run or if the eligible forms differ. If the remote draft changes, review it again.",
         steps: [
-          "Check the rank and move changes. If your rules are the same as a league or an official cup, Studio shows no changes, because PvPRank ranks a published format as a custom format. Review any eligible forms below the Leads cutoff. Select **Preview official rankings** to inspect the official result.",
+          "Check the rank and move changes. If your local run used the ranking data of a league or an official cup, Studio shows no changes, because PvPRank ranks a published format as a custom format. Review any eligible forms below the Leads cutoff. Select **Preview official rankings** to inspect the official result.",
           "Enter a **Public URL ending**. Select **Review publication**. Check the account, revision, ranking set, and URL.",
           "Publication lets anyone view and download the format. Select **Confirm publication** only when you are ready to share it. Otherwise, select **Cancel**.",
           "After publication, select **Open public page**. Use **Manage format on PvPRank** to change or unpublish the format."

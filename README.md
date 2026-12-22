@@ -116,7 +116,7 @@ The service must support Studio connections and private drafts. Local checks wor
 4. Select **Check connection**. Check the account name. You need Editor access.
 5. Select **Stage private draft & rank**. This sends the name and rules and uses a ranking run from your quota.
 6. Select **Refresh status**. Compare the ranking on PvPRank with the local Leads list and moves. Use **Preview official rankings** to inspect the set.
-   If your rules are the same as a league or an official cup, Studio does not compare the ranks, because PvPRank ranks your format as a custom format. Use the preview to inspect the result.
+   If your local run used the ranking data of a league or an official cup, Studio does not compare the ranks, because PvPRank ranks your format as a custom format. Use the preview to inspect the result.
 7. Enter the public URL ending. Select **Review publication**. Check the account, revision and URL before you select **Confirm publication**.
 
 Studio lists eligible forms below the Leads cutoff separately.
