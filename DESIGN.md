@@ -58,7 +58,7 @@ components:
     width: "168px"
     typography: "{typography.body}"
   ranking-row:
-    height: "54px"
+    height: "36px"
     rounded: "{rounded.row}"
     typography: "{typography.body}"
   rule-group:
@@ -83,5 +83,5 @@ Use the system font for labels. Align ranks and scores to the right in a monospa
 
 - [New format](crates/desktop/src/ui/start.rs) starts with the league. Open a saved cup directly in the [workspace](crates/desktop/src/ui/workspace.rs).
 - [Rule controls](crates/desktop/src/ui/rules.rs) show type choices and form suggestions. Use the form ID to distinguish identical names.
-- [Rankings](crates/desktop/src/ui/rankings.rs) keep each row selectable. Preserve a pinned result when the user opens a revision.
+- [Rankings](crates/desktop/src/ui/rankings.rs) keep each row selectable. **Tab** goes to the list one time. Arrow keys move in it. Preserve a pinned result when the user opens a revision.
 - Use the [Rune Kit controls](crates/desktop/src/ui/mod.rs) for focus and keyboard input.
