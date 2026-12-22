@@ -28,7 +28,7 @@ pub fn overview(v: &V) -> El {
         &lines,
         None,
     );
-    let surveys = v.app.team.surveys.iter().flat_map(|(_, surveys)| surveys);
+    let surveys = v.app.team.surveys.iter().flatten();
     let problems: Vec<_> = surveys.flat_map(|s| &s.problems).collect();
     if lines.is_empty() || problems.is_empty() {
         return row;
@@ -68,7 +68,7 @@ fn amount(v: &V, key: &str, state: &NumberFieldState, amount: Amount, label: &st
         .decimals(2)
         .allow_empty(false)
         .stepper(true)
-        .width(Some(96.0))
+        .width(Some(88.0))
         .label(label)
         .on_edit(access)
         .on_commit(move |s: &mut Studio, value| s.set_amount(amount, value));
@@ -234,7 +234,9 @@ fn search(v: &V, prompt: &str) -> Vec<El> {
         .radius(6.0)
         .label(format!("Add {words}"))
     });
-    out.push(col().w_full().children(rows));
+    if rows.len() > 0 {
+        out.push(col().w_full().children(rows));
+    }
     out
 }
 
@@ -312,6 +314,11 @@ fn limit_range(v: &V, i: usize, rules: &TeamRules) -> El {
     center().gap(6.0).children(out)
 }
 
+/// The number of forms in a rule, with a mark until the count is known.
+fn forms_of(n: Option<usize>) -> String {
+    format!("{} forms", n.map_or("…".into(), count))
+}
+
 fn limits(v: &V, rules: &TeamRules) -> El {
     let app = v.app;
     let survey = app.team.survey();
@@ -330,7 +337,7 @@ fn limits(v: &V, rules: &TeamRules) -> El {
             range(limit.min, limit.max)
         );
         let forms = survey.and_then(|s| s.limits.get(i));
-        let mut detail = forms.map_or_else(String::new, |n| format!("{} forms", count(*n)));
+        let mut detail = forms_of(forms.copied());
         if limit.name.is_some() {
             detail = format!("{pool}  ·  {detail}");
         }
@@ -385,10 +392,7 @@ fn costs(v: &V, rules: &TeamRules) -> El {
     for (i, tier) in rules.points.iter().enumerate() {
         let item = TeamItem::Cost(i);
         let words = format!("{}: {}", points(tier.cost), tier.filter.describe());
-        let mut detail = vec![];
-        if let Some(n) = survey.and_then(|s| s.points.get(i)) {
-            detail.push(format!("{} forms", count(*n)));
-        }
+        let mut detail = vec![forms_of(survey.and_then(|s| s.points.get(i)).copied())];
         if let Some(n) = rules.most(tier.cost, team.team.size()) {
             detail.push(format!("{n} per team"));
         }
@@ -416,19 +420,23 @@ fn costs(v: &V, rules: &TeamRules) -> El {
     if team.open == Some(TeamItem::Cost(end)) {
         out.push(opened(v, search(v, "Which Pokémon have the new cost?")));
     }
-    let others = survey.map_or_else(String::new, |s| format!("{} forms", count(s.others)));
-    out.push(center().children([
-        note(k, "Each other Pokémon costs"),
-        amount(
-            v,
-            "others",
-            &team.others,
-            Amount::Others,
-            "Cost of each other Pokémon",
-        ),
-        spacer(),
-        note(k, others),
-    ]));
+    let others = forms_of(survey.map(|s| s.others));
+    out.push(
+        center().children([
+            col()
+                .grow(1.0)
+                .shrink()
+                .gap(2.0)
+                .children([note(k, "Each other Pokémon costs"), note(k, others)]),
+            amount(
+                v,
+                "others",
+                &team.others,
+                Amount::Others,
+                "Cost of each other Pokémon",
+            ),
+        ]),
+    );
     section(v, out)
 }
 

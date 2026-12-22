@@ -395,7 +395,7 @@ pub fn species_editor(v: &V) -> El {
     let index = app.species_index.min(found.len().saturating_sub(1));
     let mut out = vec![
         kind(app, k, &draft),
-        center().children([
+        center().gap(6.0).children([
             search(app, k, &found, index),
             button(k, "quick-add", "Quick add")
                 .variant(ButtonVariant::Outline)

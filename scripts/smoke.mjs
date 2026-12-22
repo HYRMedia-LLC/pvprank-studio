@@ -302,7 +302,7 @@ function checkSearch(report) {
 }
 
 // The conditions and the team rules are sentences. The number on a choice is the change in the forms.
-function checkRules() {
+function checkRules(report) {
   const open = click(1.5, "edit-conditions")
   const field = conditions => {
     const draft = read("examples/willpower.json")
@@ -318,7 +318,8 @@ function checkRules() {
   ], 3.6).has("334")
 
   const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter")]
-  render("team-limit", limit, 3.8).has("Steel: at most 1")
+  const steel = report.rows.filter(row => row.types.includes("steel")).length
+  render("team-limit", limit, 5).has("Steel: at most 1", steel + " forms")
   const level = render("level-cap", [click(1.5, "level-trigger"), click(2, "option0")], 2.8)
   level.has("Level 40")
 }
@@ -401,7 +402,7 @@ try {
   checkComparison()
   checkBan()
   checkSearch(base.report)
-  checkRules()
+  checkRules(base.report)
   checkMatchups(base)
   const format = resolve("examples/pvprank.json")
   const nightfall = cli(["import-pvprank", format])

@@ -274,7 +274,7 @@ pub fn conditions(v: &V) -> El {
             true,
             toggle,
             None,
-            vec![center().h(28.0).children(head)],
+            vec![center().h(28.0).pr(8.0).children(head)],
         )
         .key(format!("condition-group-{i}"))
         .w_full()

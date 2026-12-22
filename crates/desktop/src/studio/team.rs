@@ -5,7 +5,7 @@ use rune_kit::NumberFieldState;
 use studio_formats::conditions::find;
 use studio_formats::quick_add::match_names;
 use studio_formats::team::{Survey, Team, survey};
-use studio_formats::{Filter, Limit, PointValue, TeamRules};
+use studio_formats::{Draft, Filter, Limit, PointValue, TeamRules};
 
 use super::quick_add::one_line;
 use super::{RuleSection, Screen, Studio, is_list, set_text};
@@ -82,14 +82,15 @@ pub struct TeamEditor {
     pub budget: NumberFieldState,
     pub others: NumberFieldState,
     pub cost: NumberFieldState,
-    /// For the rules of each team, with the version of the draft.
-    pub surveys: Option<(u64, [Survey; 2])>,
-    surveying: Option<u64>,
+    /// For the rules of each team.
+    pub surveys: Option<[Survey; 2]>,
+    /// The draft of the last survey. The rules version stays the same after an edit of a team rule.
+    surveyed: Option<Draft>,
 }
 
 impl TeamEditor {
     pub fn survey(&self) -> Option<&Survey> {
-        let (_, surveys) = self.surveys.as_ref()?;
+        let surveys = self.surveys.as_ref()?;
         Some(&surveys[usize::from(self.team == Team::Three)])
     }
 }
@@ -359,23 +360,23 @@ impl Studio {
         }
         let shown = self.screen == Screen::Workspace && self.inspector.open && !self.details;
         let teams = [Team::Six, Team::Three];
-        let draft = &self.editor.draft;
+        let draft = self.draft();
         let open = self.rule_section == Some(RuleSection::Team);
-        let used = teams.map(|t| t.rules(draft) != TeamRules::default());
-        if !shown || !(open || used.contains(&true)) || self.team.surveying == Some(self.version) {
+        let used = teams.map(|t| t.rules(&draft) != TeamRules::default());
+        if !shown || !(open || used.contains(&true)) || self.team.surveyed.as_ref() == Some(&draft)
+        {
             return;
         }
-        let version = self.version;
-        self.team.surveying = Some(version);
-        let draft = self.draft();
+        self.team.surveyed = Some(draft.clone());
+        let of = draft.clone();
         self.spawn(
             move || {
                 let [six, three] = teams.map(|team| survey(&draft, team));
                 Ok::<_, String>([six?, three?])
             },
             move |s, surveys, _| {
-                if s.version == version {
-                    s.team.surveys = surveys.ok().map(|surveys| (version, surveys));
+                if s.team.surveyed.as_ref() == Some(&of) {
+                    s.team.surveys = surveys.ok();
                 }
             },
         );

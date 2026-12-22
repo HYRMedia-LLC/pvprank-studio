@@ -15,7 +15,7 @@ const NAME: f32 = 148.0;
 const RECORD: f32 = 58.0;
 const AVERAGE: f32 = 48.0;
 const GAP: f32 = 5.0;
-const HEAD: f32 = 104.0;
+const HEAD: f32 = 88.0;
 /// The width of the columns that stay in place.
 const FIXED: f32 = TICK + RANK + NAME + RECORD + AVERAGE + 5.0 * GAP + 4.0;
 
@@ -553,7 +553,7 @@ impl Grid<'_> {
     }
 
     fn panel(&self, children: Vec<El>) -> El {
-        col().key("core").w_full().gap(8.0).children(children)
+        col().key("core").w_full().gap(6.0).children(children)
     }
 }
 
@@ -736,7 +736,6 @@ pub fn matchups(v: &V, run: &Run) -> El {
         return col().w_full().grow(1.0).min_h(0.0).gap(12.0).children(out);
     }
     out.push(grid.view());
-    out.push(spacer().min_h(0.0));
     out.push(line(k));
     out.push(match matrix {
         Some(matrix) => grid.core_panel(matrix),
@@ -746,5 +745,5 @@ pub fn matchups(v: &V, run: &Run) -> El {
         )
         .role("status"),
     });
-    col().w_full().grow(1.0).min_h(0.0).gap(12.0).children(out)
+    col().w_full().grow(1.0).min_h(0.0).gap(10.0).children(out)
 }
