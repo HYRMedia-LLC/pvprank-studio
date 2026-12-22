@@ -19,7 +19,7 @@ use pvpoke_rust::{
 };
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use studio_formats::{Draft, form_name, setup, snapshot};
+use studio_formats::{Draft, engine_error, form_name, setup, snapshot};
 
 pub const METHOD: &str = "quick-v3";
 /// Methods of saved revisions that this build can open. A revision keeps only rules, so an older
@@ -161,7 +161,8 @@ struct Battle {
 }
 
 fn battle(gm: &GameMaster, config: &Config) -> Result<Battle, String> {
-    let result = ranker::run(gm, config, RunOptions { matrix: true }).map_err(|e| e.to_string())?;
+    let result =
+        ranker::run(gm, config, RunOptions { matrix: true }).map_err(|e| engine_error(&e))?;
     let scenario = result
         .scenarios
         .into_iter()

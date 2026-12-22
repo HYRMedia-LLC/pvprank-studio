@@ -1,6 +1,6 @@
 use super::{
     Draft, Filter, GameMaster, Type, eligibility::build, eligible, quick_add::match_names, range,
-    snapshot, unique, validate_type,
+    snapshot, team::Team, unique, validate_type,
 };
 use pvpoke_rust::pokemon::Pokemon;
 use serde::{Deserialize, Serialize};
@@ -85,6 +85,16 @@ pub struct RosterCheck {
     pub points: f64,
     pub members: Vec<Member>,
     pub violations: Vec<String>,
+}
+
+/// Whether a sum of costs is over the budget. A sum of decimal costs has a small rounding error.
+pub(super) fn over(points: f64, budget: f64) -> bool {
+    points - budget > 8.0 * f64::EPSILON * points
+}
+
+/// A sum of costs without its rounding error.
+pub(super) fn tidy(points: f64) -> f64 {
+    (points * 1e6).round() / 1e6
 }
 
 /// A member of a checked roster.
@@ -173,10 +183,11 @@ impl TeamRules {
         }
         let points: f64 = members.iter().map(|p| self.cost(gm, p)).sum();
         if let Some(PointValue(budget)) = self.budget
-            && points - budget > 8.0 * f64::EPSILON * points
+            && over(points, budget)
         {
             violations.push(format!(
-                "The {label} costs {points} points. The budget is {budget}."
+                "The {label} costs {} points. The budget is {budget}.",
+                tidy(points)
             ));
         }
         for limit in &self.limits {
@@ -252,8 +263,10 @@ fn repeated(ids: &[String]) -> Option<&String> {
     ids.iter().find(|id| !seen.insert(*id))
 }
 
-/// The form of each ID or name. A name without a form becomes a violation.
-fn named(gm: &GameMaster, names: &[String], violations: &mut Vec<String>) -> Vec<String> {
+/// The form of each ID or name, and the number of entries. A name without a form becomes a
+/// violation. An empty name is not an entry.
+fn named(gm: &GameMaster, names: &[String], violations: &mut Vec<String>) -> (Vec<String>, usize) {
+    let before = violations.len();
     let mut ids = vec![];
     for name in names {
         if gm
@@ -270,7 +283,8 @@ fn named(gm: &GameMaster, names: &[String], violations: &mut Vec<String>) -> Vec
             }
         }
     }
-    ids
+    let entries = ids.len() + violations.len() - before;
+    (ids, entries)
 }
 
 /// Checks the forms in `roster`, and the three that a player selects from it. Each entry is a form
@@ -288,10 +302,8 @@ pub fn check_roster(
     let pool = eligible(draft)?;
     let mut result = RosterCheck::default();
     let violations = &mut result.violations;
-    let six = roster.len() == 6;
-    let three = selected.len() == 3;
-    let roster = &named(gm, roster, violations);
-    if !six {
+    let (roster, entries) = &named(gm, roster, violations);
+    if *entries != 6 {
         violations.push("Enter exactly six forms for the roster.".into());
     }
     if let Some(id) = repeated(roster) {
@@ -320,13 +332,13 @@ pub fn check_roster(
                 points: rules.cost(gm, p),
             })
             .collect();
-        result.points = result.members.iter().map(|m| m.points).sum();
+        result.points = tidy(result.members.iter().map(|m| m.points).sum());
     }
 
-    if !selected.is_empty() {
-        let before = violations.len();
-        let selected = &named(gm, selected, violations);
-        if !three {
+    let before = violations.len();
+    let (selected, entries) = &named(gm, selected, violations);
+    if *entries > 0 {
+        if *entries != 3 {
             violations.push("Select exactly three forms or leave the selection empty.".into());
         }
         if let Some(id) = repeated(selected) {
@@ -367,6 +379,22 @@ impl Need {
     /// Whether the forms are enough.
     pub fn met(&self) -> bool {
         self.forms.values().collect::<HashSet<_>>().len() >= self.count
+    }
+}
+
+impl Draft {
+    /// Whether a search of both drafts has the same results. The search uses the limits of the
+    /// team rules, but not the name, the costs and the factions.
+    pub fn same_search(&self, other: &Self) -> bool {
+        let limits = |draft: &Self| {
+            [Team::Six, Team::Three].map(|team| {
+                let rules = team.rules(draft);
+                let minimums = rules.limits.into_iter().filter(|l| l.min.is_some());
+                let needs: Vec<_> = minimums.map(|l| (l.filter, l.min)).collect();
+                (rules.unique_dex && !needs.is_empty(), needs)
+            })
+        };
+        self.same_results(other) && limits(self) == limits(other)
     }
 }
 

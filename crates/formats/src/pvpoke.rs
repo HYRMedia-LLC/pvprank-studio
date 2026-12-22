@@ -1,4 +1,8 @@
-use super::{Draft, Filter as Rules, MoveOverride, conditions::by_kind, eligible, snapshot};
+use super::{
+    Draft, Filter as Rules, MoveOverride,
+    conditions::{by_kind, joined},
+    eligible, engine_error, snapshot,
+};
 use pvpoke_rust::{
     damage::Type,
     gamemaster::{Cup, Filter, FilterType, GameMaster},
@@ -244,12 +248,7 @@ impl Rule {
                     .collect())
             }
         };
-        let mut any = any?;
-        match any.len() {
-            0 => Err(format!("The {} filter has no values.", self.label())),
-            1 => Ok(any.remove(0)),
-            _ => Ok(Rules::Or(any)),
-        }
+        joined(any?, Rules::Or).ok_or_else(|| format!("The {} filter has no values.", self.label()))
     }
 
     /// The PvPoke filter for `condition`, or `None` if PvPoke has none.
@@ -460,11 +459,7 @@ fn apply(draft: &mut Draft, include: &[Rule], exclude: &[Rule]) -> Result<(), St
                         _ => tags.push(Rules::Tag(tag)),
                     }
                 }
-                match tags.len() {
-                    0 => {}
-                    1 => conditions.push(Rules::Not(tags.remove(0).into())),
-                    _ => conditions.push(Rules::Not(Rules::Or(tags).into())),
-                }
+                conditions.extend(joined(tags, Rules::Or).map(|tags| Rules::Not(tags.into())));
             }
             _ => conditions.push(Rules::Not(rule.condition()?.into())),
         }
@@ -478,11 +473,7 @@ fn apply(draft: &mut Draft, include: &[Rule], exclude: &[Rule]) -> Result<(), St
         list.retain(|name| seen.insert(name.clone()));
     }
     if !conditions.is_empty() {
-        draft.advanced.get_or_insert_default().eligibility = Some(if conditions.len() == 1 {
-            conditions.remove(0)
-        } else {
-            Rules::And(conditions)
-        });
+        draft.advanced.get_or_insert_default().eligibility = joined(conditions, Rules::And);
     }
     Ok(())
 }
@@ -506,7 +497,7 @@ fn permitted(
     };
     let mut config = ranker::custom_config(cup, draft.cp, Some(vec![]), vec![]);
     config.exclude_low = Some(false);
-    let list = ranker::pokemon_list(gm, &config).map_err(|e| e.to_string())?;
+    let list = ranker::pokemon_list(gm, &config).map_err(|e| engine_error(&e))?;
     Ok(list.into_iter().collect())
 }
 
@@ -564,6 +555,9 @@ pub fn import_pvpoke(json: &str) -> Result<Converted<Draft>, String> {
         return Err("Use 0 or 1 for excludeLowPokemon.".into());
     }
     let mut notes = vec![];
+    if s.exclude_low_pokemon == 0 {
+        notes.push("These settings keep the low performers in the PvPoke list. Studio gives them no rank, but their matchups stay.".into());
+    }
     if s.overrides
         .iter()
         .any(|m| m.weight.is_some_and(|w| w != 1.0))
@@ -632,10 +626,10 @@ pub fn export_pvpoke(draft: &Draft) -> Result<Converted<String>, String> {
             groups.push("Shadow and XS exceptions");
         }
         if rules.roster.is_some() {
-            groups.push("roster rules");
+            groups.push("team rules");
         }
         if rules.selected.is_some() {
-            groups.push("selected team rules");
+            groups.push("team rules for the selected three");
         }
         if !groups.is_empty() {
             return Err(format!(

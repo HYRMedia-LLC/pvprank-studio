@@ -8,7 +8,7 @@ use studio_formats::{Filter, TeamRules, points, range};
 
 use super::conditions::choice_key;
 use super::*;
-use crate::studio::{Amount, Range, RuleSection, Studio, TeamItem, by_id, listed};
+use crate::studio::{Amount, Range, RuleSection, Studio, TeamItem, by_id};
 
 /// The most suggestions of each kind below the search.
 const FOUND: usize = 4;
@@ -147,7 +147,7 @@ fn suggestions(v: &V) -> Vec<(String, Vec<Filter>)> {
         return vec![];
     }
     if app.team_search_is_list() {
-        let (choices, _) = listed(text);
+        let (choices, _) = app.team.listed();
         return match choices.len() {
             0 => vec![],
             n => vec![(format!("Add {n} Pokémon and groups"), choices)],
@@ -207,7 +207,7 @@ fn search(v: &V, prompt: &str) -> Vec<El> {
     let mut out = vec![field];
     let text = &app.team.search.text;
     if app.team_search_is_list() {
-        let unknown = listed(text).1;
+        let unknown = app.team.listed().1;
         if !unknown.is_empty() {
             out.push(note(k, format!("No match: {}", unknown.join(", "))).role("status"));
         }

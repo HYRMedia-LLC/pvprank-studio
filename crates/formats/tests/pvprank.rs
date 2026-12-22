@@ -255,22 +255,57 @@ fn a_rule_that_pvprank_cannot_hold_has_its_name_in_the_error() {
     let group = serde_json::json!({"uniqueDex": true, "limits": [
         {"name": "Slow", "max": 1, "filter": {"move": "CHARM"}},
     ]});
-    let open = serde_json::json!({"uniqueDex": true, "limits": [
-        {"name": "Fairies", "min": 1, "filter": {"or": [{"type": "fairy"}]}},
-    ]});
     for (advanced, words) in [
         (
             serde_json::json!({"selected": {"uniqueDex": true}}),
             "the selected three. Use each species one time.",
         ),
         (serde_json::json!({"roster": group}), "\"knows Charm\""),
-        (serde_json::json!({"roster": open}), "\"Fairies\""),
         (
-            serde_json::json!({"roster": {"noSharedTypes": true}}),
-            "The rules of PvPRank: Use each species one time.",
+            serde_json::json!({"roster": {"points": [{"cost": 2, "filter": {"type": "fairy"}}]}}),
+            "2 points: Fairy.",
         ),
     ] {
         let error = prepare_pvprank(&draft(advanced)).unwrap_err();
         assert!(error.contains(words), "{error}");
+    }
+}
+
+/// The Team rules pane writes one choice without a list, and a name is optional.
+#[test]
+fn publication_completes_the_team_rules_of_the_editor() {
+    use studio_formats::{Draft, prepare_pvprank};
+    let mega = "Mega or Primal: at most 1.";
+    let unique = "Use each species one time.";
+    for (roster, added) in [
+        (
+            serde_json::json!({"limits": [{"max": 1, "filter": {"type": "dark"}}]}),
+            vec![unique, mega],
+        ),
+        (
+            serde_json::json!({"uniqueDex": true, "limits": [
+                {"min": 1, "filter": {"type": "dark"}}, {"max": 0, "filter": {"tag": "mega"}},
+            ]}),
+            vec!["Dark: 1 to 6."],
+        ),
+        (
+            serde_json::json!({"uniqueDex": true, "budget": 10,
+                "points": [{"cost": 2, "filter": {"baseForm": "medicham"}}]}),
+            vec![mega],
+        ),
+        (
+            serde_json::json!({"factions": [["dark"], ["psychic"]]}),
+            vec![unique, mega],
+        ),
+    ] {
+        let draft = Draft {
+            advanced: serde_json::from_value(serde_json::json!({ "roster": roster })).unwrap(),
+            ..Draft::default()
+        };
+        let proposal = prepare_pvprank(&draft).unwrap();
+        assert_eq!(proposal.added, added, "{roster}");
+        let again = prepare_pvprank(&proposal.draft).unwrap();
+        assert_eq!(again.draft, proposal.draft);
+        assert!(again.added.is_empty());
     }
 }

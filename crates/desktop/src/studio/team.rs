@@ -2,13 +2,14 @@
 
 use rune::TextEdit;
 use rune_kit::NumberFieldState;
+use std::sync::Arc;
 use studio_formats::conditions::find;
-use studio_formats::quick_add::match_names;
+use studio_formats::quick_add::NameMatch;
 use studio_formats::team::{Survey, Team, survey};
 use studio_formats::{Draft, Filter, Limit, PointValue, TeamRules};
 
-use super::quick_add::one_line;
-use super::{RuleSection, Screen, Studio, is_list, set_text};
+use super::quick_add::{Names, one_line};
+use super::{Editor, Naming, RuleSection, Screen, Studio, is_list, set_text};
 
 /// A rule with an editor of its own. The position after the last rule is a new rule, which enters
 /// the draft with its first choice.
@@ -77,6 +78,7 @@ pub struct TeamEditor {
     pub team: Team,
     pub open: Option<TeamItem>,
     pub search: TextEdit,
+    names: Names,
     pub index: usize,
     pub name: TextEdit,
     pub budget: NumberFieldState,
@@ -93,12 +95,17 @@ impl TeamEditor {
         let surveys = self.surveys.as_ref()?;
         Some(&surveys[usize::from(self.team == Team::Three)])
     }
+
+    /// The names in the search as filters, and the names without a match.
+    pub fn listed(&self) -> (Vec<Filter>, Vec<String>) {
+        listed(self.names.of(&self.search.text))
+    }
 }
 
 /// The names of a list as filters, and the names without a match.
-pub fn listed(text: &str) -> (Vec<Filter>, Vec<String>) {
+fn listed(names: Arc<Vec<NameMatch>>) -> (Vec<Filter>, Vec<String>) {
     let (mut filters, mut unknown) = (vec![], vec![]);
-    for name in match_names(text) {
+    for name in names.iter() {
         match name.form() {
             Ok(id) => filters.push(by_id(id)),
             Err(_) => {
@@ -106,7 +113,7 @@ pub fn listed(text: &str) -> (Vec<Filter>, Vec<String>) {
                 let group = groups.find(|f| f.describe().eq_ignore_ascii_case(&name.text));
                 match group {
                     Some(group) => filters.push(group),
-                    None => unknown.push(name.text),
+                    None => unknown.push(name.text.clone()),
                 }
             }
         }
@@ -131,9 +138,13 @@ impl Studio {
     pub fn edit_team(&mut self, change: impl FnOnce(&mut TeamRules)) {
         let mut rules = self.team_rules();
         change(&mut rules);
+        self.edit_rules(self.with_team(rules));
+    }
+
+    fn with_team(&self, rules: TeamRules) -> Editor {
         let mut editor = self.editor.clone();
         editor.draft = self.team.team.with(&editor.draft, rules);
-        self.edit_rules(editor);
+        editor
     }
 
     pub fn pick_team(&mut self, team: Team) {
@@ -145,8 +156,13 @@ impl Studio {
         self.team.open = item;
         self.team.index = 0;
         set_text(&mut self.team.search, "");
+        self.show_team_name();
+    }
+
+    /// Puts the name of the open rule in its field.
+    pub(super) fn show_team_name(&mut self) {
         let rules = self.team_rules();
-        let name = match item {
+        let name = match self.team.open {
             Some(TeamItem::Limit(i)) => rules.limits.get(i).and_then(|l| l.name.clone()),
             Some(TeamItem::Faction(i)) => rules.faction_names.get(i).cloned(),
             _ => None,
@@ -262,12 +278,13 @@ impl Studio {
     /// The designer typed in the name field of the open rule.
     pub fn team_item_renamed(&mut self) {
         let name = self.team.name.text.trim().to_owned();
-        let open = self.team.open;
-        self.edit_team(|rules| match open {
-            Some(TeamItem::Limit(i)) if i < rules.limits.len() => {
+        let Some(open) = self.team.open else { return };
+        let mut rules = self.team_rules();
+        match open {
+            TeamItem::Limit(i) if i < rules.limits.len() => {
                 rules.limits[i].name = Some(name).filter(|name| !name.is_empty());
             }
-            Some(TeamItem::Faction(i)) if i < rules.factions.len() => {
+            TeamItem::Faction(i) if i < rules.factions.len() => {
                 for n in rules.faction_names.len()..rules.factions.len() {
                     rules.faction_names.push((n + 1).to_string());
                 }
@@ -277,8 +294,9 @@ impl Studio {
                     name
                 };
             }
-            _ => {}
-        });
+            _ => return,
+        }
+        self.type_name(Naming::Rule(open), self.with_team(rules));
     }
 
     pub fn set_amount(&mut self, amount: Amount, value: Option<f64>) {
@@ -410,6 +428,23 @@ mod tests {
     }
 
     #[test]
+    fn the_letters_of_a_rule_name_are_one_undo_step() {
+        let mut s = studio();
+        s.open_team_item(Some(TeamItem::Limit(0)));
+        s.add_team_choices(&[Filter::Type("fire".into())]);
+        for text in ["H", "Ho", "Hot"] {
+            set_text(&mut s.team.name, text);
+            s.team_item_renamed();
+        }
+        assert_eq!(words(&s), ["Hot: at most 1. Fire."]);
+        s.undo();
+        assert_eq!(words(&s), ["Fire: at most 1."]);
+        assert_eq!(s.team.name.text, "");
+        s.redo();
+        assert_eq!(s.team.name.text, "Hot");
+    }
+
+    #[test]
     fn a_range_keeps_its_number_and_stays_in_order() {
         for (_, first) in Range::ALL {
             for (_, second) in Range::ALL {
@@ -436,7 +471,7 @@ mod tests {
         s.start_points();
         s.open_team_item(Some(TeamItem::Cost(0)));
         assert!(s.paste_team_choices("1. Medicham\n2. Azumarill\nFire\nZzyzx"));
-        let (choices, unknown) = listed(&s.team.search.text);
+        let (choices, unknown) = s.team.listed();
         assert_eq!(unknown, ["Zzyzx"]);
         s.add_team_choices(&choices);
         s.set_amount(Amount::Cost, Some(4.0));

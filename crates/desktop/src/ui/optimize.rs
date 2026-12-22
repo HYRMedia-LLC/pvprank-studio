@@ -6,8 +6,8 @@ use studio_analysis::Balance;
 use studio_optimizer::{MAX_EDITS, Options, Search, Stop, Trial};
 
 use super::balance::{
-    METRICS, comparison, difference, end, form_name, reading, roster_note, rule_changes,
-    select_trial, target_details, target_help, targets, test_button, text_label,
+    METRICS, comparison, difference, end, reading, roster_note, rule_changes, select_trial,
+    target_details, target_help, targets, test_button, text_label,
 };
 use super::*;
 use crate::draft::inputs;
@@ -273,7 +273,7 @@ fn search_options(v: &V, run: &Run) -> El {
     }
     if !options.never_ban.is_empty() {
         let kept = options.never_ban.iter().map(|id| {
-            let name = form_name(app, id);
+            let name = super::quick_add::name_of(app, id);
             let mut next = options.clone();
             next.never_ban.retain(|other| other != id);
             button(k, &format!("never-ban-remove-{id}"), format!("{name}  ×"))

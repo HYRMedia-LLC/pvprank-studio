@@ -21,7 +21,7 @@ pub use exchange::export_file;
 pub use publish::{Comparison, compared};
 pub use quick_add::{ListedName, TOP_RANKS, is_list};
 pub use studio_formats::quick_add::SpeciesList;
-pub use team::{Amount, Range, TeamEditor, TeamItem, by_id, listed};
+pub use team::{Amount, Range, TeamEditor, TeamItem, by_id};
 
 use rune::{AppHandle, Image, KeyEvent, TextEdit, Tx};
 use rune_kit::PaneState;
@@ -185,11 +185,20 @@ impl Default for Updates {
     }
 }
 
+/// The name that the designer types.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Naming {
+    Cup,
+    Rule(TeamItem),
+}
+
 /// What PvPRank accepts for the current rules.
 #[derive(Clone)]
 pub struct Proposal {
-    /// PvPRank needs roster changes first.
+    /// PvPRank needs other team rules first.
     pub changes: bool,
+    /// The team rules that PvPRank adds.
+    pub added: Vec<String>,
     pub draft: Draft,
     /// What PvPRank holds in another way.
     pub notes: Vec<String>,
@@ -378,7 +387,7 @@ pub struct Studio {
     pub saving: bool,
     pub save_error: String,
     /// The designer types a name. All its letters are one undo step.
-    renaming: bool,
+    renaming: Option<Naming>,
     /// The rules or the saved revision changed since Studio last kept the unsaved work.
     unkept: bool,
     pub rule_section: Option<RuleSection>,
@@ -398,7 +407,7 @@ pub struct Studio {
     pub condition_search: TextEdit,
     pub condition_counts: Option<Counts>,
     /// The request of the last count.
-    counting: Option<(u64, Option<usize>, String)>,
+    counting: Option<conditions::Key>,
     pub editing_moves: Option<MoveOverride>,
 
     // Runs and their results. `version` counts rule changes and runs; a result for an older
@@ -551,7 +560,7 @@ impl Studio {
             saved: None,
             saving: false,
             save_error: String::new(),
-            renaming: false,
+            renaming: None,
             unkept: false,
             rule_section: None,
             type_filter: TypeFilter::Types,
@@ -1045,6 +1054,7 @@ mod tests {
     fn a_late_proposal_for_old_rules_is_ignored() {
         let mut s = studio();
         let proposal = |name: &str| Proposal {
+            added: vec![],
             changes: false,
             draft: Draft {
                 name: name.into(),

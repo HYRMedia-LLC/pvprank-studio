@@ -315,14 +315,14 @@ export const guides: Guide[] = [
         text: "You can stop after the local checks. Online publication requires a PvPRank Editor account and a service that supports Studio connections and private drafts.",
         steps: [
           "Run the rankings. Open **Publish**. Check the cup name, eligible forms, and roster limits.",
-          "If Studio lists required changes, review them before you select **Apply team rules**. This changes your local draft and keeps the rankings.",
+          "If Studio lists required changes, review them before you select **Apply team rules**. PvPRank always needs one form of each species, a limit for Mega and Primal Pokémon, and a name for each limit. This changes your local draft and keeps the rankings.",
           "Select **Save revision locally** if shown. If the rankings are out of date, select **Run rankings**."
         ],
         note: "If the service is unavailable, [export a rulesheet](/docs/projects) for your event. If PvPRank cannot hold a rule, Studio names the rule and offers **Export rulesheet**."
       },
       {
         title: "Stage a private draft",
-        text: "Staging sends the cup name, eligibility rules, and roster rules to PvPRank. It uses one ranking run from your quota. Your local history, simulation settings, and rankings stay on your computer.",
+        text: "Staging sends the cup name, eligibility rules, and team rules to PvPRank. It uses one ranking run from your quota. Your local history, simulation settings, and rankings stay on your computer.",
         steps: [
           "Select **Sign in with Discord**. Enter the Studio code in the PvPRank browser window. Approve only a request you started.",
           "Select **Check connection**. Verify the account name. Access lasts 30 minutes for one new format.",

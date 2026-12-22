@@ -71,8 +71,8 @@ Select **Conditions** to permit or exclude a category, a generation, an evolutio
 Select **Team rules** to set limits, point costs and factions as sentences.
 **Rankings** shows the [official lists](SIMULATION.md#official-rankings): Overall, five roles and Consistency.
 Select a row to see moves and matchups. Select an opponent to see both ratings at 0, 1 and 2 shields.
-**Matchups** compares a group in a grid. Tick up to three Pokémon to see the opponents that this core does not beat.
 Select **Back to matchups** to see the list again. Select **Done** to close the details.
+**Matchups** compares a group in a grid. Tick up to three Pokémon to see the opponents that this core does not beat.
 Use **Choose moves** to set the attacks for a form.
 Studio keeps unsaved changes and restores them at the next start.
 Change the rules and select **Run rankings**. Open **Compare** to inspect changes.
@@ -153,7 +153,7 @@ Exit code 0 means that the command wrote its result, 1 that it failed, and 2 tha
 Use `analyze --matrix` to include every raw rating. Each axis follows the order of `report.rows`.
 Use `history ID` to write one saved draft. Use `-` for an input file to read JSON from standard input.
 Each analysis includes the engine revision, data digest, method, and draft.
-The [example drafts](examples) include basic, move, and roster rules.
+The [example drafts](examples) include basic, move, and team rules.
 
 ### Current limits
 

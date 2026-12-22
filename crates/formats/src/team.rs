@@ -1,6 +1,7 @@
 //! The team rules as a designer edits them, and what they do to the field of the cup.
 
 use super::conditions::{any, joined};
+use super::roster::{over, tidy};
 use super::{
     Advanced, Draft, Filter, PointRule, PointValue, TeamRules, eligibility, eligible, points,
     snapshot,
@@ -117,7 +118,8 @@ impl TeamRules {
     /// The most Pokémon with this cost that a team of `size` can have within the budget.
     pub fn most(&self, cost: PointValue, size: u8) -> Option<u8> {
         let (budget, floor) = (self.budget?.value(), self.floor.unwrap_or_default().value());
-        let fits = |n: &u8| f64::from(*n) * cost.value() + f64::from(size - n) * floor <= budget;
+        let sum = |n: u8| f64::from(n) * cost.value() + f64::from(size - n) * floor;
+        let fits = |n: &u8| !over(sum(*n), budget);
         (0..=size).rev().find(fits)
     }
 }
@@ -186,9 +188,10 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
         let mut costs = distinct(&mut costs.into_iter());
         costs.sort_by(f64::total_cmp);
         let least: f64 = costs.iter().take(size).sum();
-        if least > budget.value() {
+        if over(least, budget.value()) {
             survey.problems.push(format!(
-                "The cheapest team of {size} costs {least}. The budget is {}.",
+                "The cheapest team of {size} costs {}. The budget is {}.",
+                tidy(least),
                 points(budget)
             ));
         }
@@ -283,5 +286,31 @@ mod tests {
         assert!(rest.contains(&"The cheapest team of 6 costs 12. The budget is 10 points.".into()));
         assert!(rest.contains(&"No faction has 6 Pokémon in this cup.".into()));
         assert_eq!(survey(&source, Team::Three).unwrap().problems, [""; 0]);
+    }
+
+    #[test]
+    fn a_sum_of_decimal_costs_is_not_over_an_equal_budget() {
+        let source = draft(json!({"budget": 0.6, "floor": 0.1}));
+        assert_eq!(survey(&source, Team::Six).unwrap().problems, [""; 0]);
+        let rules = Team::Six.rules(&source);
+        assert_eq!(rules.most(PointValue(0.1), 6), Some(6));
+        let source = draft(json!({"budget": 0.5, "floor": 0.1}));
+        let found = survey(&source, Team::Six).unwrap();
+        assert_eq!(
+            found.problems,
+            ["The cheapest team of 6 costs 0.6. The budget is 0.5 points."]
+        );
+    }
+
+    #[test]
+    fn a_search_result_depends_on_the_minimum_limits() {
+        let limits = |min: Option<u8>, budget: u8| {
+            draft(
+                json!({"budget": budget, "limits": [{"min": min, "max": 6, "filter": {"type": "water"}}]}),
+            )
+        };
+        assert!(limits(Some(2), 9).same_search(&limits(Some(2), 10)));
+        assert!(limits(None, 9).same_search(&draft(json!({}))));
+        assert!(!limits(Some(2), 9).same_search(&limits(Some(3), 9)));
     }
 }

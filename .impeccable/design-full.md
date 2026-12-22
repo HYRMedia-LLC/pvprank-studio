@@ -109,7 +109,7 @@ Use the system font for names and instructions. Use the monospace face for score
 
 ## Layout
 
-The desktop window starts at 1360 × 880 points. Check the minimum size of 1080 × 740. The sidebar and inspector start at 232 and 308 points. Give the remaining space to the results. When the results pane is narrower than 700 points, put the types below the form name in a 54-point row. Show the lists in a menu.
+The desktop window starts at 1360 × 880 points. Check the minimum size of 1080 × 740. The sidebar and inspector start at 232 and 308 points. Give the remaining space to the results. When the results pane is narrower than 700 points, put the types below the form name in a 46-point row. Show the lists in a menu.
 
 Center new format controls in a 520-point column. Show the 18 types in three columns. Keep the eligibility count beside **Create format**. The workspace uses a 16-point gap between sections. See `crates/desktop/src/ui/start.rs`, `crates/desktop/src/ui/workspace.rs`, and `crates/desktop/src/ui/rankings.rs`.
 

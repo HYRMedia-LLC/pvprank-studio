@@ -67,7 +67,7 @@ Sign-out clears local access and leaves local projects intact.
 | Stage | Required result |
 | --- | --- |
 | Select | The organizer selects a local revision and a new or linked destination. Studio shows the last published revision. |
-| Validate | Studio checks service capabilities, eligibility, roster rules, game data, and the public fields. An unsupported rule blocks publication. |
+| Validate | Studio checks service capabilities, eligibility, team rules, game data, and the public fields. An unsupported rule blocks publication. |
 | Stage | PvPRank creates a private candidate and runs its official rankings. The existing public page stays unchanged. |
 | Compare | Studio shows differences in eligibility, roster constraints, snapshots, settings, movesets, and ranks. It identifies unavailable comparisons. |
 | Preview | The organizer reviews the actual public page and URL. The organizer can include selected balance metrics, matchup distributions, viable species counts, and public notes. |
@@ -77,7 +77,7 @@ Sign-out clears local access and leaves local projects intact.
 The eligibility check covers each form. The roster check covers combinations of six.
 It preserves faction membership, type restrictions, group limits, Mega limits, and the order of point costs.
 Two rosters can contain only eligible Pokémon and still differ in legality.
-Studio compares the actual roster rules even if the ranking set ID stays the same.
+Studio compares the actual team rules even if the ranking set ID stays the same.
 
 A different ranking result requires review. A change in rule meaning blocks publication.
 Hypothetical game data requires explicit service support and a visible label.
@@ -117,7 +117,7 @@ Missing observations stay unknown. Studio keeps observed, curated, and simulated
 - **Diagnostics.** Anonymous diagnostics require separate consent. Studio shows the fields before opt-in.
   Reports exclude project contents, file paths, accounts, credentials, and persistent device identifiers.
   The designer can disable reports at any time.
-- **WebAssembly plugins.** A versioned interface supports metrics, search strategies, importers, and roster rules.
+- **WebAssembly plugins.** A versioned interface supports metrics, search strategies, importers, and team rules.
   Each manifest declares its interface version, input types, and requested permissions.
   The host grants only approved capabilities and limits memory and execution time.
   Plugins have no default file, network, credential, or publication access.

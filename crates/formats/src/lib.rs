@@ -146,14 +146,10 @@ impl Draft {
 
     /// These rules with the name and the team rules of `other`, which change no result.
     pub fn with_team_rules(mut self, other: &Draft) -> Draft {
-        let team = |draft: &Draft| {
-            let advanced = draft.advanced.clone().unwrap_or_default();
-            (advanced.roster, advanced.selected)
-        };
-        if team(&self) != team(other) {
-            let advanced = self.advanced.get_or_insert_default();
-            (advanced.roster, advanced.selected) = team(other);
-        }
+        let team = other.advanced.clone().unwrap_or_default();
+        let advanced = self.advanced.get_or_insert_default();
+        (advanced.roster, advanced.selected) = (team.roster, team.selected);
+        self.advanced.take_if(|a| *a == Advanced::default());
         self.name.clone_from(&other.name);
         self
     }
@@ -248,8 +244,16 @@ pub fn official_draft(gm: &GameMaster, cup: &str) -> Result<Draft, String> {
     pvpoke::official_draft(gm, cup)
 }
 
+/// The words for an error of the engine.
+pub fn engine_error(error: &ranker::Error) -> String {
+    match error {
+        ranker::Error::EmptyRanking => "No Pokémon can enter this cup. Change its rules.".into(),
+        error => error.to_string(),
+    }
+}
+
 pub fn eligible(draft: &Draft) -> Result<Vec<String>, String> {
     let gm = snapshot()?;
     draft.validate(gm)?;
-    ranker::pokemon_list(gm, &official::pool(gm, draft)?).map_err(|e| e.to_string())
+    ranker::pokemon_list(gm, &official::pool(gm, draft)?).map_err(|e| engine_error(&e))
 }

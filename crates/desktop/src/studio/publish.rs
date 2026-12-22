@@ -46,6 +46,7 @@ impl Studio {
                     changes: accepted.draft != draft,
                     draft: accepted.draft,
                     notes: accepted.notes,
+                    added: accepted.added,
                     slug,
                 }))
             },

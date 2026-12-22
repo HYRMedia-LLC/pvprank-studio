@@ -434,6 +434,12 @@ mod tests {
             };
             s.ranked(s.version, report.clone(), Some(Arc::new(search)));
             assert_eq!(s.trial().is_some(), improved);
+            // A new minimum can make each result of the search illegal.
+            s.open_team_item(Some(super::super::TeamItem::Limit(0)));
+            s.add_team_choices(&[studio_formats::Filter::Type("water".into())]);
+            assert!(s.suggestions.is_some());
+            s.edit_team(|rules| rules.limits[0].min = Some(1));
+            assert!(s.suggestions.is_none() && s.run.is_some());
         }
     }
 

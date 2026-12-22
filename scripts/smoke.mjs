@@ -65,6 +65,7 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
     element,
     textColor: text => tree.elements.find(e => e.text === text).color,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
+    shows: value => strings.has(value),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean),
     cell: (row, id) => tree.elements.filter(e => e.path.includes(`/cell-${row}-${id}/`)).map(e => e.text).filter(Boolean),
     boxFill: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.key === "control").fill,
@@ -313,6 +314,12 @@ function checkRules(report) {
   view.has("Conditions", String(left), "of 334 forms stay")
   const ran = render("conditions-run", [open, click(2.2, "no-legendary"), click(2.8, "rules-done"), click(3.2, "run"), awaitField(3.6, left)], 4.4)
   ran.has("Complete", String(left))
+  // The section shows the effect of each choice also when the cup had conditions before it opened.
+  const again = render("conditions-again", [
+    open, click(2.2, "no-legendary"), click(2.8, "rules-done"), click(3.2, "shadows"), click(4.2, "edit-conditions")
+  ], 6)
+  again.has("Only", "No")
+  assert(!again.shows("…"))
   render("conditions-removed", [
     open, click(2.2, "no-legendary"), click(2.8, "condition-remove-0")
   ], 3.6).has("334")
@@ -320,6 +327,9 @@ function checkRules(report) {
   const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter")]
   const steel = report.rows.filter(row => row.types.includes("steel")).length
   render("team-limit", limit, 5).has("Steel: at most 1", steel + " forms")
+  // PvPRank takes one type without a name. Studio offers the rules that PvPRank adds.
+  render("publish-team", [...limit, click(3.8, "tabs/segment6"), { t: 4.2, type: "move", key: "adopt", wait_s: 30 }], 5)
+    .has("Steel: at most 1.", "Mega or Primal: at most 1.", "Apply team rules")
   const level = render("level-cap", [click(1.5, "level-trigger"), click(2, "option0")], 2.8)
   level.has("Level 40")
 }

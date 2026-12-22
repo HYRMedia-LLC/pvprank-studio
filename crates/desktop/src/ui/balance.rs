@@ -368,12 +368,6 @@ pub(super) fn target_details(k: &Kit, balance: &Balance) -> El {
     col().w_full().gap(8.0).children(out)
 }
 
-/// The name of the form `id`.
-pub(super) fn form_name(app: &Studio, id: &str) -> String {
-    let form = app.pokemon.iter().find(|p| p.id == id);
-    form.map_or_else(|| title(id), |p| p.name.clone())
-}
-
 pub(super) fn rule_changes(
     k: &Kit,
     app: &Studio,
@@ -385,7 +379,11 @@ pub(super) fn rule_changes(
     let added = |a: &[String], b: &[String]| -> Vec<String> {
         b.iter().filter(|x| !a.contains(x)).cloned().collect()
     };
-    let names = |ids: Vec<String>| ids.iter().map(|id| form_name(app, id)).collect::<Vec<_>>();
+    let names = |ids: Vec<String>| {
+        ids.iter()
+            .map(|id| super::quick_add::name_of(app, id))
+            .collect::<Vec<_>>()
+    };
     let line_of = |label: &str, values: Vec<String>| {
         (!values.is_empty()).then(|| {
             row().w_full().gap(8.0).items_start().children([

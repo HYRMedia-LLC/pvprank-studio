@@ -1,7 +1,10 @@
 //! The bans and exceptions: one form, a pasted list, a quick filter or the top of a ranking.
 
+use std::cell::RefCell;
 use studio_formats::league;
-use studio_formats::quick_add::{Applied, Group, NameResult, match_names, species_forms};
+use studio_formats::quick_add::{
+    Applied, Group, NameMatch, NameResult, match_names, species_forms,
+};
 
 use super::*;
 
@@ -16,6 +19,21 @@ pub struct ListedName {
     pub chosen: Vec<String>,
     /// The designer included the other forms. The tab and the switches decide which ones.
     pub all_forms: bool,
+}
+
+/// The names of a list. A name without a match takes about 1 ms, so a view does not match the same
+/// text again.
+#[derive(Default)]
+pub struct Names(RefCell<(String, Arc<Vec<NameMatch>>)>);
+
+impl Names {
+    pub fn of(&self, text: &str) -> Arc<Vec<NameMatch>> {
+        let mut last = self.0.borrow_mut();
+        if last.0 != text {
+            *last = (text.to_owned(), Arc::new(match_names(text)));
+        }
+        last.1.clone()
+    }
 }
 
 /// Whether the text of the species search is a list of names.

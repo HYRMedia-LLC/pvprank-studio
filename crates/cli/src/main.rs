@@ -134,11 +134,11 @@ enum Operation {
         #[arg(long)]
         exceptions: bool,
     },
-    /// Explain whether a form ID can enter the cup.
+    /// Explain whether a form can enter the cup.
     Explain {
         /// The Studio draft, or - for stdin.
         file: PathBuf,
-        /// The form ID, such as gardevoir_shadow.
+        /// The name or form ID, such as gardevoir_shadow.
         id: String,
     },
     /// Check a team against the cup and its team rules. The exit code is 0 for a legal and for an
@@ -146,10 +146,10 @@ enum Operation {
     CheckRoster {
         /// The Studio draft, or - for stdin.
         file: PathBuf,
-        /// Six form IDs, separated by commas.
+        /// Six names or form IDs, separated by commas.
         #[arg(long, value_delimiter = ',', required = true)]
         roster: Vec<String>,
-        /// The three form IDs of the roster for one battle.
+        /// The three names or form IDs of the roster for one battle.
         #[arg(long, value_delimiter = ',')]
         selected: Vec<String>,
     },

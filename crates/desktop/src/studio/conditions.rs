@@ -4,8 +4,9 @@ use super::{RuleSection, Screen, Studio};
 use studio_formats::Filter;
 use studio_formats::conditions::{Conditions, List, choices, count, find};
 
-/// What the counts depend on: the version of the rules, the open group and the search.
-type Key = (u64, Option<usize>, String);
+/// What the counts depend on: the version of the rules and, in the open section, the group and the
+/// search.
+pub(super) type Key = (u64, Option<(Option<usize>, String)>);
 
 /// How many forms can enter the cup.
 #[derive(Clone, Debug, PartialEq)]
@@ -45,8 +46,9 @@ impl Studio {
     }
 
     fn counts_key(&self) -> Key {
-        let text = self.condition_search.text.trim().to_lowercase();
-        (self.version, self.condition_group, text)
+        let open = self.rule_section == Some(RuleSection::Conditions);
+        let text = || self.condition_search.text.trim().to_lowercase();
+        (self.version, open.then(|| (self.condition_group, text())))
     }
 
     /// Counts the forms again after a change of the rules or the view. A late answer goes.
@@ -57,8 +59,8 @@ impl Studio {
             .advanced
             .as_ref()
             .is_some_and(|a| a.eligibility.is_some());
-        let open = self.rule_section == Some(RuleSection::Conditions);
         let key = self.counts_key();
+        let open = key.1.is_some();
         if !shown || !(open || used) || self.counting.as_ref() == Some(&key) {
             return;
         }

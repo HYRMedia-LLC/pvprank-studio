@@ -4,10 +4,9 @@ use rune::TextEdit;
 use std::sync::Arc;
 use studio_analysis::Report;
 use studio_analysis::matchups::{ratings, totals};
-use studio_formats::quick_add::match_names;
 
 use super::cup::compute;
-use super::quick_add::one_line;
+use super::quick_add::{Names, one_line};
 use super::{Studio, Tab, is_list, set_text};
 
 pub type Matrix = Vec<Vec<i32>>;
@@ -48,6 +47,7 @@ pub struct Board {
     pub reversed: bool,
     pub core: Vec<String>,
     pub search: TextEdit,
+    names: Names,
     pub error: String,
     /// The ratings at each shield count that the report does not have.
     others: [Option<Matrix>; 3],
@@ -65,6 +65,7 @@ impl Default for Board {
             reversed: false,
             core: vec![],
             search: TextEdit::default(),
+            names: Names::default(),
             error: String::new(),
             others: Default::default(),
             report: None,
@@ -212,10 +213,10 @@ impl Studio {
         let (mut ids, mut unknown) = (vec![], vec![]);
         let rows = self.run.iter().flat_map(|run| &run.report.rows);
         let known: Vec<&String> = rows.map(|row| &row.id).collect();
-        for name in match_names(&self.board.search.text) {
+        for name in self.board.names.of(&self.board.search.text).iter() {
             match name.form() {
                 Ok(id) if known.contains(&&id) => ids.push(id),
-                _ => unknown.push(name.text),
+                _ => unknown.push(name.text.clone()),
             }
         }
         (ids, unknown)

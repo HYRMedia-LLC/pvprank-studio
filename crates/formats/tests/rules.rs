@@ -214,7 +214,7 @@ fn page_values_read_as_pvpoke_reads_them() {
     let odd = import_pvpoke(&odd).unwrap();
     assert_eq!(ids(&odd.value), all);
     let notes = odd.notes.join(" ");
-    for text in ["missingno", "umbreon", "weights"] {
+    for text in ["missingno", "umbreon", "weights", "low performers"] {
         assert!(notes.contains(text), "{notes}");
     }
 }
@@ -370,4 +370,7 @@ fn only_the_name_and_the_team_rules_keep_the_results() {
     };
     assert_eq!(banned.with_team_rules(&team), team);
     assert_eq!(draft.clone().with_team_rules(&draft), draft);
+    let mut bare = team.clone();
+    bare.advanced = None;
+    assert_eq!(team.clone().with_team_rules(&bare), bare);
 }

@@ -147,7 +147,7 @@ fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
     assert_eq!(result.points, 6.0);
     assert!(result.violations[0].contains("budget"));
     let warning = export_pvpoke(&draft).unwrap_err();
-    assert!(warning.contains("roster") && warning.contains("selected"));
+    assert!(warning.contains("team rules, ") && warning.contains("selected three"));
 }
 
 #[test]
@@ -294,4 +294,30 @@ fn an_explanation_warns_about_a_form_that_a_player_cannot_have() {
         explanation.reasons.join(" ").contains("lowest level is 15"),
         "{explanation:?}"
     );
+}
+
+#[test]
+fn an_empty_or_a_double_entry_does_not_change_the_size_of_a_team() {
+    let draft = Draft::default();
+    let check = |roster: &str, selected: &str| {
+        let list = |text: &str| -> Vec<String> { text.split(',').map(String::from).collect() };
+        check_roster(&draft, &list(roster), &list(selected)).unwrap()
+    };
+    let six = "medicham,machamp,sableye,umbreon,drapion,malamar";
+    for (roster, selected, violations) in [
+        (six, "", 0),
+        ("medicham,machamp,sableye,umbreon,drapion,malamar,", "", 0),
+        ("medicham,machamp,sableye,umbreon,drapion,", "", 1),
+        (
+            "medicham,machamp,sableye,umbreon,drapion;mandibuzz,malamar",
+            "",
+            1,
+        ),
+        (six, "medicham,machamp,", 1),
+        (six, "medicham,machamp,sableye", 0),
+    ] {
+        let result = check(roster, selected);
+        assert_eq!(result.violations.len(), violations, "{roster}: {result:?}");
+        assert_eq!(result.legal, violations == 0);
+    }
 }

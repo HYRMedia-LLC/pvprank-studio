@@ -118,8 +118,12 @@ impl Studio {
     /// Takes `editor` as the rules. Proposals and messages of the old rules go. Results go when
     /// the new rules change them.
     fn invalidate(&mut self, editor: Editor) {
-        if !inputs(&editor).same_results(&self.draft()) {
+        let (next, now) = (inputs(&editor), self.draft());
+        let searching = self.job == Some(Job::Optimize);
+        if !next.same_results(&now) || searching && !next.same_search(&now) {
             self.drop_results();
+        } else if !next.same_search(&now) {
+            self.suggestions = None;
         }
         if self.rule_section == Some(RuleSection::Gardevoir)
             && !gardevoir_example(&inputs(&editor).types)
@@ -142,7 +146,7 @@ impl Studio {
         self.notice.clear();
         self.notice_undo = false;
         self.save_error.clear();
-        self.renaming = false;
+        self.renaming = None;
         self.unkept = true;
     }
 
@@ -286,12 +290,17 @@ impl Studio {
     pub fn renamed(&mut self) {
         let mut editor = self.editor.clone();
         editor.draft.name = self.name.text.clone();
-        if self.renaming {
+        self.type_name(Naming::Cup, editor);
+    }
+
+    /// Takes `editor` after a letter in the name field of `what`.
+    pub(super) fn type_name(&mut self, what: Naming, editor: Editor) {
+        if self.renaming == Some(what) {
             self.invalidate(editor);
         } else {
             self.edit_rules(editor);
         }
-        self.renaming = true;
+        self.renaming = Some(what);
     }
 
     pub fn new_format(&mut self) {
@@ -434,6 +443,7 @@ impl Studio {
         }
         self.past.pop();
         self.future.insert(0, back);
+        self.show_team_name();
     }
 
     pub fn redo(&mut self) {
@@ -449,6 +459,7 @@ impl Studio {
             self.saved = project;
         }
         self.future = rest;
+        self.show_team_name();
     }
 
     /// Saves the rules as a revision of the open format, or as a new format.
@@ -474,7 +485,7 @@ impl Studio {
                 match id {
                     Ok(id) => {
                         s.saved = Some(Saved { id, draft });
-                        s.renaming = false;
+                        s.renaming = None;
                         s.unkept = true;
                         s.list_revisions();
                     }
@@ -664,7 +675,7 @@ impl Studio {
     /// Opens a section of the rule pane (`None` returns to the overview) and moves the focus.
     pub fn open_rule_section(&mut self, section: Option<RuleSection>, tx: &mut Tx) {
         tx.focus(focus_rule(self.rule_section, section), false);
-        self.renaming = false;
+        self.renaming = None;
         self.rule_section = section;
     }
 

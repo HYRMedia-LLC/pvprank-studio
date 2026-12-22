@@ -294,11 +294,12 @@ pub fn publish(v: &V, run: &Run) -> El {
             card.push(note(k, text.clone()).color(k.c.warning.fg).max_lines(4));
         }
         if changes {
-            card.push(
-                note(k, "PvPRank requires these team rules. Apply them to your draft before you save the revision.")
-                    .color(k.c.warning.fg)
-                    .max_lines(3),
-            );
+            let what = match &proposal.added[..] {
+                [] => "PvPRank needs a name for each limit and faction.".to_owned(),
+                added => format!("PvPRank needs these team rules: {}", added.join(" ")),
+            };
+            let what = format!("{what} Apply them to your draft before you save the revision.");
+            card.push(note(k, what).color(k.c.warning.fg).max_lines(4));
         }
         out.push(
             col()

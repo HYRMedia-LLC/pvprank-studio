@@ -42,7 +42,7 @@ It cannot identify the author. An invalid import leaves the library unchanged.
    The Gardevoir ban excludes the regular and Shadow forms.
 2. Select **Advanced**. Set the level limit. Select **Load example** and **Apply rules**.
    The example excludes Legendary Pokémon. It limits the roster to one Shadow form.
-3. Select **Roster**. Enter six form IDs and three selected IDs. Separate the IDs with commas.
+3. Select **Roster**. Enter six names or form IDs, and three of them for one battle. Separate them with commas.
    You can also use the six highest ranks from the last run.
 4. Select **Check roster**. Read the point total and each violation.
    An empty selection checks only the six registered forms.

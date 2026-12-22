@@ -46,6 +46,7 @@ pub(super) fn any(filter: &Filter) -> &[Filter] {
     }
 }
 
+/// No filter, the only filter, or all `filters` in `join`.
 pub(super) fn joined(mut filters: Vec<Filter>, join: fn(Vec<Filter>) -> Filter) -> Option<Filter> {
     match filters.len() {
         0 => None,

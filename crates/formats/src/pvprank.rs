@@ -1,7 +1,7 @@
 use super::roster::PointValue;
 use super::{
-    Advanced, Conditions, Draft, Filter, Limit, PointRule, TeamRules, quick_add::SpeciesList,
-    snapshot,
+    Advanced, Conditions, Draft, Filter, Limit, PointRule, TeamRules, conditions::any,
+    quick_add::SpeciesList, snapshot, team,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -90,6 +90,9 @@ enum Pool {
     Types(Vec<String>),
 }
 
+/// The groups that PvPRank has.
+const TAGS: [&str; 4] = ["legendary", "mythical", "ultrabeast", "mega"];
+
 impl Pool {
     fn filter(self) -> Result<Filter, String> {
         let filters = match self {
@@ -99,14 +102,7 @@ impl Pool {
             Self::Types(types) if types.len() <= 18 => {
                 types.into_iter().map(Filter::Type).collect()
             }
-            Self::Tags(tags)
-                if tags.iter().all(|tag| {
-                    matches!(
-                        tag.as_str(),
-                        "legendary" | "mythical" | "ultrabeast" | "mega"
-                    )
-                }) =>
-            {
+            Self::Tags(tags) if tags.iter().all(|tag| TAGS.contains(&tag.as_str())) => {
                 tags.into_iter().map(Filter::Tag).collect()
             }
             _ => return Err("Unsupported PvPRank pool tag or too many pool entries.".into()),
@@ -115,9 +111,12 @@ impl Pool {
     }
 }
 
+/// The longest name of a team rule.
+const NAME: usize = 40;
+
 fn label(name: String) -> Result<String, String> {
-    if name.trim().is_empty() || name.chars().count() > 40 {
-        return Err("Use 1 to 40 characters for a team rule name.".into());
+    if name.trim().is_empty() || name.chars().count() > NAME {
+        return Err(format!("Use 1 to {NAME} characters for a team rule name."));
     }
     Ok(name)
 }
@@ -239,25 +238,24 @@ pub struct Proposal {
     pub format: Value,
     /// What PvPRank holds in a different way.
     pub notes: Vec<String>,
+    /// The sentences of the team rules that `draft` has and the first draft does not.
+    pub added: Vec<String>,
 }
 
 fn public_pool(filter: &Filter) -> Result<Value, String> {
     let unsupported = || {
         format!(
-            "PvPRank cannot hold the team rule group \"{}\". It takes a list of species, types or tags.",
+            "PvPRank cannot hold the team rule group \"{}\". It takes a list of species, a list of types, or a list of Legendary, Mythical, Ultra Beast and Mega.",
             filter.describe()
         )
     };
-    let Filter::Or(filters) = filter else {
-        return Err(unsupported());
-    };
     let mut kind = None;
     let mut values = vec![];
-    for filter in filters {
+    for filter in any(filter) {
         let (key, value) = match filter {
             Filter::BaseForm(id) => ("species", id),
             Filter::Type(name) => ("types", name),
-            Filter::Tag(tag) => ("tags", tag),
+            Filter::Tag(tag) if TAGS.contains(&tag.as_str()) => ("tags", tag),
             _ => return Err(unsupported()),
         };
         if kind.replace(key).is_some_and(|old| old != key) {
@@ -268,21 +266,58 @@ fn public_pool(filter: &Filter) -> Result<Value, String> {
     Ok(json!({"kind":kind.ok_or_else(unsupported)?, "values":values}))
 }
 
+fn is_mega(filter: &Filter) -> bool {
+    matches!(any(filter), [Filter::Tag(tag)] if tag == "mega")
+}
+
+/// `team` as PvPRank writes it: each limit has a name and a maximum, each faction has a name, and
+/// the Mega limit is first. PvPRank always has that limit, and one form of each species. These two
+/// rules are the only ones that this adds.
+fn pvprank_rules(team: &TeamRules) -> TeamRules {
+    let mut team = team.clone();
+    team.unique_dex = true;
+    team.floor = team.budget.and(Some(team.floor.unwrap_or_default()));
+    if team.faction_names.is_empty() {
+        let names = 1..=team.factions.len();
+        team.faction_names = names.map(|n| n.to_string()).collect();
+    }
+    let mega = |limit: &Limit| is_mega(&limit.filter) && limit.min.is_none();
+    let mega = match team.limits.iter().position(mega) {
+        Some(at) => team.limits.remove(at).max,
+        None => Some(1),
+    };
+    for limit in &mut team.limits {
+        let group = limit.filter.describe();
+        let name = limit.name.take();
+        limit.name = name.or_else(|| Some(group.chars().take(NAME).collect()));
+        limit.max = limit.max.or(Some(team::Team::Six.size()));
+        limit.filter = Filter::Or(any(&limit.filter).to_vec());
+    }
+    for rule in &mut team.points {
+        rule.filter = Filter::Or(any(&rule.filter).to_vec());
+    }
+    team.limits.insert(
+        0,
+        Limit {
+            name: Some("Mega or Primal".into()),
+            filter: Filter::Tag("mega".into()),
+            min: None,
+            max: mega,
+        },
+    );
+    team
+}
+
+/// The JSON of rules from `pvprank_rules`.
 fn public_team(team: &TeamRules) -> Result<Value, String> {
     let mut data = json!({"uniqueTypes":team.no_shared_types});
     let mut limits = vec![];
     for rule in &team.limits {
-        let max = rule.max.ok_or_else(|| {
-            format!(
-                "PvPRank needs a maximum for the team rule \"{}\".",
-                rule.name.clone().unwrap_or_else(|| rule.filter.describe())
-            )
-        })?;
-        if rule.filter == Filter::Tag("mega".into()) && rule.min.is_none() {
-            data["maxMegas"] = json!(max);
+        if rule.filter == Filter::Tag("mega".into()) {
+            data["maxMegas"] = json!(rule.max);
             continue;
         }
-        let mut limit = json!({"name":rule.name,"pool":public_pool(&rule.filter)?,"max":max});
+        let mut limit = json!({"name":rule.name,"pool":public_pool(&rule.filter)?,"max":rule.max});
         if let Some(min) = rule.min {
             limit["min"] = json!(min);
         }
@@ -306,7 +341,7 @@ fn public_team(team: &TeamRules) -> Result<Value, String> {
     Ok(data)
 }
 
-/// Return a local proposal. The designer must adopt any default roster rules before staging.
+/// Return a local proposal. The designer must apply the team rules that PvPRank adds before staging.
 pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     use super::{Type, eligible, form_name};
     draft.validate(snapshot()?)?;
@@ -349,14 +384,13 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
         "allowedSpecies":draft.exceptions,"bannedSpecies":bans,
         "includeLowStatProduct":!advanced.stat_product_floor
     }});
-    if let Some(team) = &advanced.roster {
-        format["rules"]["teamRules"] = public_team(team)?;
-    }
+    let ours = advanced.roster.clone().unwrap_or_default();
+    let ours = pvprank_rules(&ours);
+    format["rules"]["teamRules"] = public_team(&ours)?;
     let imported = import_pvprank(&format.to_string())?;
-    let roster = imported.advanced.as_ref().and_then(|a| a.roster.clone());
-    if advanced.roster.is_some() && advanced.roster != roster {
-        let lines = |team: &Option<TeamRules>| team.iter().flat_map(TeamRules::describe).collect();
-        let (ours, theirs): (Vec<String>, Vec<String>) = (lines(&advanced.roster), lines(&roster));
+    let theirs = team::Team::Six.rules(&imported);
+    if ours != theirs {
+        let (ours, theirs) = (ours.describe(), theirs.describe());
         let only = |a: &[String], b: &[String]| {
             let lines: Vec<_> = a.iter().filter(|line| !b.contains(line)).cloned().collect();
             if lines.is_empty() {
@@ -396,11 +430,15 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     if local.len() < 6 {
         return Err("Select at least six eligible forms for PvPRank.".into());
     }
+    let before = team::Team::Six.rules(draft).describe();
+    let mut added = theirs.describe();
+    added.retain(|line| !before.contains(line));
     let mut proposal = draft.clone();
-    proposal.advanced.get_or_insert_default().roster = roster;
+    proposal.advanced.get_or_insert_default().roster = Some(theirs);
     Ok(Proposal {
         draft: proposal,
         format,
         notes,
+        added,
     })
 }
