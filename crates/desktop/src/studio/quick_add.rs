@@ -116,7 +116,7 @@ impl Studio {
                 let named = self.pokemon.iter().find(|p| p.id == *id);
                 named.is_some_and(|p| !p.name.contains(" ("))
                     && species_forms(&draft, self.species_kind, id)
-                        .is_ok_and(|all| all.iter().any(|f| f != id && !f.ends_with("_shadow")))
+                        .is_ok_and(|all| all.iter().any(|f| f != id))
             }
             _ => false,
         };
@@ -306,6 +306,10 @@ mod tests {
         s.include_other_forms();
         assert_eq!(s.listed_forms().len(), 6);
         assert!(s.plain_names().is_empty());
+        // A ban on Lugia covers its Shadow form. An exception does not.
+        s.editor.draft.shadows = true;
+        s.species_kind_picked(SpeciesList::Exceptions);
+        assert_eq!(s.plain_names(), [1]);
     }
 
     #[test]
