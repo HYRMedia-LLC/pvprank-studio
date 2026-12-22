@@ -1,6 +1,7 @@
 //! The eligibility filter as a designer edits it: groups to permit and groups to exclude.
 
-use super::{Advanced, Draft, Filter};
+use super::{Advanced, Draft, Filter, Type, eligibility, eligible, snapshot};
+use std::{collections::HashSet, sync::LazyLock};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -104,18 +105,190 @@ impl Conditions {
         conditions
     }
 
-    /// `draft` with these conditions.
-    pub fn apply(&self, draft: &Draft) -> Draft {
+    fn filter(&self) -> Option<Filter> {
         let mut all = by_kind(&self.only);
         if let Some(never) = joined(self.never.clone(), Filter::Or) {
             all.push(Filter::Not(never.into()));
         }
         all.extend(self.other.iter().cloned());
+        joined(all, Filter::And)
+    }
+
+    /// `draft` with these conditions.
+    pub fn apply(&self, draft: &Draft) -> Draft {
         let mut next = draft.clone();
-        next.advanced.get_or_insert_default().eligibility = joined(all, Filter::And);
+        next.advanced.get_or_insert_default().eligibility = self.filter();
         next.advanced.take_if(|a| *a == Advanced::default());
         next
     }
+
+    fn list(&mut self, list: List) -> &mut Vec<Filter> {
+        match list {
+            List::Only => &mut self.only,
+            List::Never => &mut self.never,
+        }
+    }
+
+    /// These conditions after a press on `choice` in `list`. A choice is in one list at most.
+    pub fn toggle(&self, list: List, choice: &Filter) -> Self {
+        let mut next = self.clone();
+        let had = next.list(list).contains(choice);
+        next.only.retain(|f| f != choice);
+        next.never.retain(|f| f != choice);
+        if !had {
+            next.list(list).push(choice.clone());
+        }
+        next
+    }
+
+    /// One line for each rule that a form must pass.
+    pub fn lines(&self) -> Vec<Line> {
+        let mut lines = vec![];
+        for filter in by_kind(&self.only) {
+            let mut without = self.clone();
+            without.only.retain(|f| !any(&filter).contains(f));
+            lines.push(Line {
+                text: format!("Only {}", filter.describe()),
+                without,
+                fixed: false,
+            });
+        }
+        if let Some(never) = joined(self.never.clone(), Filter::Or) {
+            lines.push(Line {
+                text: format!("No {}", never.describe()),
+                without: Self {
+                    never: vec![],
+                    ..self.clone()
+                },
+                fixed: false,
+            });
+        }
+        for (i, filter) in self.other.iter().enumerate() {
+            let mut without = self.clone();
+            without.other.remove(i);
+            lines.push(Line {
+                text: match filter {
+                    Filter::Not(filter) => format!("No {}", filter.describe()),
+                    filter => format!("Only {}", filter.describe()),
+                },
+                without,
+                fixed: true,
+            });
+        }
+        lines
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum List {
+    Only,
+    Never,
+}
+
+/// A rule in words.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Line {
+    pub text: String,
+    /// The conditions without this rule.
+    pub without: Conditions,
+    /// The two lists cannot show this rule, so a designer can only remove it.
+    pub fixed: bool,
+}
+
+/// How many forms can enter `draft` with each of the `options` in place of its conditions.
+pub fn count(draft: &Draft, options: &[Conditions]) -> Result<Vec<usize>, String> {
+    let gm = snapshot()?;
+    let open = Conditions::default().apply(draft);
+    let forms = eligible(&open)?
+        .iter()
+        .map(|id| Ok((draft.is_exception(id), eligibility::build(gm, draft, id)?)))
+        .collect::<Result<Vec<_>, String>>()?;
+    let count = |option: &Conditions| {
+        let filter = option.filter();
+        let enters = |p| filter.as_ref().is_none_or(|filter| filter.matches(gm, p));
+        forms
+            .iter()
+            .filter(|(named, p)| *named || enters(p))
+            .count()
+    };
+    Ok(options.iter().map(count).collect())
+}
+
+/// The choices of each group, for a list that a designer reads.
+pub fn choices() -> &'static [(&'static str, Vec<Filter>)] {
+    static CHOICES: LazyLock<Vec<(&str, Vec<Filter>)>> = LazyLock::new(|| {
+        let tags = [
+            "legendary",
+            "mythical",
+            "ultrabeast",
+            "starter",
+            "regional",
+            "shadoweligible",
+            "alolan",
+            "galarian",
+            "hisuian",
+            "paldean",
+        ];
+        let costs = [10_000, 50_000, 75_000, 100_000];
+        vec![
+            (
+                "Category",
+                tags.iter().map(|t| Filter::Tag((*t).into())).collect(),
+            ),
+            ("Generation", (1..=9).map(Filter::Generation).collect()),
+            ("Evolution", (0..=3).map(Filter::Stage).collect()),
+            (
+                "Number of types",
+                vec![Filter::TypeCount(1), Filter::TypeCount(2)],
+            ),
+            ("Attack type", types().map(Filter::MoveType).collect()),
+            ("XL Candy", vec![Filter::Xl(true), Filter::Xl(false)]),
+            ("Second attack cost", costs.map(Filter::Cost).into()),
+            ("Buddy distance", [1, 3, 5, 20].map(Filter::Distance).into()),
+        ]
+    });
+    &CHOICES
+}
+
+fn types() -> impl Iterator<Item = String> {
+    let real = Type::ALL.into_iter().filter(|t| *t != Type::None);
+    real.map(|t| t.as_str().to_owned())
+}
+
+/// The types, choices and attacks that have all the words of `text`, and the Pokédex numbers for a
+/// text such as "1-151".
+pub fn find(text: &str) -> Vec<Filter> {
+    static ALL: LazyLock<Vec<(String, Filter)>> = LazyLock::new(|| {
+        let mut all: Vec<Filter> = types().map(Filter::Type).collect();
+        all.extend(choices().iter().flat_map(|(_, choices)| choices.clone()));
+        if let Ok(gm) = snapshot() {
+            let mut seen = HashSet::new();
+            let known = gm.pokemon.iter().filter(|p| p.released);
+            let moves = known.flat_map(|p| p.fast_moves.iter().chain(&p.charged_moves));
+            let mut moves: Vec<_> = moves.filter(|id| seen.insert(*id)).cloned().collect();
+            moves.sort();
+            all.extend(moves.into_iter().map(Filter::Move));
+        }
+        let words = |filter: Filter| (filter.describe().to_lowercase(), filter);
+        all.into_iter().map(words).collect()
+    });
+    let numbers: Vec<_> = text.split('-').map(|n| n.trim().parse::<i32>()).collect();
+    if let [Ok(first), Ok(last)] = numbers[..]
+        && 1 <= first
+        && first <= last
+    {
+        return vec![Filter::Dex([first, last])];
+    }
+    let text = text.to_lowercase();
+    let query: Vec<_> = text.split_whitespace().collect();
+    if query.is_empty() {
+        return vec![];
+    }
+    let starts = |words: &str, q: &str| words.split([' ', '-']).any(|word| word.starts_with(q));
+    ALL.iter()
+        .filter(|(words, _)| query.iter().all(|q| starts(words, q)))
+        .map(|(_, filter)| filter.clone())
+        .collect()
 }
 
 #[cfg(test)]
@@ -147,6 +320,49 @@ mod tests {
         let next = conditions.apply(&source);
         assert_eq!(Conditions::of(&next), conditions);
         assert_eq!(eligible(&next).unwrap(), eligible(&source).unwrap());
+    }
+
+    #[test]
+    fn a_press_moves_a_choice_and_the_counts_match_the_field() {
+        let starter = Filter::Tag("starter".into());
+        let mut source = draft(json!({"or": [{"type": "psychic"}, {"stage": 3}]}));
+        source.exceptions.push("machamp".into());
+        let start = Conditions::of(&source);
+        let only = start.toggle(List::Only, &starter);
+        let gen1 = only.toggle(List::Only, &Filter::Generation(1));
+        let never = gen1.toggle(List::Never, &starter);
+        assert_eq!(never.only, [Filter::Generation(1)]);
+        assert_eq!(never.never, std::slice::from_ref(&starter));
+        assert_eq!(only.toggle(List::Only, &starter), start);
+        let options = [Conditions::default(), start, only, gen1, never.clone()];
+        let field = |c: &Conditions| eligible(&c.apply(&source)).unwrap().len();
+        let expected: Vec<_> = options.iter().map(field).collect();
+        assert_eq!(count(&source, &options).unwrap(), expected);
+        let lines = never.lines();
+        let text: Vec<_> = lines.iter().map(|line| line.text.as_str()).collect();
+        assert_eq!(
+            text,
+            [
+                "Only Generation 1",
+                "No Starter",
+                "Only Psychic or Final evolution stage"
+            ]
+        );
+        assert!(lines[2].fixed && lines[2].without.other.is_empty());
+        assert!(lines[0].without.only.is_empty());
+    }
+
+    #[test]
+    fn a_search_finds_types_groups_attacks_and_numbers() {
+        assert_eq!(find("charm"), [Filter::Move("CHARM".into())]);
+        assert_eq!(find("1-151"), [Filter::Dex([1, 151])]);
+        assert_eq!(find("ultra b"), [Filter::Tag("ultrabeast".into())]);
+        assert_eq!(find("fire")[0], Filter::Type("fire".into()));
+        assert!(find("fire").contains(&Filter::MoveType("fire".into())));
+        assert!(find(" ").is_empty() && find("151-1").is_empty());
+        for (_, choices) in choices() {
+            assert!(choices.iter().all(|c| c.kind() == choices[0].kind()));
+        }
     }
 
     #[test]

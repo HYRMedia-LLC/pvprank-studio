@@ -1,4 +1,4 @@
-mod conditions;
+pub mod conditions;
 mod eligibility;
 mod official;
 pub use official::{League, custom_setup, league, leagues, official_cup, ranking_setup, setup};
