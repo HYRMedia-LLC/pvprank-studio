@@ -86,7 +86,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Start with an existing format",
-        text: "Each project has one entry in **Recent**. Select it to open the latest saved revision and run the rankings. For an older revision, select **Formats & history**, then **Local**. You can also select an example or community cup in the sidebar. For a file, select **Import rules**.",
+        text: "Each project has one entry in **Recent**. Select it to open the latest saved revision and run the rankings. For an older revision, select **Formats & history**, then **Local**. You can also select an example or community cup in the sidebar. For a file or copied text, select **Import rules**.",
         steps: [
           "Select **Duplicate** to make a separate draft. To keep the revision history, edit the open revision and save a new revision.",
           "In **Cup rules**, select **Rename** to change the name. Use **League** to change the CP limit.",
@@ -233,25 +233,29 @@ export const guides: Guide[] = [
         note: "You cannot undo a deletion. In the CLI, `delete ID` removes the format that contains that revision."
       },
       {
+        title: "Continue unsaved work",
+        text: "Studio keeps unsaved changes on this computer. The heading shows **Unsaved changes** until you save a revision. If you quit Studio or it stops, the next start opens the same rules. If you open another format, select **Undo** in the message to return."
+      },
+      {
         title: "Move a project to another computer",
         steps: [
           "Save the draft you want the other organizer to open. Select **Formats & history**, then **Export** and **Studio project**.",
           "Share the JSON file. It includes every saved branch, the rules, and the game data. It excludes calculated rankings, account data, and publication links.",
-          "On the other computer, select **Formats & history**, then **Import project**. Choose the file. Studio assigns new revision IDs and keeps the parent links.",
+          "On the other computer, select **Formats & history**, then **Import rules**. Select **Choose a file**. Studio assigns new revision IDs and keeps the parent links.",
           "Wait for **Complete**. Studio calculates the rankings on this computer."
         ],
         note: "Studio accepts files up to 4 MiB with the same engine, method, and game data. If a checksum fails, request an unchanged copy."
       },
       {
         title: "Share only the rules or results",
-        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for the tournament rules or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. The rankings file also marks Elite TM and legacy moves. In the matrix, read the attacker row against the opponent column.",
-        note: "For **GO search**, copy only the first line into Pokémon GO. Check the warnings below it. Verify each form and roster in Studio."
+        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for a page with each rule in words, ready for the players, or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. The rankings file also marks Elite TM and legacy moves. In the matrix, read the attacker row against the opponent column.",
+        note: "For **GO search**, select **Copy search** and paste the text in Pokémon GO. Read the warnings below it. Verify each form and roster in Studio."
       },
       {
         title: "Exchange rules with other tools",
-        text: "In PvPoke Custom Rankings, set `Use League Default Movesets` to `Force`. Use a level cap of 50 or less and at most 100 move overrides.",
+        text: "In PvPoke Custom Rankings, select the check box **Use League Default Movesets**. Use a level cap of 50 or less and at most 100 move overrides. Studio reads each type of PvPoke filter.",
         steps: [
-          "To import the settings into Studio, open **Formats & history**. Select **Import PvPoke JSON** and choose the settings file.",
+          "To import the settings into Studio, select **Import rules**. Paste the settings and select **Import**, or select **Choose a file**.",
           "To export from Studio, open **Formats & history** and select **Export PvPoke JSON**. The file always has the low performer filter on, because PvPRank gives no rank to these forms. Studio stops if the export would omit a rule."
         ],
         note: "For PvPRank, follow the [Nightfall Cup import](/tutorials/import). Use a format file with rules. A rankings download contains scores only."
@@ -268,10 +272,10 @@ export const guides: Guide[] = [
         text: "You can stop after the local checks. Online publication requires a PvPRank Editor account and a service that supports Studio connections and private drafts.",
         steps: [
           "Run the rankings. Open **Publish**. Check the cup name, eligible forms, and roster limits.",
-          "If Studio lists required changes, review them before you select **Apply roster rules & rank**. This changes your local draft.",
+          "If Studio lists required changes, review them before you select **Apply roster rules**. This changes your local draft and keeps the rankings.",
           "Select **Save revision locally** if shown. If the rankings are out of date, select **Run rankings**."
         ],
-        note: "If the service is unavailable, [export a rulesheet](/docs/projects) for your event."
+        note: "If the service is unavailable, [export a rulesheet](/docs/projects) for your event. If PvPRank cannot hold a rule, Studio names the rule and offers **Export rulesheet**."
       },
       {
         title: "Stage a private draft",
@@ -315,7 +319,8 @@ export const guides: Guide[] = [
       {
         title: "Check a rule and export a rulesheet",
         text: "Use a draft as input. The first command explains the ban. The second writes a Markdown file. Use `-` in place of a file to read JSON from standard input.",
-        code: "./pvprank-studio explain examples/roster.json gardevoir\n./pvprank-studio export rulesheet examples/roster.json > rules.md"
+        code: "./pvprank-studio explain examples/roster.json gardevoir\n./pvprank-studio export rulesheet examples/roster.json > rules.md",
+        note: "An exit code of 0 means that the command wrote its result, 1 that it failed, and 2 that the arguments are wrong. `check-roster` also gives 0 for an illegal team, so read `legal` in its result."
       },
       {
         title: "Add bans to a draft",

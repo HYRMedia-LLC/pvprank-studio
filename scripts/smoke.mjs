@@ -33,7 +33,9 @@ const rerun = t => [
 const press = (t, name) => ({ t, type: "key", name })
 const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
 
-function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false } = {}) {
+function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false, keep = false } = {}) {
+  // Each run starts without the unsaved work of the run before it.
+  if (!keep) rmSync(join(home, "unsaved.json"), { force: true })
   const path = join(home, name)
   const launch = []
   if (!fresh) {
@@ -236,19 +238,19 @@ function checkTargets(before, base) {
 }
 
 function checkComparison() {
-  const first = render("first-unpin", [click(1.5, "tabs/segment3"), click(2, "pin"), click(2.5, "pin")], 3.1)
+  const first = render("first-unpin", [click(1.5, "tabs/segment4"), click(2, "pin"), click(2.5, "pin")], 3.1)
   first.has("Rank changes", "Pin current run")
   assert(!first.element("row-murkrow_shadow"))
 
   render("new-baseline", [
-    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, "new-format"),
+    click(1.4, "tabs/segment4"), click(1.8, "pin"), click(2.2, "new-format"),
     click(2.6, "league-1500"), click(3, "choose-electric"), click(3.2, "choose-grass"), click(3.4, "choose-water"),
-    click(3.9, "create-format"), awaitField(4.3, 501), click(5.5, "tabs/segment3")
+    click(3.9, "create-format"), awaitField(4.3, 501), click(5.5, "tabs/segment4")
   ], 6).has("Pin current run", "Change a rule and run again. Studio compares the next run with this one. Pin a run to keep it as the baseline.")
 
   const pinned = [
     click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
-    click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment3"), click(4.4, "pin")
+    click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment4"), click(4.4, "pin")
   ]
   const restored = render("unpin", [
     ...pinned.slice(0, -1), click(4.4, "row-gardevoir_shadow"), awaitInspector(4.5), click(4.9, "pin"), click(5.3, "match-filter/segment3"), click(5.7, "pin")
@@ -278,7 +280,7 @@ function checkBan() {
   ]
   const left = render("left", [
     ...banned, click(4, "shields/segment0"), click(4.3, "run"),
-    { t: 4.6, type: "move", key: "run", wait_s: 30 }, click(6, "tabs/segment3"), click(6.6, "row-annihilape")
+    { t: 4.6, type: "move", key: "run", wait_s: 30 }, click(6, "tabs/segment4"), click(6.6, "row-annihilape")
   ], 7.4)
   left.has("Banned: Annihilape and its Shadow", "229 of 333 wins at 1 shield  ·  26 hard losses",
     "The matchup shields changed from 1 to 0 per side. This changes matchups, but not ranks.")
@@ -386,10 +388,22 @@ try {
   preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "League stat product minimum applies",
     "Ghost picks   1 to 3  ·  Ghost", "Team budget   8 points  ·  Default cost 1", "Cost 2.5   Machamp")
   const copyView = render("local-copy", [
-    click(0.4, "import-rules"), click(0.9, "from-pvprank"), { t: 1.3, type: "file-dialog", path: format },
+    click(0.4, "import-rules"), click(0.9, "import-file"), { t: 1.3, type: "file-dialog", path: format },
     click(2.2, "open-pvprank"), awaitField(2.8, 160)
   ], 4, { fresh: true })
-  copyView.has("Nightfall Cup", "160", "12,720", "Complete")
+  copyView.has("Nightfall Cup", "160", "12,720", "Complete", "Unsaved changes")
+  const pasted = render("paste-rules", [
+    click(0.4, "import-rules"), { t: 0.9, type: "paste", text: JSON.stringify(cli(["export-pvpoke", "examples/charm.json"])) },
+    click(1.3, "import-pasted"), { t: 1.7, type: "move", key: "run", wait_s: 30 }
+  ], 2.2, { fresh: true })
+  pasted.has("Willpower Cup with Charm")
+  // The next start opens the pasted cup. Another format keeps it one Undo away.
+  render("restored", [], 1, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm", "Studio restored your unsaved changes.", "Unsaved changes")
+  render("left-unsaved", [click(0.5, "start-willpower"), { t: 0.9, type: "move", key: "notice-undo", wait_s: 30 }], 1.4, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm has unsaved changes. Undo opens it again.")
+  render("undo-notice", [click(0.5, "notice-undo")], 1.2, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm")
   const scores = join(home, "scores.json")
   writeFileSync(scores, '[{"rank":1}]')
   const failedImport = render("scores", [...choosePvprank, { t: 2.7, type: "file-dialog", path: scores }], 3.5)
@@ -423,8 +437,8 @@ try {
     // Murkrow (Shadow) is also in the list of flips before the search. Paste the search as one change.
     // The clear button then shows that Studio applied the complete search.
     render("flip", [
-      ...win, click(6.4, "hide-details"), click(6.5, "search/action"), click(6.7, "tabs/segment3"), click(7, "fast/segment1"),
-      ...rerun(7.2), click(8, "tabs/segment3"), click(8.3, "row-gardevoir_shadow"), awaitInspector(8.4),
+      ...win, click(6.4, "hide-details"), click(6.5, "search/action"), click(6.7, "tabs/segment4"), click(7, "fast/segment1"),
+      ...rerun(7.2), click(8, "tabs/segment4"), click(8.3, "row-gardevoir_shadow"), awaitInspector(8.4),
       click(8.8, "match-filter/segment3"), click(9.1, "opponent-search"), { t: 9.4, type: "paste", text: "murkrow" },
       { t: 9.6, type: "move", key: "opponent-search/action", wait_s: 30 }, click(9.9, "match-murkrow_shadow"),
       { t: 10.2, type: "move", key: "evidence", wait_s: 30 }
@@ -448,13 +462,13 @@ try {
   older.has("Recent  1", "334", "Latest #" + latest.id)
   assert.equal(older.element(projectKey).fill, recent.element(projectKey).fill)
   const compareSaved = [
-    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, projectKey),
-    awaitField(2.6, 336), click(3.2, "tabs/segment3")
+    click(1.4, "tabs/segment4"), click(1.8, "pin"), click(2.2, projectKey),
+    awaitField(2.6, 336), click(3.2, "tabs/segment4")
   ]
   render("pin-saved", compareSaved, 4).has("Pinned  ·  Willpower Cup", "Current  ·  Willpower Cup", "New")
   render("unpin-saved", [...compareSaved, click(3.7, "pin")], 4.3).has("Previous  ·  Willpower Cup", "New")
   const reopened = render("reopened", [
-    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), awaitField(3, 336), click(4.3, "tabs/segment1")
+    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), awaitField(3, 336), click(4.3, "tabs/segment2")
   ], 5.2)
   reopened.has("Complete", "Highest pressure", "Counter cycles",
     charm.report.cycleCount.toLocaleString("en-US"), (100 * charm.report.cycleExposure).toFixed(2) + "%")
@@ -470,7 +484,10 @@ try {
   assert.deepEqual(JSON.parse(run(bin("pvprank-studio"), ["history", imported.id], { env: clean })), read(advanced))
   assert.throws(() => cli(["import-project", "-"], archive.replace("Willpower Six", "Changed cup")), /checksum|digest/i)
   assert.equal(cli(["history"]).length, 3)
-  assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /advanced rules/)
+  assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /team rules/)
+  render("search", [
+    click(1.6, "history"), click(2, "library-tabs/segment3"), click(2.4, "show-search"), click(2.9, "copy-search")
+  ], 3.4).has("Copied the search. Paste it in the search field of Pokémon GO.")
   assert.match(run(bin("pvprank-studio"), ["export", "rulesheet", advanced]), /Level limit 40/)
   assert.equal(cli(["community", "mountain"]).name, "Mountain Cup")
   const eligibility = render("explanation", [
@@ -503,7 +520,7 @@ try {
   ], 8.8).has("Legal roster  ·  Points 4")
   const copy = join(home, "roundtrip.json")
   const document = render("project", [
-    click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },
+    click(1.6, "history"), click(2, "import"), click(2.3, "import-file"), { t: 2.7, type: "file-dialog", path: projectPath },
     click(3.5, "history"), click(4, "library-tabs/segment3"), click(4.4, "export-project"),
     { t: 5.2, type: "file-dialog", path: copy }
   ], 6.4)
@@ -517,7 +534,7 @@ try {
   document.has("Recent  2")
   assert.equal(document.element(projectKey).label, "Willpower Six")
   assert.equal(document.element("recent-" + exported.revisions[0].id).label, "Willpower Six")
-  const forecast = render("meta", [click(1.6, "tabs/segment4")], 2.2)
+  const forecast = render("meta", [click(1.6, "tabs/segment5")], 2.2)
   forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
   assert.match(forecast.element("meta-state").text, /Do not read it as the final meta/)
   const estimate = cli(["optimize", original])
@@ -543,7 +560,7 @@ try {
   assert.equal(balanced.balance.met, 3)
   assert.deepEqual(balanced.trials, [])
   const experiments = render("experiments", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"), awaitSearch(2.6, "search-outcome"),
+    click(1.6, "tabs/segment3"), click(2.1, "optimize"), awaitSearch(2.6, "search-outcome"),
     click(2.9, "trial-next"), { t: 3, type: "move", key: "try-1", wait_s: 30 }, click(3.1, "trial-prev"), click(3.5, "try-0"),
     awaitField(4, trial.rows.length), click(4.4, "target-help")
   ], 5)
@@ -561,7 +578,7 @@ try {
   assert.equal(limited.editLimit, 3)
   assert(limited.trials.every(t => t.draft.shadows && t.edits <= 3 && !t.draft.bans.includes("hoopa")))
   const options = render("search-options", [
-    click(1.6, "tabs/segment2"), click(2, "keep-shadows"), click(2.3, "never-ban"), type(2.5, "hoopa"),
+    click(1.6, "tabs/segment3"), click(2, "keep-shadows"), click(2.3, "never-ban"), type(2.5, "hoopa"),
     click(3, "never-ban-add"), click(3.3, "max-edits-trigger"), click(3.7, "option2"), click(4.2, "optimize"), awaitSearch(4.6, "search-outcome")
   ], 5.2)
   assert(options.element("search-outcome").text.startsWith(`${limited.tested.toLocaleString("en-US")} alternatives tested.`))
@@ -571,11 +588,11 @@ try {
   const at = rankOf(base.report, threat)
   const losses = base.report.matrix[at].filter((rating, i) => i !== at && rating < base.report.matrix[i][at]).length
   render("shields", [
-    click(1.6, "tabs/segment1"), click(2, "compare-shields"), { t: 2.4, type: "move", key: "shield-counts", wait_s: 90 },
+    click(1.6, "tabs/segment2"), click(2, "compare-shields"), { t: 2.4, type: "move", key: "shield-counts", wait_s: 90 },
     { t: 2.6, type: "wheel", key: "shield-counts", dy: -200 }, click(3.2, "threat-" + threat)
   ], 4.2).has("0 shields", "2 shields", (100 * shields[2].cycleExposure.value).toFixed(2) + "%", `${losses} of 333`)
   const stopped = render("stopped", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"),
+    click(1.6, "tabs/segment3"), click(2.1, "optimize"),
     // The Willpower search takes about two seconds. Stop it as soon as the first progress shows.
     { t: 2.6, type: "move", key: "search-progress", wait_s: 30 }, click(2.7, "stop-search"),
     { t: 3.3, type: "move", key: "optimize", wait_s: 30 }
@@ -586,7 +603,7 @@ try {
   const edited = { ...base.draft, shadows: false }
   const after = cli(["analyze", "-"], JSON.stringify(edited)).report
   const tested = render("test-edited", [
-    click(1.6, "shadows"), click(2, "tabs/segment1"), click(2.5, "test-balance"),
+    click(1.6, "shadows"), click(2, "tabs/segment2"), click(2.5, "test-balance"),
     awaitSearch(3, "search-outcome"), awaitField(3.5, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 30 },
     click(4.2, "target-help")
   ], 5, { size: "1080x740", theme: "dark" })
@@ -595,11 +612,17 @@ try {
   const previewRules = cli(["prepare-pvprank", original])
   assert.deepEqual(Object.keys(previewRules.format).sort(), ["name", "rules"])
   assert.deepEqual(cli(["prepare-pvprank", "-"], JSON.stringify(nightfall)).draft, nightfall)
-  const publish = render("publish", [click(1.6, "tabs/segment5")], 2.6, { size: "1080x740" })
-  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply roster rules & rank", "One form per Pokédex number")
+  const publish = render("publish", [click(1.6, "tabs/segment6")], 2.6, { size: "1080x740" })
+  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply roster rules", "One form per Pokédex number")
   assert(!publish.element("pvprank-publish"))
+  const blocked = render("publish-blocked", [
+    click(0.6, projectKey), { t: 1, type: "move", key: "tabs/segment6", wait_s: 90 }, click(1.4, "tabs/segment6"),
+    { t: 1.8, type: "move", key: "blocked-rulesheet", wait_s: 90 }
+  ], 2.3, { fresh: true })
+  blocked.has("PvPRank cannot hold this cup", 'PvPRank cannot hold the condition "not Legendary".')
+  assert(!blocked.element("connect-discord"))
   const prepared = render("prepare", [
-    click(1.6, "tabs/segment5"), click(2.2, "adopt"), click(3.6, "save-for-publish")
+    click(1.6, "tabs/segment6"), click(2.2, "adopt"), click(3.6, "save-for-publish")
   ], 4.6, { theme: "dark" })
   prepared.has("Complete", "Sign in with Discord")
   assert(!prepared.element("adopt"))
