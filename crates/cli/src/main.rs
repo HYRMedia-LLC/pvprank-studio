@@ -11,6 +11,7 @@ use std::{
     process::ExitCode,
 };
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
+use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
 use studio_formats::{Draft, export_pvpoke, import_pvpoke};
 use studio_library::{Library, MAX_PROJECT_BYTES};
 
@@ -58,6 +59,29 @@ enum Operation {
     },
     /// Write PvPoke settings for a compatible Studio draft.
     ExportPvpoke { file: PathBuf },
+    /// Write a draft with more bans, or more exceptions, from names, groups or a ranking.
+    #[command(group = clap::ArgGroup::new("pick").required(true).multiple(true))]
+    QuickAdd {
+        file: PathBuf,
+        /// Names or form IDs, separated by commas, semicolons or line breaks.
+        #[arg(long, group = "pick")]
+        names: Option<String>,
+        /// Groups such as legendary, legendary-mega, mythical, ultra-beast or gen1.
+        #[arg(long, value_delimiter = ',', group = "pick")]
+        group: Vec<Group>,
+        /// Every form of the species of this name or form ID.
+        #[arg(long, group = "pick")]
+        species: Option<String>,
+        /// Every form of the species and its evolutions.
+        #[arg(long, group = "pick")]
+        family: Option<String>,
+        /// The first ranks of an analysis of the draft.
+        #[arg(long, group = "pick")]
+        top: Option<usize>,
+        /// Add exceptions in place of bans.
+        #[arg(long)]
+        exceptions: bool,
+    },
     /// Explain whether a form ID can enter the cup.
     Explain { file: PathBuf, id: String },
     /// Check six comma-separated form IDs and an optional selection of three.
@@ -195,6 +219,43 @@ fn run(command: Operation) -> Result<(), String> {
             let json = export_pvpoke(&draft(&file)?)?;
             writeln!(io::stdout().lock(), "{json}").map_err(|e| e.to_string())
         }
+        Operation::QuickAdd {
+            file,
+            names,
+            group,
+            species,
+            family,
+            top,
+            exceptions,
+        } => {
+            let original = draft(&file)?;
+            let list = if exceptions {
+                SpeciesList::Exceptions
+            } else {
+                SpeciesList::Bans
+            };
+            let mut next = original.clone();
+            if let Some(count) = top {
+                let rows = analyze(&original)?.rows;
+                let ids: Vec<_> = rows.into_iter().take(count).map(|r| r.id).collect();
+                next = list.add(&next, &ids);
+            }
+            for group in group {
+                next = quick_add::add_group(&next, list, group)?;
+            }
+            if let Some(name) = species {
+                let ids = quick_add::species_forms(&next, list, &one_species(&name)?)?;
+                next = list.add(&next, &ids);
+            }
+            if let Some(name) = family {
+                let ids = quick_add::family_forms(&next, list, &one_species(&name)?)?;
+                next = list.add(&next, &ids);
+            }
+            if let Some(names) = names {
+                next = list.add(&next, &named_forms(&names)?);
+            }
+            write(&next)
+        }
         Operation::Explain { file, id } => write(&studio_formats::explain(&draft(&file)?, &id)?),
         Operation::CheckRoster {
             file,
@@ -243,6 +304,49 @@ fn run(command: Operation) -> Result<(), String> {
         Operation::Delete { id } => {
             write(&json!({"deleted": Library::open()?.delete_project(&id)?}))
         }
+    }
+}
+
+/// The form that each name means. An unclear name stops the command.
+fn named_forms(names: &str) -> Result<Vec<String>, String> {
+    let mut ids = vec![];
+    let mut errors = vec![];
+    for name in quick_add::match_names(names) {
+        match name.result {
+            NameResult::Form(id) => ids.push(id),
+            NameResult::Forms(forms) => errors.push(format!(
+                "'{}' has more than one form. Use {}.",
+                name.text,
+                forms.join(" or ")
+            )),
+            NameResult::Similar(near) => errors.push(format!(
+                "'{}' has no exact match. The nearest names are {}.",
+                name.text,
+                near.join(", ")
+            )),
+            NameResult::Unknown => errors.push(format!("'{}' has no match.", name.text)),
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors.join("\n"));
+    }
+    if ids.is_empty() {
+        return Err("Enter at least one name.".into());
+    }
+    Ok(ids)
+}
+
+/// A form of the species that `name` means. Any of its forms identifies the species.
+fn one_species(name: &str) -> Result<String, String> {
+    match quick_add::match_names(name).as_slice() {
+        [
+            quick_add::NameMatch {
+                result: NameResult::Forms(forms),
+                ..
+            },
+        ] => Ok(forms[0].clone()),
+        [_] => Ok(named_forms(name)?.remove(0)),
+        _ => Err("Enter one species.".into()),
     }
 }
 

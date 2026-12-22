@@ -1,0 +1,519 @@
+//! Quick add: groups of forms, and lists of names, that change the bans or the exceptions.
+
+use super::{Draft, GameMaster, PokemonData, eligibility::base_form, form, snapshot};
+use std::{
+    collections::{BTreeSet, HashSet},
+    str::FromStr,
+    sync::LazyLock,
+};
+
+/// The list that a quick add changes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SpeciesList {
+    /// A ban also covers the Shadow and XS forms.
+    Bans,
+    /// An exception admits the exact form.
+    Exceptions,
+}
+
+impl SpeciesList {
+    pub fn of(self, draft: &Draft) -> &Vec<String> {
+        match self {
+            Self::Bans => &draft.bans,
+            Self::Exceptions => &draft.exceptions,
+        }
+    }
+
+    fn of_mut(self, draft: &mut Draft) -> &mut Vec<String> {
+        match self {
+            Self::Bans => &mut draft.bans,
+            Self::Exceptions => &mut draft.exceptions,
+        }
+    }
+
+    /// The entries that put `forms` on this list. A ban leaves out a Shadow form when its base
+    /// form is there. An exception keeps to the Shadow and Mega switches of the draft.
+    fn entries(self, draft: &Draft, forms: &[&PokemonData]) -> Vec<String> {
+        let ids: HashSet<&str> = forms.iter().map(|p| p.species_id.as_str()).collect();
+        forms
+            .iter()
+            .filter(|p| match self {
+                Self::Bans => {
+                    let base = base_form(&p.species_id);
+                    base == p.species_id || !ids.contains(base.as_str())
+                }
+                Self::Exceptions => {
+                    (draft.shadows || !p.has_tag("shadow")) && (draft.megas || !p.has_tag("mega"))
+                }
+            })
+            .map(|p| p.species_id.clone())
+            .collect()
+    }
+
+    fn covers(self, draft: &Draft, listed: &HashSet<&str>, id: &str) -> bool {
+        listed.contains(id)
+            || match self {
+                Self::Bans => listed.contains(base_form(id).as_str()),
+                Self::Exceptions => draft.is_exception(id),
+            }
+    }
+
+    /// The `ids` that this list does not cover yet. Another of the `ids` can cover one.
+    pub fn missing(self, draft: &Draft, ids: &[String]) -> Vec<String> {
+        let listed: HashSet<&str> = self.of(draft).iter().map(String::as_str).collect();
+        let new: HashSet<&str> = ids.iter().map(String::as_str).collect();
+        let mut seen = HashSet::new();
+        ids.iter()
+            .filter(|id| {
+                let base = base_form(id);
+                let doubled = self == Self::Bans && base != **id && new.contains(base.as_str());
+                !doubled && !self.covers(draft, &listed, id) && seen.insert(id.as_str())
+            })
+            .cloned()
+            .collect()
+    }
+
+    /// `draft` with `ids` on this list.
+    pub fn add(self, draft: &Draft, ids: &[String]) -> Draft {
+        let missing = self.missing(draft, ids);
+        let mut next = draft.clone();
+        self.of_mut(&mut next).extend(missing);
+        next
+    }
+}
+
+/// A quick filter.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Group {
+    Legendary,
+    LegendaryMega,
+    LegendaryShadow,
+    Mythical,
+    UltraBeast,
+    Starter,
+    Alolan,
+    Galarian,
+    Hisuian,
+    Paldean,
+    Generation(u8),
+}
+
+/// Each group with its CLI name and its label.
+const GROUPS: [(Group, &str, &str); 19] = [
+    (Group::Legendary, "legendary", "Legendaries"),
+    (Group::LegendaryMega, "legendary-mega", "Legendary Megas"),
+    (
+        Group::LegendaryShadow,
+        "legendary-shadow",
+        "Legendary Shadows",
+    ),
+    (Group::Mythical, "mythical", "Mythicals"),
+    (Group::UltraBeast, "ultra-beast", "Ultra Beasts"),
+    (Group::Starter, "starter", "Starters"),
+    (Group::Alolan, "alolan", "Alolan"),
+    (Group::Galarian, "galarian", "Galarian"),
+    (Group::Hisuian, "hisuian", "Hisuian"),
+    (Group::Paldean, "paldean", "Paldean"),
+    (Group::Generation(1), "gen1", "Gen 1"),
+    (Group::Generation(2), "gen2", "Gen 2"),
+    (Group::Generation(3), "gen3", "Gen 3"),
+    (Group::Generation(4), "gen4", "Gen 4"),
+    (Group::Generation(5), "gen5", "Gen 5"),
+    (Group::Generation(6), "gen6", "Gen 6"),
+    (Group::Generation(7), "gen7", "Gen 7"),
+    (Group::Generation(8), "gen8", "Gen 8"),
+    (Group::Generation(9), "gen9", "Gen 9"),
+];
+
+impl FromStr for Group {
+    type Err = String;
+    fn from_str(name: &str) -> Result<Self, String> {
+        GROUPS
+            .iter()
+            .find(|(_, id, _)| *id == name)
+            .map(|(group, ..)| *group)
+            .ok_or_else(|| {
+                let names: Vec<_> = GROUPS.iter().map(|(_, id, _)| *id).collect();
+                format!("Unknown group '{name}'. Use one of: {}.", names.join(", "))
+            })
+    }
+}
+
+impl Group {
+    fn holds(self, p: &PokemonData) -> bool {
+        let legendary = || p.has_tag("legendary");
+        match self {
+            Self::Legendary => legendary(),
+            Self::LegendaryMega => legendary() && p.has_tag("mega"),
+            Self::LegendaryShadow => legendary() && p.has_tag("shadow"),
+            Self::Mythical => p.has_tag("mythical"),
+            Self::UltraBeast => p.has_tag("ultrabeast"),
+            Self::Starter => p.has_tag("starter"),
+            Self::Alolan => p.has_tag("alolan"),
+            Self::Galarian => p.has_tag("galarian"),
+            Self::Hisuian => p.has_tag("hisuian"),
+            Self::Paldean => p.has_tag("paldean"),
+            Self::Generation(n) => super::eligibility::generation(p.dex) == n,
+        }
+    }
+
+    fn forms(self, gm: &GameMaster) -> Vec<&PokemonData> {
+        available(gm).filter(|p| self.holds(p)).collect()
+    }
+}
+
+/// Forms that can enter a custom cup.
+fn available(gm: &GameMaster) -> impl Iterator<Item = &PokemonData> {
+    gm.pokemon.iter().filter(|p| p.released && !duplicate(p))
+}
+
+fn duplicate(p: &PokemonData) -> bool {
+    p.has_tag("duplicateeuic") || p.has_tag("duplicate1500")
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GroupState {
+    Off,
+    /// The list covers some of the group.
+    Partial,
+    /// The list names each entry of the group.
+    On,
+    /// Other entries cover the group, so there is nothing to add or remove.
+    Covered,
+    /// The Shadow and Mega switches leave no form to add.
+    Empty,
+}
+
+#[derive(Clone, Debug)]
+pub struct GroupStatus {
+    pub group: Group,
+    /// The name that the CLI takes.
+    pub name: &'static str,
+    pub label: &'static str,
+    /// How many entries the group puts on the list.
+    pub count: usize,
+    pub state: GroupState,
+}
+
+/// Every group, in display order, with its state on `list`.
+pub fn groups(draft: &Draft, list: SpeciesList) -> Result<Vec<GroupStatus>, String> {
+    let gm = snapshot()?;
+    let listed: HashSet<&str> = list.of(draft).iter().map(String::as_str).collect();
+    Ok(GROUPS
+        .iter()
+        .map(|&(group, name, label)| {
+            let entries = list.entries(draft, &group.forms(gm));
+            let covered = entries
+                .iter()
+                .filter(|id| list.covers(draft, &listed, id))
+                .count();
+            let state = if entries.is_empty() {
+                GroupState::Empty
+            } else if entries.iter().all(|id| listed.contains(id.as_str())) {
+                GroupState::On
+            } else if covered == entries.len() {
+                GroupState::Covered
+            } else if covered > 0 {
+                GroupState::Partial
+            } else {
+                GroupState::Off
+            };
+            GroupStatus {
+                group,
+                name,
+                label,
+                count: entries.len(),
+                state,
+            }
+        })
+        .collect())
+}
+
+/// `draft` with `group` on `list`.
+pub fn add_group(draft: &Draft, list: SpeciesList, group: Group) -> Result<Draft, String> {
+    Ok(list.add(draft, &list.entries(draft, &group.forms(snapshot()?))))
+}
+
+/// `draft` without `group` on `list`. An entry stays when another complete group needs it,
+/// unless that group is a part of this one.
+pub fn remove_group(draft: &Draft, list: SpeciesList, group: Group) -> Result<Draft, String> {
+    let gm = snapshot()?;
+    let ids = |g: Group| -> HashSet<&str> {
+        let forms = g.forms(gm);
+        forms.into_iter().map(|p| p.species_id.as_str()).collect()
+    };
+    let mut remove = ids(group);
+    for other in groups(draft, list)? {
+        if other.group != group && other.state == GroupState::On {
+            let keep = ids(other.group);
+            if !keep.is_subset(&ids(group)) {
+                remove.retain(|id| !keep.contains(id));
+            }
+        }
+    }
+    let mut next = draft.clone();
+    list.of_mut(&mut next)
+        .retain(|id| !remove.contains(id.as_str()));
+    Ok(next)
+}
+
+/// The entries for every form with the Pokédex number of `id`.
+pub fn species_forms(draft: &Draft, list: SpeciesList, id: &str) -> Result<Vec<String>, String> {
+    let gm = snapshot()?;
+    let dex = form(gm, id)?.dex;
+    let forms: Vec<_> = available(gm).filter(|p| p.dex == dex).collect();
+    Ok(list.entries(draft, &forms))
+}
+
+/// The entries for every form of the species of `id` and of its evolutions.
+pub fn family_forms(draft: &Draft, list: SpeciesList, id: &str) -> Result<Vec<String>, String> {
+    let gm = snapshot()?;
+    let data = form(gm, id)?;
+    let family = |p: &PokemonData| p.family.as_ref().map(|f| f.id.clone());
+    let own = family(data);
+    let forms: Vec<_> = available(gm)
+        .filter(|p| p.dex == data.dex || own.is_some() && family(p) == own)
+        .collect();
+    Ok(list.entries(draft, &forms))
+}
+
+/// What a name in a list can mean.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NameResult {
+    /// One form.
+    Form(String),
+    /// Two or more forms of the one species that the text names.
+    Forms(Vec<String>),
+    /// No form has this name. These are the nearest ones, best first.
+    Similar(Vec<String>),
+    Unknown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NameMatch {
+    /// The text as the designer wrote it.
+    pub text: String,
+    pub result: NameResult,
+}
+
+const MAX_SIMILAR: usize = 5;
+
+/// Words that describe a form of a species. They can come before or after its name.
+const QUALIFIERS: [&str; 7] = [
+    "shadow", "mega", "primal", "alolan", "galarian", "hisuian", "paldean",
+];
+
+/// The words of a name or an ID, without punctuation, case or the word "forme".
+fn words(text: &str) -> Vec<String> {
+    let mut clean = String::with_capacity(text.len());
+    for c in text.to_lowercase().chars() {
+        match c {
+            'é' => clean.push('e'),
+            '♀' => clean.push_str(" female "),
+            '♂' => clean.push_str(" male "),
+            '\'' | '’' | '.' => {}
+            c if c.is_alphanumeric() => clean.push(c),
+            _ => clean.push(' '),
+        }
+    }
+    clean
+        .split_whitespace()
+        .filter(|w| !matches!(*w, "form" | "forme" | "forms"))
+        .map(|w| {
+            match w {
+                "alola" => "alolan",
+                "galar" => "galarian",
+                "hisui" => "hisuian",
+                "paldea" => "paldean",
+                "armoured" => "armored",
+                w => w,
+            }
+            .to_owned()
+        })
+        .collect()
+}
+
+struct Name {
+    id: String,
+    dex: i32,
+    released: bool,
+    name_words: Vec<String>,
+    id_words: Vec<String>,
+    /// The words before the form in parentheses.
+    species: Vec<String>,
+}
+
+impl Name {
+    fn knows(&self, word: &String) -> bool {
+        self.name_words.contains(word) || self.id_words.contains(word)
+    }
+}
+
+static NAMES: LazyLock<Vec<Name>> = LazyLock::new(|| {
+    let forms = snapshot().map(|gm| gm.pokemon.as_slice());
+    forms
+        .unwrap_or_default()
+        .iter()
+        .filter(|p| !duplicate(p))
+        .map(|p| Name {
+            id: p.species_id.clone(),
+            dex: p.dex,
+            released: p.released,
+            name_words: words(&p.species_name),
+            id_words: words(&p.species_id),
+            species: words(p.species_name.split(" (").next().unwrap_or_default()),
+        })
+        .collect()
+});
+
+/// Edits that change `a` into `b`: a letter added, removed or replaced, or two exchanged.
+fn distance(a: &str, b: &str) -> usize {
+    let (a, b): (Vec<char>, Vec<char>) = (a.chars().collect(), b.chars().collect());
+    let mut d = vec![vec![0; b.len() + 1]; a.len() + 1];
+    for (i, row) in d.iter_mut().enumerate() {
+        row[0] = i;
+    }
+    for (j, cell) in d[0].iter_mut().enumerate() {
+        *cell = j;
+    }
+    for i in 1..=a.len() {
+        for j in 1..=b.len() {
+            let same = usize::from(a[i - 1] != b[j - 1]);
+            let mut best = (d[i - 1][j - 1] + same)
+                .min(d[i - 1][j] + 1)
+                .min(d[i][j - 1] + 1);
+            if i > 1 && j > 1 && a[i - 1] == b[j - 2] && a[i - 2] == b[j - 1] {
+                best = best.min(d[i - 2][j - 2] + 1);
+            }
+            d[i][j] = best;
+        }
+    }
+    d[a.len()][b.len()]
+}
+
+/// Leaves out a Shadow form when its base form is there and the text does not ask for it.
+fn without_shadows<'a>(query: &[String], found: Vec<&'a Name>) -> Vec<&'a Name> {
+    if query.iter().any(|w| w == "shadow") {
+        return found;
+    }
+    let ids: BTreeSet<&str> = found.iter().map(|n| n.id.as_str()).collect();
+    let base = |n: &&Name| {
+        let base = base_form(&n.id);
+        base == n.id || !ids.contains(base.as_str())
+    };
+    found.iter().copied().filter(base).collect()
+}
+
+fn ids(names: &[&Name]) -> Vec<String> {
+    names.iter().map(|n| n.id.clone()).collect()
+}
+
+fn match_name(text: &str) -> NameResult {
+    let exact = text.trim().to_lowercase();
+    if let Ok(gm) = snapshot()
+        && let Ok(p) = form(gm, &exact)
+    {
+        return NameResult::Form(p.species_id.clone());
+    }
+    let query = words(text);
+    if query.is_empty() {
+        return NameResult::Unknown;
+    }
+    let sorted = |list: &[String]| {
+        let mut list = list.to_vec();
+        list.sort();
+        list
+    };
+    let (bag, joined) = (sorted(&query), query.concat());
+    if let Some(n) = NAMES.iter().find(|n| {
+        [&n.name_words, &n.id_words]
+            .iter()
+            .any(|w| sorted(w) == bag || w.concat() == joined)
+    }) {
+        return NameResult::Form(n.id.clone());
+    }
+    let part: Vec<&Name> = NAMES
+        .iter()
+        .filter(|n| n.released && query.iter().all(|w| n.knows(w)))
+        .collect();
+    let named: Vec<&Name> = part
+        .iter()
+        .copied()
+        .filter(|n| n.species.iter().all(|w| query.contains(w)))
+        .collect();
+    let named = without_shadows(&query, named);
+    match named.as_slice() {
+        [] => {}
+        [one] => return NameResult::Form(one.id.clone()),
+        [first, rest @ ..] if rest.iter().all(|n| n.dex == first.dex) => {
+            return NameResult::Forms(ids(&named));
+        }
+        _ => return NameResult::Similar(ids(&named[..named.len().min(MAX_SIMILAR)])),
+    }
+    if !part.is_empty() {
+        let part = without_shadows(&query, part);
+        return NameResult::Similar(ids(&part[..part.len().min(MAX_SIMILAR)]));
+    }
+    similar(&query)
+}
+
+/// The names that a typing error could have changed into `query`.
+fn similar(query: &[String]) -> NameResult {
+    let split = |list: &[String]| -> (String, Vec<String>) {
+        let (mut extra, plain): (Vec<String>, Vec<String>) = list
+            .iter()
+            .cloned()
+            .partition(|w| QUALIFIERS.contains(&w.as_str()));
+        extra.sort();
+        (plain.concat(), extra)
+    };
+    let (plain, extra) = split(query);
+    let limit = match plain.chars().count() {
+        0..=4 => 1,
+        5..=7 => 2,
+        _ => 3,
+    };
+    let mut near: Vec<(usize, &Name)> = NAMES
+        .iter()
+        .filter(|n| n.released && extra.iter().all(|w| n.knows(w)))
+        .filter_map(|n| {
+            let full = distance(&plain, &split(&n.name_words).0);
+            let species = distance(&plain, &split(&n.species).0);
+            Some((full.min(species), n)).filter(|(d, _)| *d <= limit)
+        })
+        .collect();
+    near.sort_by_key(|(d, n)| (*d, n.id.len()));
+    // A name that needs two more edits than the nearest one is not a useful guess.
+    let best = near.first().map_or(0, |(d, _)| *d);
+    near.retain(|(d, _)| *d <= best + 1);
+    let near = without_shadows(query, near.into_iter().map(|(_, n)| n).collect());
+    if near.is_empty() {
+        NameResult::Unknown
+    } else {
+        NameResult::Similar(ids(&near[..near.len().min(MAX_SIMILAR)]))
+    }
+}
+
+/// Removes the bullet or the number from the start of a list line.
+fn without_marker(line: &str) -> &str {
+    let line = line.trim().trim_start_matches(['-', '*', '•']).trim_start();
+    let rest = line.trim_start_matches(|c: char| c.is_ascii_digit());
+    match rest.strip_prefix(['.', ')']) {
+        Some(name) if rest.len() < line.len() && name.starts_with(' ') => name.trim(),
+        _ => line,
+    }
+}
+
+/// Finds the form for each name or ID in `text`. Commas, semicolons, tabs and line breaks
+/// separate them. A name that occurs again is left out.
+pub fn match_names(text: &str) -> Vec<NameMatch> {
+    let mut seen = HashSet::new();
+    text.split([',', ';', '\t', '\n', '\r'])
+        .map(without_marker)
+        .filter(|name| !name.is_empty() && seen.insert(name.to_lowercase()))
+        .map(|name| NameMatch {
+            text: name.to_owned(),
+            result: match_name(name),
+        })
+        .collect()
+}
