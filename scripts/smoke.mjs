@@ -335,7 +335,8 @@ try {
   assert.deepEqual(cli(["analyze", original, "--matrix"]), base)
   assert.deepEqual(cli(["analyze", revised, "--matrix"]), charm)
   const settings = cli(["export-pvpoke", revised])
-  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), read(revised))
+  // PvPoke always applies its stat product floor, so the import turns it on.
+  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), { ...read(revised), advanced: { statProductFloor: true } })
   const comparison = cli(["compare", original, revised])
   assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 20)
 
