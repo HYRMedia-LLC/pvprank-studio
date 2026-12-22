@@ -261,7 +261,8 @@ function checkComparison() {
 }
 
 function checkRankings(view, report) {
-  view.has("Complete", report.rows.length.toLocaleString("en-US"), report.pairs.toLocaleString("en-US"))
+  view.has("Complete", report.rows.length.toLocaleString("en-US"),
+    (report.rows.length * (report.rows.length - 1) / 2).toLocaleString("en-US"))
   for (const [rank, row] of report.rows.slice(0, 7).entries()) {
     const cells = view.row(row.id)
     assert.equal(cells[0], String(rank + 1))
@@ -351,7 +352,7 @@ try {
     edge(1.5, before.element("row-murkrow_shadow"), true), click(2.4, "match-raichu_alolan")
   ], 3)
   evidence.has("162  /  837", "vs. Raichu (Alolan)")
-  assert.throws(() => checkRankings(before, { ...base.report, pairs: base.report.pairs + 1 }), /lacks/)
+  assert.throws(() => checkRankings(before, { ...base.report, rows: base.report.rows.slice(1) }), /lacks/)
   const allowBoth = [
     click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
     click(2.6, "run"), awaitField(3, 336)
@@ -459,15 +460,19 @@ try {
   forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
   const estimate = cli(["optimize", original])
   assert.deepEqual(estimate.balance, base.report.balance)
-  assert.equal(estimate.stop, "searchLimit")
-  assert(estimate.backtracks > 0)
-  assert.equal(estimate.backtrackLimit, 32)
+  assert.equal(estimate.stop, "editLimit")
+  assert(estimate.improved)
+  assert.equal(estimate.editLimit, 10)
+  assert(estimate.tested > estimate.trials.length)
   assert(estimate.trials[0].edits > 3)
-  assert(estimate.trials[0].balance.hardPairs.value < 0.58)
+  assert(estimate.trials[0].balance.cycleExposure.value < 0.045)
+  assert(estimate.trials[0].balance.pressure.value < 0.42)
   // The optimizer changes species and form rules. The types set the theme of the cup.
   for (const t of estimate.trials) {
     assert.deepEqual([t.draft.types, t.draft.excludedTypes], [base.draft.types, base.draft.excludedTypes], t.id)
     assert(t.draft.exceptions.length <= base.draft.exceptions.length + 3, t.id)
+    assert(base.draft.bans.every(id => t.draft.bans.includes(id)), t.id)
+    assert(t.edits <= 10, t.id)
   }
   const trial = cli(["analyze", "-"], JSON.stringify(estimate.trials[0].draft)).report
   assert.deepEqual(estimate.trials[0].balance, trial.balance)
@@ -484,8 +489,9 @@ try {
     `${trial.balance.met} of 3 targets met`, "Good",
     "Excellent ≤ 40%    ·    Good ≤ 45%    ·    Needs review > 50%",
     "Excellent ≤ 40%    ·    Good ≤ 50%    ·    Needs review > 60%",
-    "Excellent ≤ 2%    ·    Good ≤ 3%    ·    Needs review > 4%",
-    (100 * trial.cycleExposure).toFixed(2) + "%")
+    "Excellent ≤ 3%    ·    Good ≤ 4%    ·    Needs review > 5%",
+    (100 * trial.cycleExposure).toFixed(2) + "%",
+    `Experimental  ·  Strongest 200 of ${trial.rows.length} forms  ·  Lower is better.`)
   const stopped = render("stopped", [
     click(1.6, "tabs/segment2"), click(2.1, "optimize"),
     // The Willpower search takes about two seconds. Stop it as soon as the first progress shows.
@@ -500,13 +506,11 @@ try {
   const tested = render("test-edited", [
     click(1.6, "shadows"), click(2, "tabs/segment1"), click(2.5, "test-balance"),
     awaitSearch(3, "search-outcome"), awaitField(3.5, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 30 },
-    click(4.2, "search-details"), { t: 4.5, type: "move", key: "revisited", wait_s: 30 }
+    click(4.2, "search-details")
   ], 5, { size: "1080x740", theme: "dark" })
   tested.has("Complete", "Rule experiments", (100 * after.cycleExposure).toFixed(2) + "%",
     "Good  ·  Goal ≤ 50%")
-  assert.match(tested.element("revisited").text, /^Revisited [1-9][0-9]* earlier choice/)
-  assert.match(tested.element("search-outcome").text, /Stopped after 32 tests without a better result/)
-  assert(estimate.trials.some(t => t.id === "exception"))
+  assert.match(tested.element("search-outcome").text, /No result with up to 10 edits meets all three targets/)
   const previewRules = cli(["prepare-pvprank", original])
   assert.deepEqual(Object.keys(previewRules.format).sort(), ["name", "rules"])
   assert.deepEqual(cli(["prepare-pvprank", "-"], JSON.stringify(nightfall)).draft, nightfall)

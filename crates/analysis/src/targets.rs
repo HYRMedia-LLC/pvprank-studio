@@ -52,7 +52,7 @@ impl Balance {
     pub fn assess(hard_pairs: f64, pressure: f64, cycle_exposure: Option<f64>) -> Self {
         let hard_pairs = Target::new(Some(hard_pairs), 0.40, 0.45, 0.50);
         let pressure = Target::new(Some(pressure), 0.40, 0.50, 0.60);
-        let cycle_exposure = Target::new(cycle_exposure, 0.02, 0.03, 0.04);
+        let cycle_exposure = Target::new(cycle_exposure, 0.03, 0.04, 0.05);
         let met = [hard_pairs, pressure, cycle_exposure]
             .iter()
             .filter(|t| matches!(t.band, Band::Excellent | Band::Good))
@@ -73,20 +73,20 @@ mod tests {
     #[test]
     fn cutoffs_are_inclusive_and_use_unrounded_values() {
         for (balance, band, met) in [
-            (Balance::assess(0.40, 0.40, Some(0.02)), Band::Excellent, 3),
-            (Balance::assess(0.45, 0.50, Some(0.03)), Band::Good, 3),
+            (Balance::assess(0.40, 0.40, Some(0.03)), Band::Excellent, 3),
+            (Balance::assess(0.45, 0.50, Some(0.04)), Band::Good, 3),
             (
-                Balance::assess(0.450001, 0.500001, Some(0.030001)),
+                Balance::assess(0.450001, 0.500001, Some(0.040001)),
                 Band::AboveTarget,
                 0,
             ),
             (
-                Balance::assess(0.50, 0.60, Some(0.04)),
+                Balance::assess(0.50, 0.60, Some(0.05)),
                 Band::AboveTarget,
                 0,
             ),
             (
-                Balance::assess(0.500001, 0.600001, Some(0.040001)),
+                Balance::assess(0.500001, 0.600001, Some(0.050001)),
                 Band::NeedsReview,
                 0,
             ),

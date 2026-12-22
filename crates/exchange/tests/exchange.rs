@@ -88,8 +88,8 @@ fn markdown_identifies_the_inputs_and_preserves_the_draft() {
         if kind == "report" {
             assert!(text.contains("Quick"));
             assert!(text.contains("Limitations"));
-            assert!(text.contains("336"));
-            assert!(text.contains("56280"));
+            assert!(text.contains("all 336 eligible forms"));
+            assert!(text.contains("the strongest 200. Of their 19900 distinct pairs"));
         }
     }
 }

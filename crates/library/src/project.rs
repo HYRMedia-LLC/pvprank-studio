@@ -3,7 +3,7 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use studio_analysis::{DATA_SHA256, ENGINES, METHOD};
+use studio_analysis::{DATA_SHA256, ENGINES, METHODS};
 use studio_formats::{PVPOKE_LICENSE as LICENSE, PVPOKE_SOURCE as SOURCE, setup, snapshot};
 
 pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
@@ -81,7 +81,7 @@ impl Project {
             }
             if revision.data_sha256 != DATA_SHA256
                 || !ENGINES.contains(&revision.engine.as_str())
-                || revision.method != METHOD
+                || !METHODS.contains(&revision.method.as_str())
             {
                 return Err(format!("Unsupported inputs for revision {}.", revision.id));
             }

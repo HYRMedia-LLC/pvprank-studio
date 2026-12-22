@@ -85,14 +85,17 @@ fn summary(draft: &Draft, report: &Report) -> String {
     let mut text = format!(
         "## Quick analysis ({METHOD})\n\n\
         The simulation uses default IVs and zero starting energy. Each side starts with {}. It selects moves automatically unless an override applies.\n\n\
-        The field contains all eligible forms. Of {} distinct pairs, {} have a winning battle rating of at least 700 points. \
-        The field has {} counter cycles. In {} cycles, each win reaches 700 points.\n\n\
+        The rankings contain all {} eligible forms. The balance measures describe the strongest {}. \
+        Of their {} distinct pairs, {} have a winning battle rating of at least 700 points. \
+        They have {} counter cycles. In {} cycles, each win reaches 700 points.\n\n\
         ## Lead rankings\n\nRank | Form ID | Moves | Rating in points | Wins\n---: | --- | --- | ---: | ---:\n",
         match draft.shields {
             0 => "no shields",
             1 => "one shield",
             _ => "two shields",
         },
+        report.rows.len(),
+        report.measured,
         report.pairs,
         report.hard_pairs,
         report.cycle_count,

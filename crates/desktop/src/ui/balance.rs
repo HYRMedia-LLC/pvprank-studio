@@ -540,11 +540,25 @@ pub fn balance(v: &V, run: &Run) -> El {
             );
         }
     }
-    out.push(center().children([
-        note(k, "Experimental  ·  Equal weights  ·  Lower is better."),
-        spacer(),
-        test_button(k, app, "test-balance", false),
-    ]));
+    out.push(
+        center().children([
+            note(
+                k,
+                if report.measured < report.rows.len() {
+                    format!(
+                        "Experimental  ·  Strongest {} of {} forms  ·  Lower is better.",
+                        report.measured,
+                        count(report.rows.len())
+                    )
+                } else {
+                    "Experimental  ·  Equal weights  ·  Lower is better.".to_owned()
+                },
+            )
+            .key("measured"),
+            spacer(),
+            test_button(k, app, "test-balance", false),
+        ]),
+    );
     out.push(target_details(k, &report.balance, false));
     out.push(line(k));
     out.push(heading_at(k, "Highest pressure", 15.0));
@@ -583,7 +597,7 @@ pub fn balance(v: &V, run: &Run) -> El {
     out.push(
         note(
             k,
-            "Select a form to inspect its losses. Counters here win against it and score at least 45% of possible points across the field.",
+            "Select a form to inspect its losses. Counters here win against it and score at least 45% of possible points across the measured forms.",
         )
         .max_lines(3),
     );

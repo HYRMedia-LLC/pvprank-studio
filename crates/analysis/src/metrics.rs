@@ -1,3 +1,4 @@
+use super::Balance;
 use serde::Serialize;
 use std::cmp::Ordering;
 
@@ -5,9 +6,14 @@ const HARD_WIN: i32 = 700;
 const MIN_COUNTER_MEAN_POINTS: f64 = 0.45;
 const MAX_CYCLES: usize = 10;
 
-#[derive(Clone, Debug, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
+/// The balance goals describe the strongest forms. A weak form that nobody picks loses by a
+/// wide margin to most of the field, so an open cup could never meet the goals with it.
+pub const CONTENDERS: usize = 200;
+
+/// The measures of a field, without the forms outside `CONTENDERS`.
+#[derive(Clone, Debug, Default)]
 pub struct Summary {
+    pub measured: usize,
     pub hard_pairs: usize,
     pub pairs: usize,
     pub cycles: Vec<Cycle>,
@@ -15,11 +21,20 @@ pub struct Summary {
     pub hard_cycles: u64,
     pub cycle_exposure: Option<f64>,
     pub threats: Vec<Threat>,
-    pub counts: Vec<Counts>,
 }
 
-#[derive(Clone, Debug, Serialize, Default)]
-#[serde(rename_all = "camelCase")]
+impl Summary {
+    /// The balance of a field with at least two forms.
+    pub fn balance(&self) -> Balance {
+        Balance::assess(
+            self.hard_pairs as f64 / self.pairs as f64,
+            self.threats[0].pressure,
+            self.cycle_exposure,
+        )
+    }
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct Counts {
     pub wins: usize,
     pub hard_wins: usize,
@@ -41,22 +56,90 @@ pub struct Threat {
     pub counters: usize,
 }
 
+/// Points of `a` against `b`: two for a win and one for a draw.
+pub fn points(matrix: &[Vec<i32>], a: usize, b: usize) -> usize {
+    match matrix[a][b].cmp(&matrix[b][a]) {
+        Ordering::Greater => 2,
+        Ordering::Equal => 1,
+        Ordering::Less => 0,
+    }
+}
+
+/// The wins and losses of each form against the whole field.
+pub fn counts(matrix: &[Vec<i32>]) -> Vec<Counts> {
+    let mut counts = vec![Counts::default(); matrix.len()];
+    for i in 0..matrix.len() {
+        for j in 0..matrix.len() {
+            if i != j && matrix[i][j] > matrix[j][i] {
+                counts[i].wins += 1;
+                if matrix[i][j] >= HARD_WIN {
+                    counts[i].hard_wins += 1;
+                    counts[j].hard_losses += 1;
+                }
+            }
+        }
+    }
+    counts
+}
+
+/// The members of `field` with the most points against it, in the order of `field`.
+/// `points` has an entry for each row. The form ID decides a tie.
+pub fn strongest(rows: &[String], points: &[usize], field: &[usize]) -> Vec<usize> {
+    if field.len() <= CONTENDERS {
+        return field.to_vec();
+    }
+    let better = |a: &usize, b: &usize| {
+        points[*b]
+            .cmp(&points[*a])
+            .then_with(|| rows[*a].cmp(&rows[*b]))
+    };
+    let mut ranked = field.to_vec();
+    ranked.select_nth_unstable_by(CONTENDERS, better);
+    let last = ranked[..CONTENDERS]
+        .iter()
+        .copied()
+        .max_by(better)
+        .expect("CONTENDERS is not zero");
+    field
+        .iter()
+        .copied()
+        .filter(|i| better(i, &last).is_le())
+        .collect()
+}
+
+/// Measures the strongest forms of a complete field.
 pub fn metrics(rows: &[String], matrix: &[Vec<i32>]) -> Summary {
-    let n = rows.len();
+    let field: Vec<_> = (0..rows.len()).collect();
+    let total = |a: &usize| {
+        field
+            .iter()
+            .filter(|b| *b != a)
+            .map(|b| points(matrix, *a, *b))
+            .sum()
+    };
+    let totals: Vec<usize> = field.iter().map(total).collect();
+    measure(rows, matrix, &strongest(rows, &totals, &field))
+}
+
+/// Measures the forms `field` against each other.
+pub fn measure(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Summary {
+    let n = field.len();
     let mut summary = Summary {
-        counts: vec![Counts::default(); n],
+        measured: n,
         ..Summary::default()
     };
     if n < 2 {
         return summary;
     }
 
+    let rating = |a: usize, b: usize| matrix[field[a]][field[b]];
     let mut half_points = vec![0usize; n];
+    let mut hard_wins = vec![0usize; n];
     let mut wins_by_severity = vec![Vec::new(); 501];
     for i in 0..n {
         for j in i + 1..n {
             summary.pairs += 1;
-            let (winner, loser) = match matrix[i][j].cmp(&matrix[j][i]) {
+            let (winner, loser) = match rating(i, j).cmp(&rating(j, i)) {
                 Ordering::Greater => (i, j),
                 Ordering::Less => (j, i),
                 Ordering::Equal => {
@@ -65,12 +148,10 @@ pub fn metrics(rows: &[String], matrix: &[Vec<i32>]) -> Summary {
                     continue;
                 }
             };
-            let rating = matrix[winner][loser];
+            let rating = rating(winner, loser);
             half_points[winner] += 2;
-            summary.counts[winner].wins += 1;
             if rating >= HARD_WIN {
-                summary.counts[winner].hard_wins += 1;
-                summary.counts[loser].hard_losses += 1;
+                hard_wins[winner] += 1;
                 summary.hard_pairs += 1;
             }
             let severity = (rating.clamp(500, 1000) - 500) as usize;
@@ -89,13 +170,13 @@ pub fn metrics(rows: &[String], matrix: &[Vec<i32>]) -> Summary {
             counters[loser] += 1;
         }
     }
-    for (i, id) in rows.iter().enumerate() {
+    for (i, row) in field.iter().enumerate() {
         let w = mean_points[i];
-        let h = summary.counts[i].hard_wins as f64 / opponents;
+        let h = hard_wins[i] as f64 / opponents;
         let c = counters[i] as f64 / opponents;
         let pressure = (2.0 * w - 1.0).max(0.0) * (1.0 + h) / 2.0 * (1.0 - c);
         summary.threats.push(Threat {
-            id: id.clone(),
+            id: rows[*row].clone(),
             pressure,
             counters: counters[i],
         });
@@ -103,28 +184,30 @@ pub fn metrics(rows: &[String], matrix: &[Vec<i32>]) -> Summary {
     summary
         .threats
         .sort_by(|a, b| b.pressure.total_cmp(&a.pressure));
-    count_cycles_by_weakest_edge(rows, matrix, &wins_by_severity, &mut summary);
+    count_cycles_by_weakest_edge(rows, matrix, field, &wins_by_severity, &mut summary);
     summary
 }
 
 fn count_cycles_by_weakest_edge(
     rows: &[String],
     matrix: &[Vec<i32>],
+    field: &[usize],
     wins_by_severity: &[Vec<(usize, usize)>],
     summary: &mut Summary,
 ) {
+    let rating = |a: usize, b: usize| matrix[field[a]][field[b]];
     let mut severity_sum = 0u64;
-    let mut beats = vec![vec![0u64; rows.len().div_ceil(64)]; rows.len()];
+    let mut beats = vec![vec![0u64; field.len().div_ceil(64)]; field.len()];
     let mut loses_to = beats.clone();
     for &(a, b) in wins_by_severity.iter().rev().flatten() {
         for (word, (&wins, &losses)) in beats[b].iter().zip(&loses_to[a]).enumerate() {
             let mut closing_vertices = wins & losses;
             let count = u64::from(closing_vertices.count_ones());
             summary.cycle_count += count;
-            if matrix[a][b] >= HARD_WIN {
+            if rating(a, b) >= HARD_WIN {
                 summary.hard_cycles += count;
             }
-            severity_sum += count * (matrix[a][b].clamp(500, 1000) - 500) as u64;
+            severity_sum += count * (rating(a, b).clamp(500, 1000) - 500) as u64;
             while closing_vertices != 0 && summary.cycles.len() < MAX_CYCLES {
                 let c = word * 64 + closing_vertices.trailing_zeros() as usize;
                 closing_vertices &= closing_vertices - 1;
@@ -136,15 +219,15 @@ fn count_cycles_by_weakest_edge(
                     [c, a, b]
                 };
                 summary.cycles.push(Cycle {
-                    ids: [i, j, k].map(|idx| rows[idx].clone()),
-                    ratings: [matrix[i][j], matrix[j][k], matrix[k][i]],
+                    ids: [i, j, k].map(|idx| rows[field[idx]].clone()),
+                    ratings: [rating(i, j), rating(j, k), rating(k, i)],
                 });
             }
         }
         beats[a][b / 64] |= 1 << (b % 64);
         loses_to[b][a / 64] |= 1 << (a % 64);
     }
-    let n = rows.len() as u64;
+    let n = field.len() as u64;
     if n >= 3 {
         let triples = n * (n - 1) * (n - 2) / 6;
         summary.cycle_exposure = Some(severity_sum as f64 / (500 * triples) as f64);
@@ -158,19 +241,16 @@ mod tests {
     #[test]
     fn counts_each_pair_once_and_keeps_close_wins() {
         let rows = ["a", "b", "c", "d"].map(String::from);
-        let result = metrics(
-            &rows,
-            &[
-                vec![999, 699, 500, 299],
-                vec![300, 999, 500, 700],
-                vec![499, 500, 999, 500],
-                vec![700, 300, 500, 999],
-            ],
-        );
+        let matrix = vec![
+            vec![999, 699, 500, 299],
+            vec![300, 999, 500, 700],
+            vec![499, 500, 999, 500],
+            vec![700, 300, 500, 999],
+        ];
+        let result = metrics(&rows, &matrix);
         assert_eq!(result.pairs, 6);
         assert_eq!(result.hard_pairs, 2);
-        let counts: Vec<_> = result
-            .counts
+        let counts: Vec<_> = counts(&matrix)
             .iter()
             .map(|row| (row.wins, row.hard_wins, row.hard_losses))
             .collect();
@@ -181,7 +261,6 @@ mod tests {
     fn no_opponents_means_no_pressure_estimate() {
         for n in 0..=1 {
             let result = metrics(&vec!["a".into(); n], &vec![vec![500; n]; n]);
-            assert_eq!(result.counts.len(), n);
             assert_eq!(result.pairs, 0);
             assert!(result.threats.is_empty());
             assert!(result.cycles.is_empty());
@@ -283,5 +362,41 @@ mod tests {
         }
         assert_eq!(result.hard_pairs, 25);
         assert_eq!(result.pairs, 3321);
+    }
+
+    #[test]
+    fn weak_forms_do_not_change_the_goals() {
+        // Form i beats form j by a narrow margin when i is first, and any weak form by a wide one.
+        let field = |weak: usize| {
+            let n = CONTENDERS + weak;
+            let rows: Vec<_> = (0..n).map(|i| format!("{i:04}")).collect();
+            let rating = |i: usize, j: usize| match (i < j, i.max(j) < CONTENDERS) {
+                (true, true) => 600,
+                (false, true) => 399,
+                (true, false) => 900,
+                (false, false) => 99,
+            };
+            let matrix: Vec<Vec<_>> = (0..n)
+                .map(|i| (0..n).map(|j| rating(i, j)).collect())
+                .collect();
+            (metrics(&rows, &matrix), counts(&matrix))
+        };
+        let (alone, _) = field(0);
+        let (open, counts) = field(300);
+        assert_eq!((alone.measured, open.measured), (CONTENDERS, CONTENDERS));
+        assert_eq!((open.hard_pairs, open.pairs), (0, alone.pairs));
+        assert_eq!(open.threats[0].pressure, alone.threats[0].pressure);
+        assert!(open.threats.iter().all(|t| t.id.as_str() < "0200"));
+        // The rankings still count each opponent.
+        assert_eq!((counts[0].wins, counts[0].hard_wins), (499, 300));
+    }
+
+    #[test]
+    fn the_form_id_decides_a_tie_for_the_last_place() {
+        let rows: Vec<_> = (0..=CONTENDERS).rev().map(|i| format!("{i:04}")).collect();
+        let field: Vec<_> = (0..rows.len()).collect();
+        let picked = strongest(&rows, &vec![7; rows.len()], &field);
+        // The first row has the last ID.
+        assert_eq!(picked, field[1..]);
     }
 }

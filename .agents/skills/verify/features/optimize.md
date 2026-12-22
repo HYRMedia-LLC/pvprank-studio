@@ -15,8 +15,8 @@ Open **Test a rule change** on the home page or in **Tutorials**. In Willpower C
 
 Preconditions: Use the original cup for the full search. The separate Balance test changes the Shadow rule.
 
-- Run `npm test`. Under **Optimize**, select **Test changes**. Select **Next**, then **Previous**. Select **Try & rank** for the first result. Check `experiments.png`. Hard pairs fall to 57.37%. One target passes. The allowed types do not change.
-- Check `stopped.json` for a completed alternative after **Stop search**. Check `test-edited.json` for the Balance entry point.
+- Run `npm test`. Under **Optimize**, select **Test changes**. Select **Next**, then **Previous**. Select **Try & rank** for the first result. Check `experiments.png`. Cycle exposure falls to 4.31% with 7 edits. One target passes. The allowed types and the original bans do not change.
+- Check `stopped.json` for a completed alternative after **Stop search**. Check `test-edited.json` for the Balance entry point and the text **Strongest 200 of** the eligible forms.
 - In a fresh cup, open **Publish**. Check `publish.png` and `prepare.json`. The local check can save a revision. It must not stage or confirm publication.
 
 ## Gotchas

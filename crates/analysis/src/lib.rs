@@ -1,12 +1,14 @@
+mod battles;
 mod forecast;
 mod metrics;
 mod targets;
 
+pub use battles::{Battles, Field};
 pub use targets::{Balance, Band, Target};
 
 pub use forecast::{Forecast, State};
 
-pub use metrics::{Cycle, Threat};
+pub use metrics::{CONTENDERS, Cycle, Threat};
 use pvpoke_rust::{
     damage::Type,
     ranker::{self, Matrix, RunOptions},
@@ -15,7 +17,10 @@ use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use studio_formats::{Draft, setup, snapshot};
 
-pub const METHOD: &str = "quick-v1";
+pub const METHOD: &str = "quick-v2";
+/// Methods of saved revisions that this build can open. A revision keeps only rules, so an older
+/// method does not change them. `quick-v1` measured the balance of every eligible form.
+pub const METHODS: &[&str] = &[METHOD, "quick-v1"];
 pub const ENGINE: &str = "78595dbacfe1940bea340514d87663f4d7623743";
 /// Engine pins with the same results for this method. Compare results before adding a pin.
 pub const ENGINES: &[&str] = &[ENGINE, "f61b7a786a82c71b96d68f84e7e2e6ab20864159"];
@@ -42,6 +47,8 @@ pub struct Report {
     pub balance: Balance,
     pub rows: Vec<Entry>,
     pub forecast: Forecast,
+    /// How many of the strongest forms the measures below and the balance describe.
+    pub measured: usize,
     pub hard_pairs: usize,
     pub pairs: usize,
     pub cycles: Vec<Cycle>,
@@ -111,10 +118,11 @@ pub fn evaluate(draft: &Draft, subset: Option<Vec<String>>) -> Result<Report, St
         .collect();
     let aligned = align(&ids, &raw)?;
     let summary = metrics::metrics(&ids, &aligned);
+    let counts = metrics::counts(&aligned);
     let rows = scenario
         .entries
         .into_iter()
-        .zip(summary.counts)
+        .zip(counts)
         .map(|(e, c)| {
             let form = gm
                 .pokemon_by_id(&e.species_id)
@@ -140,14 +148,11 @@ pub fn evaluate(draft: &Draft, subset: Option<Vec<String>>) -> Result<Report, St
         })
         .collect::<Result<Vec<_>, String>>()?;
     Ok(Report {
-        balance: Balance::assess(
-            summary.hard_pairs as f64 / summary.pairs as f64,
-            summary.threats[0].pressure,
-            summary.cycle_exposure,
-        ),
+        balance: summary.balance(),
         rows,
         forecast: forecast::forecast(&aligned),
         matrix: aligned,
+        measured: summary.measured,
         hard_pairs: summary.hard_pairs,
         pairs: summary.pairs,
         threats: summary.threats,

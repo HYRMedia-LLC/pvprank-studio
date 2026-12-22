@@ -2,7 +2,7 @@
   "source": {
     "dataSha256": "68308dc5a862595c6b6a51ab4397201f2e1a1714a3c0609c6e50f1c60e4bf8e1",
     "engine": "78595dbacfe1940bea340514d87663f4d7623743",
-    "method": "quick-v1"
+    "method": "quick-v2"
   },
   "banned": {
     "draft": {

@@ -195,7 +195,7 @@ fn run(command: Operation) -> Result<(), String> {
             write(
                 &json!({"source":source,"draft":draft,"balance":report.balance,
                 "trials":search.trials,"stop":search.stop,"improved":search.improved,
-                "backtracks":search.backtracks,"backtrackLimit":search.backtrack_limit,
+                "tested":search.tested,"editLimit":search.edit_limit,
                 "originalSpecies":search.original_species}),
             )
         }
