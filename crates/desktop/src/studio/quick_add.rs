@@ -13,7 +13,7 @@ pub struct ListedName {
     pub result: NameResult,
     /// The forms to add. Empty until the designer settles an unclear name.
     pub chosen: Vec<String>,
-    /// The designer included the other forms. They are not the same on each tab.
+    /// The designer included the other forms. The tab and the switches decide which ones.
     pub all_forms: bool,
 }
 
@@ -31,15 +31,6 @@ impl Studio {
             set_text(&mut self.species_search, "");
         }
         self.species_searched();
-        let draft = self.draft();
-        for name in &mut self.listed {
-            if let NameResult::Form(id) = &name.result
-                && name.all_forms
-                && let Ok(all) = species_forms(&draft, kind, id)
-            {
-                name.chosen = all;
-            }
-        }
     }
 
     /// The designer changed the species search.
@@ -99,17 +90,29 @@ impl Studio {
         }
     }
 
-    /// The forms of the pasted list that the bans or exceptions do not cover yet.
+    /// The forms that the settled names of the list mean.
+    pub fn settled_forms(&self) -> Vec<String> {
+        let draft = self.draft();
+        let forms = |name: &ListedName| match &name.result {
+            NameResult::Form(id) if name.all_forms => {
+                species_forms(&draft, self.species_kind, id).unwrap_or_default()
+            }
+            _ => name.chosen.clone(),
+        };
+        self.listed.iter().flat_map(forms).collect()
+    }
+
+    /// The settled forms that the bans or exceptions do not cover yet.
     pub fn listed_forms(&self) -> Vec<String> {
-        let ids: Vec<String> = self.listed.iter().flat_map(|n| n.chosen.clone()).collect();
-        self.species_kind.missing(&self.draft(), &ids)
+        self.species_kind
+            .missing(&self.draft(), &self.settled_forms())
     }
 
     /// The listed names that mean the regular form of a species with other forms.
     pub fn plain_names(&self) -> Vec<usize> {
         let draft = self.draft();
-        let regular = |name: &ListedName| match (&name.result, name.chosen.as_slice()) {
-            (NameResult::Form(id), [_]) => {
+        let regular = |name: &ListedName| match &name.result {
+            NameResult::Form(id) if !name.all_forms => {
                 let named = self.pokemon.iter().find(|p| p.id == *id);
                 named.is_some_and(|p| !p.name.contains(" ("))
                     && species_forms(&draft, self.species_kind, id)
@@ -126,13 +129,8 @@ impl Studio {
 
     /// Takes every form of the species that `plain_names` gives.
     pub fn include_other_forms(&mut self) {
-        let draft = self.draft();
         for i in self.plain_names() {
-            let name = &mut self.listed[i];
-            if let Ok(all) = species_forms(&draft, self.species_kind, &name.chosen[0]) {
-                name.chosen = all;
-                name.all_forms = true;
-            }
+            self.listed[i].all_forms = true;
         }
     }
 
@@ -328,9 +326,13 @@ mod tests {
         s.species_kind_picked(SpeciesList::Exceptions);
         let exceptions = ["charizard", "charizard_shadow", "giratina_origin"];
         assert_eq!(s.listed_forms(), exceptions);
+        // The switches can change while the list is open.
+        s.editor.draft.megas = true;
+        assert_eq!(s.listed_forms().len(), 5);
+        s.editor.draft.megas = false;
+        assert_eq!(s.listed_forms(), exceptions);
         // With both switches off, only one form is left on this tab.
         s.editor.draft.shadows = false;
-        s.species_kind_picked(SpeciesList::Exceptions);
         assert_eq!(s.listed_forms(), ["charizard", "giratina_origin"]);
         s.species_kind_picked(SpeciesList::Bans);
         assert_eq!(s.listed_forms(), [&bans[..], &["giratina_origin"]].concat());

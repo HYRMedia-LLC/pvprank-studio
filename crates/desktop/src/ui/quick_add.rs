@@ -237,7 +237,7 @@ fn unclear_name(app: &Studio, k: &Kit, index: usize, name: &ListedName) -> Optio
 /// The names of a pasted list, before the designer adds them.
 fn list_review(app: &Studio, k: &Kit) -> El {
     let ready = app.listed_forms();
-    let settled: usize = app.listed.iter().map(|n| n.chosen.len()).sum();
+    let settled = app.settled_forms().len();
     let mut out: Vec<El> = Vec::new();
     if !ready.is_empty() {
         let names: Vec<String> = ready.iter().map(|id| name_of(app, id)).collect();
