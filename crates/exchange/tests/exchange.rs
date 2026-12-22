@@ -44,7 +44,9 @@ fn csv_preserves_rank_order_and_both_directions_of_a_battle() {
         let mut lines = csv.lines();
         let header = lines.next().unwrap();
         assert!(
-            header.contains(",matchup_shields_per_side,matchup_starting_energy_per_side,rank,")
+            header.contains(
+                ",matchup_shields_per_side,matchup_starting_energy_per_side,overall_rank,"
+            )
         );
         assert!(header.contains("moveset"));
         let rows: Vec<_> = lines.collect();
@@ -70,6 +72,7 @@ fn csv_preserves_rank_order_and_both_directions_of_a_battle() {
     assert_eq!((row(20)[10], row(20)[14]), ("20", "86.7"));
     assert_eq!((row(247)[10], row(248)[10]), ("247", ""));
     assert!(row(248)[14..21].iter().all(|score| score.is_empty()));
+    assert!(matrix.contains("\nStudio,matchups,"));
     let mut lines = matrix.lines();
     let header = lines.next().unwrap().split(',').collect::<Vec<_>>();
     let rating = |attacker: &str, opponent: &str| {
@@ -108,6 +111,13 @@ fn markdown_identifies_the_inputs_and_preserves_the_draft() {
             assert!(text.contains("the strongest 200. Of their 19900 distinct pairs"));
         }
     }
+}
+
+#[test]
+fn a_report_tells_that_the_published_little_cup_uses_older_data() {
+    let little = studio_formats::official_draft(studio_formats::snapshot().unwrap(), "little");
+    let text = export(&little.unwrap(), "report", None).unwrap();
+    assert!(text.contains("The list on PvPRank uses older data."));
 }
 
 #[test]

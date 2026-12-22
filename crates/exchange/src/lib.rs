@@ -83,6 +83,7 @@ fn restrictions(draft: &Draft) -> String {
 
 fn summary(draft: &Draft, report: &Report) -> String {
     let source = match report.rankings.cup {
+        Some("little") => "the ranking of the official Little Cup rules with the current game data. The list on PvPRank uses older data".into(),
         Some(cup) => format!("the `{cup}` ranking of PvPRank at {} CP", draft.cp),
         None => "the ranking that PvPRank gives a custom format with these rules".into(),
     };
