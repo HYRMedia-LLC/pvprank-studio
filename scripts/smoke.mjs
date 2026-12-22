@@ -605,8 +605,8 @@ try {
   const tested = render("test-edited", [
     click(1.6, "shadows"), click(2, "tabs/segment2"), click(2.5, "test-balance"),
     awaitSearch(3, "search-outcome"), awaitField(3.5, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 30 },
-    click(4.2, "target-help")
-  ], 5, { size: "1080x740", theme: "dark" })
+    { t: 4.2, type: "wheel", key: "trial-cost", dy: -2000 }, click(4.8, "target-help")
+  ], 5.6, { size: "1080x740", theme: "dark" })
   tested.has("Complete", "Effect of each edit", "Alternatives", (100 * after.cycleExposure).toFixed(2) + "%", "Good")
   assert.match(tested.element("search-outcome").text, /No result with up to 10 edits meets all three targets/)
   const previewRules = cli(["prepare-pvprank", original])
