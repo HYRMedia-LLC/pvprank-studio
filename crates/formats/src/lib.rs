@@ -25,7 +25,7 @@ pub use conditions::Conditions;
 pub use eligibility::{Explanation, Filter, explain};
 pub use pvpoke::{Converted, export_pvpoke, import_pvpoke};
 pub use roster::{Limit, Member, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
-pub use words::{points, range, tag_name};
+pub use words::{form_name, points, range, tag_name, thousands};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -120,17 +120,6 @@ fn form<'a>(gm: &'a GameMaster, id: &str) -> Result<&'a PokemonData, String> {
         .ok_or_else(|| format!("Unknown form '{id}'."))
 }
 
-/// The name of a form. A name that two forms share also gives the ID.
-pub fn form_name(gm: &GameMaster, form: &PokemonData) -> String {
-    let name = &form.species_name;
-    let shared = gm.pokemon.iter().filter(|p| p.species_name == *name);
-    if shared.count() > 1 {
-        format!("{name} ({})", form.species_id)
-    } else {
-        name.clone()
-    }
-}
-
 const UNKNOWN_CP: &str = "Select a CP limit of 500, 1500, 2500 or 10000.";
 
 fn validate_type(name: &str) -> Result<(), String> {
@@ -144,6 +133,31 @@ fn validate_type(name: &str) -> Result<(), String> {
 }
 
 impl Draft {
+    /// Whether both drafts rank the same forms with the same moves. The name, the matchup shields
+    /// and the team rules do not change a rank, and neither does the order of a list.
+    pub fn ranks_like(&self, other: &Draft) -> bool {
+        official::ranking_rules(self) == official::ranking_rules(other)
+    }
+
+    /// Whether both drafts give the same results. The name and the team rules change none.
+    pub fn same_results(&self, other: &Draft) -> bool {
+        self.shields == other.shields && self.ranks_like(other)
+    }
+
+    /// These rules with the name and the team rules of `other`, which change no result.
+    pub fn with_team_rules(mut self, other: &Draft) -> Draft {
+        let team = |draft: &Draft| {
+            let advanced = draft.advanced.clone().unwrap_or_default();
+            (advanced.roster, advanced.selected)
+        };
+        if team(&self) != team(other) {
+            let advanced = self.advanced.get_or_insert_default();
+            (advanced.roster, advanced.selected) = team(other);
+        }
+        self.name.clone_from(&other.name);
+        self
+    }
+
     /// Whether an exception also admits the Shadow and XS forms of its species.
     pub fn expand_exceptions(&self) -> bool {
         self.shadows && self.advanced.as_ref().is_some_and(|a| a.expand_exceptions)

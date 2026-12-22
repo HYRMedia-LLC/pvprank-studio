@@ -17,7 +17,7 @@ pub use board::{Board, CORE, Matrix, Pick, Side, Sort};
 pub use conditions::Counts;
 pub use cup::advanced_json;
 use cup::caught;
-pub use exchange::{export_file, import_title};
+pub use exchange::export_file;
 pub use publish::{Comparison, compared};
 pub use quick_add::{ListedName, TOP_RANKS, is_list};
 pub use studio_formats::quick_add::SpeciesList;
@@ -33,7 +33,8 @@ use studio_analysis::{Balance, Report, Role};
 use studio_exchange::publication::State as Remote;
 use studio_exchange::{Community, Published};
 use studio_formats::{Draft, MoveOverride};
-use studio_library::Revision;
+pub use studio_library::Saved;
+use studio_library::{Revision, Work};
 use studio_optimizer::{Options, Progress, Search};
 
 use crate::draft::{Editor, blank, edit, inputs};
@@ -67,7 +68,6 @@ choices!(all MatchFilter { All => "All", Losses => "Losses", Wins => "Wins", Fli
 choices!(all MatchSort { Rank => "By rank", Rating => "By rating" });
 choices!(Library { Local => "Local", Community => "Community", PvPRank => "PvPRank", Export => "Export", Import => "Import" });
 choices!(all ToolTab { Eligibility => "Eligibility", Roster => "Roster", Advanced => "Advanced" });
-choices!(all ImportKind { Project => "project", Pvpoke => "pvpoke", Pvprank => "pvprank" });
 choices!(ExportKind {
     Rankings => "rankings", Matrix => "matrix", Rulesheet => "rulesheet", Report => "report",
     Search => "search", Licenses => "licenses", Project => "project", Pvpoke => "pvpoke",
@@ -139,12 +139,6 @@ pub enum UpdateStage {
     Error,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub struct Saved {
-    pub id: String,
-    pub draft: Draft,
-}
-
 #[derive(Clone)]
 pub struct UndoStep {
     pub editor: Editor,
@@ -197,6 +191,8 @@ pub struct Proposal {
     /// PvPRank needs roster changes first.
     pub changes: bool,
     pub draft: Draft,
+    /// What PvPRank holds in another way.
+    pub notes: Vec<String>,
     /// The public slug of the last publication of the revision.
     pub slug: Option<String>,
 }
@@ -211,6 +207,8 @@ pub struct Publication {
     pub remote: Remote,
     pub staged: Option<String>,
     pub proposal: Option<Proposal>,
+    /// Why PvPRank cannot hold the rules, when it cannot.
+    pub blocked: Option<String>,
 }
 
 impl Default for Publication {
@@ -224,6 +222,7 @@ impl Default for Publication {
             remote: Remote::Disconnected,
             staged: None,
             proposal: None,
+            blocked: None,
         }
     }
 }
@@ -348,6 +347,8 @@ pub struct Versions {
     install: AtomicU64,
     /// The count of appearance picks.
     theme_saves: AtomicU64,
+    /// The count of requests to keep the unsaved work.
+    works: AtomicU64,
 }
 
 pub struct Studio {
@@ -376,6 +377,10 @@ pub struct Studio {
     pub saved: Option<Saved>,
     pub saving: bool,
     pub save_error: String,
+    /// The designer types a name. All its letters are one undo step.
+    renaming: bool,
+    /// The rules or the saved revision changed since Studio last kept the unsaved work.
+    unkept: bool,
     pub rule_section: Option<RuleSection>,
     pub type_filter: TypeFilter,
     pub pokemon: Vec<Pokemon>,
@@ -403,6 +408,8 @@ pub struct Studio {
     pub error: String,
     /// What the designer must know about the open rules, until the next rule change.
     pub notice: String,
+    /// The notice tells that a format with unsaved changes closed. It offers Undo.
+    pub notice_undo: bool,
     pub run: Option<Run>,
     pub previous: Option<Run>,
     pub pinned: Option<Run>,
@@ -453,7 +460,11 @@ pub struct Studio {
     pub format_preview: Option<FormatPreview>,
     pub exchanging: bool,
     pub exchange: String,
-    pub search_preview: TextEdit,
+    /// The text in the import sheet.
+    pub import_text: TextEdit,
+    /// The GO search on the Export tab, and its text in the read-only field.
+    pub go_search: Option<studio_exchange::Search>,
+    pub search_query: TextEdit,
     pub deletion: Option<Deletion>,
 
     // Rule tools.
@@ -502,6 +513,10 @@ impl Studio {
         s.browse_community();
         s.load_pokemon();
         s.load_theme();
+        match studio_library::kept_work() {
+            Ok(work) => s.restore(work),
+            Err(e) => s.library_error = e,
+        }
         s
     }
 
@@ -536,6 +551,8 @@ impl Studio {
             saved: None,
             saving: false,
             save_error: String::new(),
+            renaming: false,
+            unkept: false,
             rule_section: None,
             type_filter: TypeFilter::Types,
             pokemon: vec![],
@@ -555,6 +572,7 @@ impl Studio {
             job: None,
             error: String::new(),
             notice: String::new(),
+            notice_undo: false,
             run: None,
             previous: None,
             pinned: None,
@@ -595,7 +613,9 @@ impl Studio {
             format_preview: None,
             exchanging: false,
             exchange: String::new(),
-            search_preview: TextEdit::default(),
+            import_text: TextEdit::default(),
+            go_search: None,
+            search_query: TextEdit::default(),
             deletion: None,
             tool: None,
             form_id: TextEdit::default(),
@@ -764,6 +784,9 @@ impl Studio {
         if ready != self.images_ready {
             self.images_ready = ready;
             changed = true;
+        }
+        if std::mem::take(&mut self.unkept) {
+            self.keep_work();
         }
         menus::refresh(self);
         changed
@@ -1027,6 +1050,7 @@ mod tests {
                 name: name.into(),
                 ..Draft::default()
             },
+            notes: vec![],
             slug: None,
         };
         let asked = s.version;
@@ -1037,7 +1061,7 @@ mod tests {
         assert!(!s.publication.busy);
         s.publication.busy = true;
         s.proposed(asked, Err("old rules".into()));
-        s.proposed(asked, Ok(proposal("old")));
+        s.proposed(asked, Ok(Ok(proposal("old"))));
         assert!(s.publication.busy);
         assert!(s.publication.error.is_empty());
         assert!(s.publication.proposal.is_none());
@@ -1045,7 +1069,7 @@ mod tests {
         s.publication.busy = false;
         s.prepare();
         let current = s.version;
-        s.proposed(current, Ok(proposal("new")));
+        s.proposed(current, Ok(Ok(proposal("new"))));
         assert!(!s.publication.busy);
         assert_eq!(s.publication.proposal.unwrap().draft.name, "new");
     }

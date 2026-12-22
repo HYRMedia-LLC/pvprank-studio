@@ -551,9 +551,9 @@ pub fn balance(v: &V, run: &Run) -> El {
         .collect();
     let base = app.baseline();
     let applied = app.applied_trial.filter(|_| {
-        app.job.is_none() && app.previous.is_some() && run.draft == inputs(&app.editor)
+        app.job.is_none() && app.previous.is_some() && run.draft.same_results(&inputs(&app.editor))
     });
-    let saved = app.saved.as_ref().is_some_and(|s| s.draft == run.draft);
+    let saved = app.current_revision().is_some();
     let shown = |id: &str| app.details && app.inspector.open && app.selected == id;
     let mut out = vec![
         center().children([

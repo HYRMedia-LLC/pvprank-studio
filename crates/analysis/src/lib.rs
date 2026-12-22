@@ -222,7 +222,7 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
                 .collect();
             Ok(Entry {
                 score: scores.get(id.as_str()).and_then(|(_, score)| *score),
-                name: form_name(gm, form),
+                name: form_name(&id),
                 types,
                 moves: battles.moves[*i].clone(),
                 fast_options: form.fast_moves.clone(),

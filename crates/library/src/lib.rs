@@ -1,4 +1,5 @@
 mod project;
+mod work;
 
 use directories::ProjectDirs;
 pub use project::MAX_PROJECT_BYTES;
@@ -7,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::{env, fs, path::PathBuf};
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD};
 use studio_formats::{Draft, setup, snapshot};
+pub use work::{Saved, Work, keep_work, kept_work};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -37,17 +39,22 @@ fn error(e: impl std::fmt::Display) -> String {
     format!("Cannot access local revisions. {e}")
 }
 
+/// The folder of the local data, which `PVPRANK_STUDIO_HOME` can replace.
+fn folder() -> Result<PathBuf, String> {
+    let dir = match env::var_os("PVPRANK_STUDIO_HOME") {
+        Some(p) if !p.is_empty() => PathBuf::from(p),
+        _ => ProjectDirs::from("win", "PvPRank", "Studio")
+            .ok_or("No application data directory.")?
+            .data_local_dir()
+            .to_owned(),
+    };
+    fs::create_dir_all(&dir).map_err(error)?;
+    Ok(dir)
+}
+
 impl Library {
     pub fn open() -> Result<Self, String> {
-        let dir = match env::var_os("PVPRANK_STUDIO_HOME") {
-            Some(p) if !p.is_empty() => PathBuf::from(p),
-            _ => ProjectDirs::from("win", "PvPRank", "Studio")
-                .ok_or("No application data directory.")?
-                .data_local_dir()
-                .to_owned(),
-        };
-        fs::create_dir_all(&dir).map_err(error)?;
-        Self::prepare(Connection::open(dir.join("studio.sqlite3")).map_err(error)?)
+        Self::prepare(Connection::open(folder()?.join("studio.sqlite3")).map_err(error)?)
     }
 
     fn prepare(db: Connection) -> Result<Self, String> {

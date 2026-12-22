@@ -295,7 +295,7 @@ pub fn optimize(v: &V, run: &Run) -> El {
     let (app, k) = (v.app, v.k);
     let suggestions = app.suggestions.as_deref();
     let progress = app.progress.as_ref();
-    let stale = run.draft != inputs(&app.editor);
+    let stale = !run.draft.same_results(&inputs(&app.editor));
     let current = &run.report.balance;
     let item = app.trial();
     let testing = app.job == Some(Job::Optimize);

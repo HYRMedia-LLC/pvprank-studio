@@ -208,7 +208,7 @@ fn publication_rejects_rule_loss_and_changed_exception_scope() {
     assert!(
         studio_formats::prepare_pvprank(&draft)
             .unwrap_err()
-            .contains("a player selects")
+            .contains("the selected three")
     );
     let roster: Draft =
         serde_json::from_str(include_str!("../../../examples/roster.json")).unwrap();
@@ -241,4 +241,36 @@ fn publication_sends_filters_as_bans_when_the_field_stays_the_same() {
             .unwrap();
     let error = studio_formats::prepare_pvprank(&draft).unwrap_err();
     assert!(error.contains("Shadow form"), "{error}");
+}
+
+#[test]
+fn a_rule_that_pvprank_cannot_hold_has_its_name_in_the_error() {
+    use studio_formats::{Draft, prepare_pvprank};
+    let draft = |advanced: serde_json::Value| -> Draft {
+        Draft {
+            advanced: Some(serde_json::from_value(advanced).unwrap()),
+            ..Draft::default()
+        }
+    };
+    let group = serde_json::json!({"uniqueDex": true, "limits": [
+        {"name": "Slow", "max": 1, "filter": {"move": "CHARM"}},
+    ]});
+    let open = serde_json::json!({"uniqueDex": true, "limits": [
+        {"name": "Fairies", "min": 1, "filter": {"or": [{"type": "fairy"}]}},
+    ]});
+    for (advanced, words) in [
+        (
+            serde_json::json!({"selected": {"uniqueDex": true}}),
+            "the selected three. Use each species one time.",
+        ),
+        (serde_json::json!({"roster": group}), "\"knows Charm\""),
+        (serde_json::json!({"roster": open}), "\"Fairies\""),
+        (
+            serde_json::json!({"roster": {"noSharedTypes": true}}),
+            "The rules of PvPRank: Use each species one time.",
+        ),
+    ] {
+        let error = prepare_pvprank(&draft(advanced)).unwrap_err();
+        assert!(error.contains(words), "{error}");
+    }
 }

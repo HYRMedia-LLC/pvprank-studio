@@ -44,13 +44,19 @@ pub fn menus(s: &Studio) -> Vec<Menu> {
                     "New format",
                     Some("mod+n"),
                     !open && !s.cannot_switch(),
-                    |s, _| s.new_format(),
+                    |s, tx| {
+                        s.new_format();
+                        tx.focus("league-500", true);
+                    },
                 ),
                 item(
                     "Formats and history",
                     Some("mod+o"),
                     !open && !s.cannot_switch(),
-                    |s, _| s.open_history(),
+                    |s, tx| {
+                        s.open_history();
+                        tx.focus("project-search", true);
+                    },
                 ),
                 item("Rule tools", None, workspace && !open, |s, _| {
                     s.open_tools()

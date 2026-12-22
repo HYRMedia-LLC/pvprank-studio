@@ -7,7 +7,7 @@ use rune_kit::{ButtonVariant, ControlSize, Dialog, SegmentedControl};
 use super::workspace::sheet;
 use super::*;
 use crate::draft::inputs;
-use crate::studio::{ExportKind, ImportKind, Library, Screen, Studio, export_file, import_title};
+use crate::studio::{ExportKind, Library, Screen, Studio, export_file};
 
 /// A handler that opens `draft`, the revision `id` when it has one.
 fn open(draft: &Draft, id: Option<&str>) -> impl Fn(&mut Studio, &mut Tx) + 'static {
@@ -15,8 +15,10 @@ fn open(draft: &Draft, id: Option<&str>) -> impl Fn(&mut Studio, &mut Tx) + 'sta
     move |s, _| s.open_format(draft.clone(), id.clone())
 }
 
-fn import(kind: ImportKind) -> impl Fn(&mut Studio, &mut Tx) + 'static {
-    move |s, tx| s.import(kind, tx)
+/// Opens the import sheet with the focus in its text field.
+pub fn import_rules(s: &mut Studio, tx: &mut Tx) {
+    s.import_rules();
+    tx.focus("import-text", true);
 }
 
 fn export(kind: ExportKind) -> impl Fn(&mut Studio, &mut Tx) + 'static {
@@ -54,30 +56,40 @@ fn exports_panel(v: &V) -> El {
         ),
         center().children([
             offer(ExportKind::Pvpoke),
-            offer(ExportKind::Search),
+            button(k, "show-search", export_file(ExportKind::Search).0)
+                .disabled(app.exchanging)
+                .on(|s, _| s.show_search()),
             offer(ExportKind::Licenses),
         ]),
         note(k, LOW_FILTER),
     ];
-    if app.search_preview.text.is_empty() {
-        out.push(note(
-            k,
-            "Preview search limits before saving. Use a rulesheet for roster restrictions.",
-        ));
-    } else {
+    if let Some(search) = &app.go_search {
         out.push(
             col().w_full().gap(8.0).children([
                 labelled_area(
                     k,
-                    "search-preview",
-                    area(&app.search_preview, |s| &mut s.search_preview, 6, 6, None),
-                    "Copy the first line into Pokémon GO. Check the warnings below it.",
+                    "search-query",
+                    area(&app.search_query, |s| &mut s.search_query, 2, 3, None),
+                    "Search for Pokémon GO",
                 ),
-                button(k, "save-search", "Save search and warnings")
-                    .disabled(app.exchanging)
-                    .on(|s, tx| s.save_search(tx)),
+                center().children([
+                    button(k, "copy-search", "Copy search")
+                        .variant(ButtonVariant::Submit)
+                        .on(|s, tx| s.copy_search(tx)),
+                    button(k, "export-search", "Save search and warnings")
+                        .disabled(app.exchanging)
+                        .on(export(ExportKind::Search)),
+                ]),
+                note(k, search.warning.clone())
+                    .selectable(true)
+                    .max_lines(search.warning.chars().count().div_ceil(60) + 12),
             ]),
         );
+    } else {
+        out.push(note(
+            k,
+            "GO search shows a search to copy into Pokémon GO. A rulesheet has all the rules in words.",
+        ));
     }
     out.push(line(k));
     out.push(center().children([
@@ -128,18 +140,10 @@ fn local_panel(v: &V) -> El {
                 Box::new(open(&Draft::default(), None)),
             ),
             action(
-                "import-project",
-                "Import project",
-                app.exchanging,
-                Box::new(import(ImportKind::Project)),
-            ),
-        ]),
-        center().children([
-            action(
                 "import",
-                "Import PvPoke JSON",
+                "Import rules…",
                 app.exchanging,
-                Box::new(import(ImportKind::Pvpoke)),
+                Box::new(import_rules),
             ),
             action(
                 "export",
@@ -326,26 +330,34 @@ pub fn library(v: &V) -> Option<El> {
     if tab == Library::Import {
         return Some(sheet(v, "import-sheet", |v| {
             let k = v.k;
-            let mut body: Vec<El> = ImportKind::ALL
-                .iter()
-                .map(|kind| {
-                    button(
-                        k,
-                        &format!("from-{}", kind.label()),
-                        format!("{}…", import_title(*kind)),
-                    )
-                    .size(ControlSize::Large)
-                    .disabled(app.exchanging)
-                    .on(import(*kind))
-                })
-                .collect();
-            body.push(note(k, LOW_FILTER));
+            let mut body = vec![
+                labelled_area(
+                    k,
+                    "import-text",
+                    area(&app.import_text, |s| &mut s.import_text, 6, 6, Some(|_| {})),
+                    "Paste the rules, or choose a file",
+                ),
+                note(
+                    k,
+                    "Studio reads the settings of PvPoke Custom Rankings, a PvPRank format and a Studio project.",
+                ),
+                note(k, LOW_FILTER),
+                center().children([
+                    button(k, "import-pasted", "Import")
+                        .variant(ButtonVariant::Submit)
+                        .disabled(app.exchanging || app.import_text.text.trim().is_empty())
+                        .on(|s, _| s.import_pasted()),
+                    button(k, "import-file", "Choose a file…")
+                        .disabled(app.exchanging)
+                        .on(|s, tx| s.import(tx)),
+                ]),
+            ];
             if !app.exchange.is_empty() {
                 body.push(note(k, app.exchange.clone()).role("status").max_lines(4));
             }
             Dialog::new("import-sheet", "Import rules")
                 .open(true)
-                .width(440.0)
+                .width(520.0)
                 .click_outside(true)
                 .child(col().w_full().padding(16.0).gap(12.0).children(body))
                 .fit()

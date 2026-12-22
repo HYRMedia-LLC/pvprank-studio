@@ -1,6 +1,6 @@
 //! The rules of a cup in plain words, for people who do not read JSON.
 
-use super::{Filter, GameMaster, PointValue, TeamRules, form_name, snapshot};
+use super::{Draft, Filter, GameMaster, PointValue, TeamRules, snapshot};
 
 pub(super) fn capital(name: &str) -> String {
     let word = |word: &str| {
@@ -16,11 +16,96 @@ pub(super) fn capital(name: &str) -> String {
         .join(" ")
 }
 
-pub(super) fn thousands(n: i32) -> String {
+/// A number with commas, for example "1,500".
+pub fn thousands(n: i32) -> String {
     let digits = n.to_string();
     let parts: Vec<_> = digits.as_bytes().rchunks(3).rev().collect();
     let text = |part: &&[u8]| String::from_utf8_lossy(part).into_owned();
     parts.iter().map(text).collect::<Vec<_>>().join(",")
+}
+
+fn name(gm: &GameMaster, id: &str) -> String {
+    gm.pokemon_by_id(id)
+        .map_or_else(|| capital(id), |p| p.species_name.clone())
+}
+
+/// The name of the form `id`, for example "Machamp (Shadow)". A name that two forms share also
+/// gives the ID.
+pub fn form_name(id: &str) -> String {
+    let Ok(gm) = snapshot() else {
+        return capital(id);
+    };
+    let name = name(gm, id);
+    let shared = gm.pokemon.iter().filter(|p| p.species_name == name);
+    if shared.count() > 1 {
+        format!("{name} ({id})")
+    } else {
+        name
+    }
+}
+
+fn list(ids: &[String], word: fn(&str) -> String) -> String {
+    ids.iter().map(|id| word(id)).collect::<Vec<_>>().join(", ")
+}
+
+impl Draft {
+    /// The rules that decide which Pokémon can enter, one line each.
+    pub fn describe(&self) -> Vec<String> {
+        let mut lines = vec![];
+        if !self.types.is_empty() {
+            let types = list(&self.types, capital);
+            lines.push(format!(
+                "Allowed types: {types}. One allowed type is sufficient."
+            ));
+        }
+        if !self.excluded_types.is_empty() {
+            let types = list(&self.excluded_types, capital);
+            lines.push(format!(
+                "Excluded types: {types}. A Pokémon with one of these types cannot enter."
+            ));
+        }
+        let allowed = |on: bool| if on { "allowed" } else { "not allowed" };
+        lines.push(format!("Shadow Pokémon are {}.", allowed(self.shadows)));
+        lines.push(format!(
+            "Mega and Primal Pokémon are {}.",
+            allowed(self.megas)
+        ));
+        if let Some(advanced) = &self.advanced {
+            if advanced.stat_product_floor {
+                lines.push("Pokémon with a low stat product for the league cannot enter.".into());
+            }
+            if let Some(rule) = &advanced.eligibility {
+                lines.push(format!(
+                    "Each Pokémon must match this condition: {}.",
+                    rule.describe()
+                ));
+            }
+        }
+        if !self.bans.is_empty() {
+            let regular = self.bans.iter().any(|id| !id.ends_with("_shadow"));
+            lines.push(format!(
+                "Banned: {}.{}",
+                list(&self.bans, form_name),
+                if self.shadows && regular {
+                    " A ban of a regular form also bans its Shadow form."
+                } else {
+                    ""
+                }
+            ));
+        }
+        if !self.exceptions.is_empty() {
+            lines.push(format!(
+                "Exceptions: {}. They can enter although a type, a ban or a condition excludes them.{}",
+                list(&self.exceptions, form_name),
+                if self.expand_exceptions() {
+                    " Their Shadow forms can also enter."
+                } else {
+                    ""
+                }
+            ));
+        }
+        lines
+    }
 }
 
 /// The name of a tag of the game data.
@@ -43,14 +128,8 @@ impl Filter {
     }
 
     fn words(&self, gm: &GameMaster, inside: bool) -> String {
-        let name = |id: &String| {
-            gm.pokemon_by_id(id)
-                .map_or_else(|| capital(id), |p| p.species_name.clone())
-        };
-        let form = |id: &String| {
-            gm.pokemon_by_id(id)
-                .map_or_else(|| capital(id), |p| form_name(gm, p))
-        };
+        let name = |id: &String| name(gm, id);
+        let form = |id: &String| form_name(id);
         let group = |children: &[Self], word: &str| {
             let text: Vec<_> = children.iter().map(|f| f.words(gm, true)).collect();
             let text = text.join(word);
@@ -184,6 +263,32 @@ mod tests {
             let filter: Filter = serde_json::from_value(filter).unwrap();
             assert_eq!(filter.describe(), words);
         }
+    }
+
+    #[test]
+    fn the_entry_rules_read_as_sentences() {
+        let mut draft: Draft = serde_json::from_value(json!({
+            "name": "Cup", "cp": 1500, "shields": 1, "megas": false, "moves": [],
+            "types": ["dark", "ghost"], "excludedTypes": ["fairy"], "shadows": true,
+            "bans": ["ninetales_alolan", "machamp_shadow"], "exceptions": ["gardevoir_shadow"],
+            "advanced": {"eligibility": {"not": {"tag": "legendary"}}, "statProductFloor": true}
+        }))
+        .unwrap();
+        assert_eq!(
+            draft.describe(),
+            [
+                "Allowed types: Dark, Ghost. One allowed type is sufficient.",
+                "Excluded types: Fairy. A Pokémon with one of these types cannot enter.",
+                "Shadow Pokémon are allowed.",
+                "Mega and Primal Pokémon are not allowed.",
+                "Pokémon with a low stat product for the league cannot enter.",
+                "Each Pokémon must match this condition: not Legendary.",
+                "Banned: Ninetales (Alolan), Machamp (Shadow). A ban of a regular form also bans its Shadow form.",
+                "Exceptions: Gardevoir (Shadow). They can enter although a type, a ban or a condition excludes them.",
+            ]
+        );
+        draft.bans.remove(0);
+        assert!(draft.describe()[6].ends_with("Machamp (Shadow)."));
     }
 
     #[test]

@@ -433,7 +433,11 @@ fn press_row(
         .focus_ring(2.0, -2.0, k.c.border_focus)
         .cursor(rune::Cursor::Pointer)
         .on_press_tx(open);
-    k.interactive(if selected { r.fill(k.c.pressed) } else { r })
+    k.interactive(if selected {
+        r.fill(k.c.pressed).border(1.0, k.c.border_strong)
+    } else {
+        r
+    })
 }
 
 /// A row of a `rankings::row_list`.

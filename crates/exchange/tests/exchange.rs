@@ -1,6 +1,6 @@
 use pvpoke_rust::ranker;
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD};
-use studio_exchange::{community, export};
+use studio_exchange::{Import, community, export, read_import, search};
 use studio_formats::{Draft, eligible, snapshot};
 
 fn charm() -> Draft {
@@ -133,15 +133,81 @@ fn search_uses_the_eligible_species_and_calls_out_form_limits() {
         shadows: false,
         ..Draft::default()
     };
-    let search = export(&draft, "search", None).unwrap();
-    let (query, warnings) = search.split_once('\n').unwrap();
-    assert!(query.starts_with("cp-1500&"));
-    assert!(query.split([',', '&']).any(|s| s == "282"));
-    assert!(warnings.contains("Shadow"));
-    assert!(warnings.contains("Mega"));
-    assert!(warnings.contains("gardevoir"));
-    assert!(warnings.contains("dark"));
-    assert!(warnings.contains("roster"));
+    let hidden = search(&draft).unwrap();
+    assert!(hidden.query.starts_with("cp-1500&"));
+    assert!(hidden.query.split([',', '&']).any(|s| s == "282"));
+    assert!(hidden.query.ends_with("&!shadow"));
+    for text in [
+        "Shadow",
+        "Mega",
+        "Exceptions: Gardevoir.",
+        "Allowed types: Dark.",
+    ] {
+        assert!(hidden.warning.contains(text), "{text}");
+    }
+    assert!(!hidden.warning.contains("team rules"));
+    let file = export(&draft, "search", None).unwrap();
+    assert_eq!(file.lines().next(), Some(hidden.query.as_str()));
+
+    // One Shadow form is enough to keep the Shadow forms in the search.
+    let shadow = Draft {
+        exceptions: vec!["gardevoir_shadow".into()],
+        ..draft
+    };
+    let shown = search(&shadow).unwrap();
+    assert!(!shown.query.contains("shadow"));
+}
+
+#[test]
+fn a_rulesheet_has_each_rule_in_words() {
+    let roster = include_str!("../../../examples/roster.json");
+    let draft: Draft = serde_json::from_str(roster).unwrap();
+    let text = export(&draft, "rulesheet", None).unwrap();
+    let (words, _) = text.split_once("## Studio data").unwrap();
+    for line in [
+        "# Tournament rules for Willpower Six",
+        "CP limit 1,500. Level limit 40.",
+        "- Allowed types: Dark, Psychic, Fighting. One allowed type is sufficient.",
+        "- Each Pokémon must match this condition: not Legendary.",
+        "- Banned: Gardevoir, Zorua, Zoroark. A ban of a regular form also bans its Shadow form.",
+        "## Team of six",
+        "- The team can cost 6 points.",
+        "## Three Pokémon for a battle",
+        "- Psychic: at least 1.",
+    ] {
+        assert!(words.contains(line), "{line}\n{words}");
+    }
+    assert!(!words.contains('{'));
+}
+
+#[test]
+fn an_import_finds_the_kind_of_the_rules() {
+    let pvprank = include_str!("../../../examples/pvprank.json");
+    let Ok(Import::Pvprank(draft)) = read_import(pvprank) else {
+        panic!("PvPRank");
+    };
+    assert_eq!(draft.name, "Nightfall Cup");
+    let settings = studio_formats::export_pvpoke(&charm()).unwrap().value;
+    let Ok(Import::Pvpoke(converted)) = read_import(&format!("\n{settings}\n")) else {
+        panic!("PvPoke");
+    };
+    assert_eq!(converted.value.types, charm().types);
+    let project = r#"{"version": 1, "project": {}, "sha256": ""}"#;
+    assert!(matches!(read_import(project), Ok(Import::Project)));
+    for other in [
+        "",
+        "Azumarill, Medicham",
+        "[]",
+        "{}",
+        "[{\"speciesId\": \"azumarill\"}]",
+    ] {
+        let Err(message) = read_import(other) else {
+            panic!("{other}");
+        };
+        for name in ["Studio project", "PvPoke", "PvPRank"] {
+            assert!(message.contains(name));
+        }
+    }
 }
 
 #[test]

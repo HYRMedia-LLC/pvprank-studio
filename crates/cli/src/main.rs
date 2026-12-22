@@ -20,7 +20,8 @@ use studio_optimizer::{MAX_EDITS, Options, forms_to_keep, optimize_with_report};
 #[command(
     name = "pvprank-studio",
     version,
-    about = "Test custom Pokémon GO PvP formats locally. Use - to read JSON from stdin."
+    about = "Test custom Pokémon GO PvP formats locally. Use - to read JSON from stdin.",
+    after_help = "Exit codes\n  0  The command wrote its result. Read `legal` in the result of check-roster.\n  1  The command failed. The reason is on stderr.\n  2  The arguments are wrong."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -31,14 +32,22 @@ struct Cli {
 enum Operation {
     /// Give the official rankings and the balance of a draft. Include the raw matrix with --matrix.
     Analyze {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
+        /// Include the battle rating of each pair.
         #[arg(long)]
         matrix: bool,
     },
     /// Compare the same diagnostics across two drafts.
-    Compare { original: PathBuf, revised: PathBuf },
+    Compare {
+        /// The first Studio draft.
+        original: PathBuf,
+        /// The Studio draft to compare with it.
+        revised: PathBuf,
+    },
     /// Search for rule edits that meet all three experimental balance targets.
     Optimize {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
         /// The largest number of rule edits in a result.
         #[arg(long, default_value_t = MAX_EDITS as u8, value_parser = clap::value_parser!(u8).range(1..=MAX_EDITS as i64))]
@@ -52,32 +61,47 @@ enum Operation {
         keep_shadows: bool,
     },
     /// Give the balance measures at 0, 1 and 2 shields per side.
-    Shields { file: PathBuf },
+    Shields {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+    },
     /// Convert supported PvPoke Custom Rankings settings into a Studio draft. The low performer
     /// filter of the settings is always on in Studio, as on PvPRank.
     ImportPvpoke {
+        /// The PvPoke settings, or - for stdin.
         file: PathBuf,
+        /// Also save the draft in the desktop history.
         #[arg(long)]
         save: bool,
     },
     /// List the public PvPRank format catalog.
     Published,
     /// Check the rules and preview a PvPRank draft offline.
-    PreparePvprank { file: PathBuf },
+    PreparePvprank {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+    },
     /// Read a PvPRank JSON file or a public link or slug.
     ImportPvprank {
+        /// The PvPRank format or its rules, or - for stdin.
         #[arg(required_unless_present = "published", conflicts_with = "published")]
         file: Option<PathBuf>,
+        /// The link or the slug of a public format.
         #[arg(long)]
         published: Option<String>,
+        /// Also save the draft in the desktop history.
         #[arg(long)]
         save: bool,
     },
     /// Write PvPoke settings for a compatible Studio draft. The low performer filter is always on.
-    ExportPvpoke { file: PathBuf },
+    ExportPvpoke {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+    },
     /// Write a draft with more bans, or more exceptions, from names, groups or a league ranking.
     #[command(group = clap::ArgGroup::new("pick").required(true).multiple(true))]
     QuickAdd {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
         /// Names or form IDs, separated by commas, semicolons or line breaks. A plain name
         /// means the regular form.
@@ -100,37 +124,65 @@ enum Operation {
         exceptions: bool,
     },
     /// Explain whether a form ID can enter the cup.
-    Explain { file: PathBuf, id: String },
-    /// Check six comma-separated form IDs and an optional selection of three.
-    CheckRoster {
+    Explain {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
+        /// The form ID, such as gardevoir_shadow.
+        id: String,
+    },
+    /// Check a team against the cup and its team rules. The exit code is 0 for a legal and for an
+    /// illegal team. Read `legal` and `violations` in the result.
+    CheckRoster {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+        /// Six form IDs, separated by commas.
         #[arg(long, value_delimiter = ',', required = true)]
         roster: Vec<String>,
+        /// The three form IDs of the roster for one battle.
         #[arg(long, value_delimiter = ',')]
         selected: Vec<String>,
     },
     /// List bundled cups, or write the draft for one cup ID.
-    Community { id: Option<String> },
+    Community {
+        /// A cup ID, such as mountain.
+        id: Option<String>,
+    },
     /// Write CSV, Markdown, a search preview or license notices.
     Export {
+        /// The kind of file.
         #[arg(value_parser = ["rankings", "matrix", "rulesheet", "report", "search", "licenses"])]
         kind: String,
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
     },
     /// Write the project with this revision selected, including all branches.
-    ExportProject { id: String },
+    ExportProject {
+        /// The revision ID.
+        id: String,
+    },
     /// Verify and copy a portable project into the library.
-    ImportProject { file: PathBuf },
+    ImportProject {
+        /// The Studio project, or - for stdin.
+        file: PathBuf,
+    },
     /// Add a draft to desktop history, optionally as a branch.
     Save {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
+        /// The revision ID that the branch starts from.
         #[arg(long)]
         parent: Option<String>,
     },
     /// List revisions, or write one draft by ID.
-    History { id: Option<String> },
+    History {
+        /// The revision ID.
+        id: Option<String>,
+    },
     /// Delete the format that contains this revision, including all branches.
-    Delete { id: String },
+    Delete {
+        /// The revision ID.
+        id: String,
+    },
 }
 
 fn read(path: &Path) -> Result<String, String> {

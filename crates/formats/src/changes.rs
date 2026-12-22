@@ -1,34 +1,10 @@
 //! What a designer changed between two drafts, in words.
 
 use super::words::{capital, thousands};
-use super::{Advanced, Draft, Filter, MoveOverride, TeamRules, form_name, snapshot};
+use super::{Advanced, Draft, Filter, MoveOverride, TeamRules, form_name};
 
 /// The names that one line shows. A quick filter can ban more than a hundred forms.
 const NAMES: usize = 8;
-
-impl Draft {
-    /// Whether both drafts rank the same forms with the same moves. The name, the matchup shields
-    /// and the team rules do not change a rank, and neither does the order of a list.
-    pub fn ranks_like(&self, other: &Self) -> bool {
-        let key = |draft: &Self| {
-            let mut draft = draft.clone();
-            draft.name.clear();
-            draft.shields = 1;
-            draft.advanced = Some(Advanced {
-                roster: None,
-                selected: None,
-                ..draft.advanced.unwrap_or_default()
-            });
-            draft.types.sort();
-            draft.excluded_types.sort();
-            draft.bans.sort();
-            draft.exceptions.sort();
-            draft.moves.sort_by(|a, b| a.id.cmp(&b.id));
-            draft
-        };
-        key(self) == key(other)
-    }
-}
 
 fn list(names: &[String], none: &str) -> String {
     if names.is_empty() {
@@ -44,12 +20,6 @@ fn list(names: &[String], none: &str) -> String {
 /// The items of `a` that `b` lacks.
 fn without<T: PartialEq + Clone>(a: &[T], b: &[T]) -> Vec<T> {
     a.iter().filter(|x| !b.contains(x)).cloned().collect()
-}
-
-fn form(id: &str) -> String {
-    let gm = snapshot().ok();
-    gm.and_then(|gm| Some(form_name(gm, gm.pokemon_by_id(id)?)))
-        .unwrap_or_else(|| capital(id))
 }
 
 fn league(cp: i32) -> String {
@@ -138,7 +108,7 @@ pub fn changes(before: &Draft, after: &Draft) -> Vec<String> {
         "Ban removed",
         bans(without(&before.bans, &after.bans)).collect(),
     );
-    let forms = |ids: Vec<String>| ids.iter().map(|id| form(id)).collect::<Vec<_>>();
+    let forms = |ids: Vec<String>| ids.iter().map(|id| form_name(id)).collect::<Vec<_>>();
     listed(
         "Exception added",
         forms(without(&after.exceptions, &before.exceptions)),
@@ -148,12 +118,15 @@ pub fn changes(before: &Draft, after: &Draft) -> Vec<String> {
         forms(without(&before.exceptions, &after.exceptions)),
     );
     for set in without(&after.moves, &before.moves) {
-        listed(&format!("Moves of {}", form(&set.id)), vec![moves(&set)]);
+        listed(
+            &format!("Moves of {}", form_name(&set.id)),
+            vec![moves(&set)],
+        );
     }
     for set in &before.moves {
         if !after.moves.iter().any(|m| m.id == set.id) {
             listed(
-                &format!("Moves of {}", form(&set.id)),
+                &format!("Moves of {}", form_name(&set.id)),
                 vec!["chosen by PvPRank".into()],
             );
         }

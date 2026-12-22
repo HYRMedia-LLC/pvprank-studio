@@ -4,20 +4,12 @@ use rune::{FileDialogOptions, Tx};
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use studio_exchange::Import;
 use studio_formats::{Converted, Draft};
 use studio_library::Library as Revisions;
 
 use super::cup::compute;
 use super::*;
-
-/// The title of each import dialog.
-pub fn import_title(kind: ImportKind) -> &'static str {
-    match kind {
-        ImportKind::Project => "Import Studio project",
-        ImportKind::Pvpoke => "Import PvPoke settings",
-        ImportKind::Pvprank => "Import PvPRank format",
-    }
-}
 
 /// The name of each export and the file name Studio suggests.
 pub fn export_file(kind: ExportKind) -> (&'static str, &'static str) {
@@ -50,21 +42,24 @@ fn preview(draft: Draft) -> Result<Imported, String> {
     Ok(Imported::Preview(FormatPreview { draft, count }))
 }
 
-fn read_import(kind: ImportKind, path: PathBuf) -> Result<Imported, String> {
+fn import_file(path: PathBuf) -> Result<Imported, String> {
     let file = std::fs::metadata(&path).ok();
     if !file.is_some_and(|f| f.is_file() && f.len() <= 4 * 1024 * 1024) {
         return Ok(Imported::Message(
             "Import failed. Select a file of 4 MiB or less.".into(),
         ));
     }
-    let text = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
-    match kind {
-        ImportKind::Pvprank => preview(studio_formats::import_pvprank(&text)?),
-        ImportKind::Project => {
-            let revision = Revisions::open()?.import_project(&text)?;
+    import_text(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?)
+}
+
+fn import_text(text: &str) -> Result<Imported, String> {
+    match studio_exchange::read_import(text)? {
+        Import::Pvprank(draft) => preview(draft),
+        Import::Pvpoke(converted) => Ok(Imported::Converted(converted)),
+        Import::Project => {
+            let revision = Revisions::open()?.import_project(text)?;
             Ok(Imported::Open(revision.draft, Some(revision.id)))
         }
-        ImportKind::Pvpoke => Ok(Imported::Converted(studio_formats::import_pvpoke(&text)?)),
     }
 }
 
@@ -159,6 +154,21 @@ impl Studio {
         self.library = Some(Library::Import);
         self.exchange.clear();
         self.format_preview = None;
+        set_text(&mut self.import_text, "");
+    }
+
+    /// Imports the text in the import sheet.
+    pub fn import_pasted(&mut self) {
+        if self.exchanging {
+            return;
+        }
+        self.exchanging = true;
+        self.exchange = "Reading the rules…".into();
+        let text = self.import_text.text.clone();
+        self.spawn(
+            move || import_text(&text),
+            |s, imported, _| s.imported(imported, "Import failed. "),
+        );
     }
 
     /// The end of an exchange: `message` shows, if any.
@@ -177,22 +187,24 @@ impl Studio {
             Ok(Imported::Open(draft, id)) => self.open_format(draft, id),
             Ok(Imported::Converted(Converted { value, notes })) => {
                 self.open_format(value, None);
-                self.notice = notes.join(" ");
+                // An unsaved format that closed keeps its notice.
+                let left = std::mem::take(&mut self.notice);
+                self.notice = [notes, vec![left]].concat().join(" ").trim().into();
             }
             Ok(Imported::Message(message)) => self.exchanged(message),
             Err(e) => self.exchanged(format!("{failure}{e}")),
         }
     }
 
-    /// Asks for a file of `kind` and imports it.
-    pub fn import(&mut self, kind: ImportKind, tx: &mut Tx) {
+    /// Asks for a file and imports it.
+    pub fn import(&mut self, tx: &mut Tx) {
         if self.exchanging {
             return;
         }
         self.exchanging = true;
         self.exchange = "Select a file.".into();
         let options = FileDialogOptions {
-            title: import_title(kind).into(),
+            title: "Import rules".into(),
             ..Default::default()
         }
         .filter("JSON", &["json"]);
@@ -200,7 +212,7 @@ impl Studio {
             Ok(None) => s.exchanged(String::new()),
             Err(e) => s.exchanged(format!("Import failed. {e}")),
             Ok(Some(path)) => s.spawn(
-                move || read_import(kind, path),
+                move || import_file(path),
                 |s, imported, _| s.imported(imported, "Import failed. "),
             ),
         });
@@ -245,40 +257,51 @@ impl Studio {
         self.exchange.clear();
     }
 
-    /// Exports the rules as `kind`. A GO search shows a preview first; the rest ask where to save.
+    /// Shows the GO search of the rules, to copy or to save.
+    pub fn show_search(&mut self) {
+        if self.exchanging {
+            return;
+        }
+        let draft = self.draft();
+        self.exchanging = true;
+        self.exchange = "Preparing the search…".into();
+        self.go_search = None;
+        self.spawn(
+            move || compute(|| studio_exchange::search(&draft)),
+            |s, search, _| match search {
+                Ok(search) => {
+                    set_text(&mut s.search_query, &search.query);
+                    s.go_search = Some(search);
+                    s.exchanged(String::new());
+                }
+                Err(e) => s.exchanged(format!("Export failed. {e}")),
+            },
+        );
+    }
+
+    /// Exports the rules as `kind`, and asks where to save.
     pub fn export(&mut self, kind: ExportKind) {
         if self.exchanging {
             return;
         }
         self.exchanging = true;
         self.exchange = "Preparing export…".into();
-        set_text(&mut self.search_preview, "");
+        self.go_search = None;
         let (draft, revision) = (self.draft(), self.current_revision());
         self.spawn(
             move || export_text(&draft, kind, revision),
             move |s, text, tx| match text {
-                Ok(text) if kind == ExportKind::Search => {
-                    set_text(&mut s.search_preview, &text.value);
-                    s.exchanged(String::new());
-                }
                 Ok(text) => s.write(kind, text, tx),
                 Err(e) => s.exchanged(e),
             },
         );
     }
 
-    /// Saves the previewed GO search.
-    pub fn save_search(&mut self, tx: &mut Tx) {
-        if self.exchanging {
-            return;
+    pub fn copy_search(&mut self, tx: &mut Tx) {
+        if let Some(search) = &self.go_search {
+            tx.copy(search.query.clone());
+            self.exchange = "Copied the search. Paste it in the search field of Pokémon GO.".into();
         }
-        self.exchanging = true;
-        self.exchange = "Choose a location.".into();
-        let text = Converted {
-            value: self.search_preview.text.clone(),
-            notes: vec![],
-        };
-        self.write(ExportKind::Search, text, tx);
     }
 
     /// Asks where to save `text`, then writes it on a worker thread.
