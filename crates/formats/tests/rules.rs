@@ -1,6 +1,7 @@
 use pvpoke_rust::ranker;
 use studio_formats::{
-    Draft, MoveOverride, export_pvpoke, import_pvpoke, ranking_setup, setup, snapshot,
+    Advanced, Draft, MoveOverride, TeamRules, export_pvpoke, import_pvpoke, ranking_setup, setup,
+    snapshot,
 };
 
 fn ids(draft: &Draft) -> Vec<String> {
@@ -313,4 +314,34 @@ fn level_cap_survives_exchange_and_applies_to_the_arena() {
     let imported = import(&export(&draft));
     assert_eq!(draft, imported);
     assert_eq!(ids(&draft), ids(&imported));
+}
+
+#[test]
+fn only_the_name_and_the_team_rules_keep_the_results() {
+    let draft = Draft::default();
+    let mut team = Draft {
+        name: "Renamed".into(),
+        advanced: Some(Advanced {
+            roster: Some(TeamRules {
+                unique_dex: true,
+                ..Default::default()
+            }),
+            ..Default::default()
+        }),
+        ..draft.clone()
+    };
+    assert!(draft.same_results(&team));
+    team.shields = 0;
+    assert!(!draft.same_results(&team));
+    team.shields = draft.shields;
+    team.bans.push("azumarill".into());
+    assert!(!draft.same_results(&team));
+
+    // New bans take the name and the team rules that the designer has now.
+    let banned = Draft {
+        bans: team.bans.clone(),
+        ..draft.clone()
+    };
+    assert_eq!(banned.with_team_rules(&team), team);
+    assert_eq!(draft.clone().with_team_rules(&draft), draft);
 }

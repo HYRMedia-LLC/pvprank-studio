@@ -19,7 +19,7 @@ use std::{collections::HashSet, sync::LazyLock};
 pub use eligibility::{Explanation, Filter, explain};
 pub use pvpoke::{Converted, export_pvpoke, import_pvpoke};
 pub use roster::{Limit, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
-pub use words::{points, range, tag_name};
+pub use words::{form_name, points, range, tag_name, thousands};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -127,6 +127,26 @@ fn validate_type(name: &str) -> Result<(), String> {
 }
 
 impl Draft {
+    /// Whether both drafts give the same results. The name and the team rules change none.
+    pub fn same_results(&self, other: &Draft) -> bool {
+        self.shields == other.shields
+            && official::ranking_rules(self) == official::ranking_rules(other)
+    }
+
+    /// These rules with the name and the team rules of `other`, which change no result.
+    pub fn with_team_rules(mut self, other: &Draft) -> Draft {
+        let team = |draft: &Draft| {
+            let advanced = draft.advanced.clone().unwrap_or_default();
+            (advanced.roster, advanced.selected)
+        };
+        if team(&self) != team(other) {
+            let advanced = self.advanced.get_or_insert_default();
+            (advanced.roster, advanced.selected) = team(other);
+        }
+        self.name.clone_from(&other.name);
+        self
+    }
+
     /// Whether an exception also admits the Shadow and XS forms of its species.
     pub fn expand_exceptions(&self) -> bool {
         self.shadows && self.advanced.as_ref().is_some_and(|a| a.expand_exceptions)

@@ -78,7 +78,7 @@ pub fn league(draft: &Draft) -> Result<&'static League, String> {
 }
 
 /// The rules that decide a ranking, without the name, the team rules and the local settings.
-fn ranking_rules(draft: &Draft) -> Draft {
+pub(super) fn ranking_rules(draft: &Draft) -> Draft {
     let mut rules = Draft {
         name: String::new(),
         shields: 1,

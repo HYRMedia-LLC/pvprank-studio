@@ -236,9 +236,14 @@ pub struct Proposal {
 }
 
 fn public_pool(filter: &Filter) -> Result<Value, String> {
-    let unsupported = "Use a PvPRank group of base forms, types or tags in each roster rule.";
+    let unsupported = || {
+        format!(
+            "PvPRank cannot hold the team rule group \"{}\". It takes a list of species, types or tags.",
+            filter.describe()
+        )
+    };
     let Filter::Or(filters) = filter else {
-        return Err(unsupported.into());
+        return Err(unsupported());
     };
     let mut kind = None;
     let mut values = vec![];
@@ -247,23 +252,26 @@ fn public_pool(filter: &Filter) -> Result<Value, String> {
             Filter::BaseForm(id) => ("species", id),
             Filter::Type(name) => ("types", name),
             Filter::Tag(tag) => ("tags", tag),
-            _ => return Err(unsupported.into()),
+            _ => return Err(unsupported()),
         };
         if kind.replace(key).is_some_and(|old| old != key) {
-            return Err(unsupported.into());
+            return Err(unsupported());
         }
         values.push(value);
     }
-    Ok(json!({"kind":kind.ok_or(unsupported)?, "values":values}))
+    Ok(json!({"kind":kind.ok_or_else(unsupported)?, "values":values}))
 }
 
 fn public_team(team: &TeamRules) -> Result<Value, String> {
     let mut data = json!({"uniqueTypes":team.no_shared_types});
     let mut limits = vec![];
     for rule in &team.limits {
-        let max = rule
-            .max
-            .ok_or("Each PvPRank roster limit needs a maximum.")?;
+        let max = rule.max.ok_or_else(|| {
+            format!(
+                "PvPRank needs a maximum for the team rule \"{}\".",
+                rule.name.clone().unwrap_or_else(|| rule.filter.describe())
+            )
+        })?;
         if rule.filter == Filter::Tag("mega".into()) && rule.min.is_none() {
             data["maxMegas"] = json!(max);
             continue;
@@ -294,13 +302,20 @@ fn public_team(team: &TeamRules) -> Result<Value, String> {
 
 /// Return a local proposal. The designer must adopt any default roster rules before staging.
 pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
-    use super::{Type, eligible};
+    use super::{Type, eligible, form_name};
     draft.validate(snapshot()?)?;
     let advanced = draft.advanced.clone().unwrap_or_default();
-    if advanced.selected.is_some() || advanced.eligibility.is_some() {
-        return Err(
-            "PvPRank cannot represent nested eligibility or rules for the selected three.".into(),
-        );
+    if let Some(rule) = &advanced.eligibility {
+        return Err(format!(
+            "PvPRank cannot hold the condition \"{}\".",
+            rule.describe()
+        ));
+    }
+    if let Some(rules) = &advanced.selected {
+        return Err(format!(
+            "PvPRank cannot hold rules for the selected three. {}",
+            rules.describe().join(" ")
+        ));
     }
     let types = if draft.types.is_empty() {
         Type::ALL
@@ -327,17 +342,43 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     let imported = import_pvprank(&format.to_string())?;
     let roster = imported.advanced.as_ref().and_then(|a| a.roster.clone());
     if advanced.roster.is_some() && advanced.roster != roster {
-        return Err("PvPRank would change the roster rules. Check the Pokédex limit, Mega limit, groups and point costs.".into());
+        let lines = |team: &Option<TeamRules>| team.iter().flat_map(TeamRules::describe).collect();
+        let (ours, theirs): (Vec<String>, Vec<String>) = (lines(&advanced.roster), lines(&roster));
+        let only = |a: &[String], b: &[String]| {
+            let lines: Vec<_> = a.iter().filter(|line| !b.contains(line)).cloned().collect();
+            if lines.is_empty() {
+                "none".into()
+            } else {
+                lines.join(" ")
+            }
+        };
+        return Err(format!(
+            "PvPRank would change the team rules. Your rules that change: {} The rules of PvPRank: {}",
+            only(&ours, &theirs),
+            only(&theirs, &ours)
+        ));
     }
     let mut local = eligible(draft)?;
     let mut remote = eligible(&imported)?;
     local.sort();
     remote.sort();
     if local != remote {
-        return Err(
-            "PvPRank would change eligibility. Check exact form exceptions and Shadow forms."
-                .into(),
-        );
+        let changed: Vec<_> = local
+            .iter()
+            .filter(|id| !remote.contains(id))
+            .chain(remote.iter().filter(|id| !local.contains(id)))
+            .map(|id| form_name(id))
+            .collect();
+        let more = changed.len().saturating_sub(5);
+        return Err(format!(
+            "PvPRank would change which Pokémon can enter: {}{}. Check the exceptions and the Shadow forms.",
+            changed[..changed.len() - more].join(", "),
+            if more > 0 {
+                format!(" and {more} more")
+            } else {
+                String::new()
+            }
+        ));
     }
     if local.len() < 6 {
         return Err("Select at least six eligible forms for PvPRank.".into());
