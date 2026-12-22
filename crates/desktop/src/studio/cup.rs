@@ -440,6 +440,7 @@ impl Studio {
         self.invalidate(target.editor);
         if let Some(project) = target.project {
             self.saved = project;
+            self.return_to_format();
         }
         self.past.pop();
         self.future.insert(0, back);
@@ -457,6 +458,7 @@ impl Studio {
         self.change(target.editor, target.project.is_some());
         if let Some(project) = target.project {
             self.saved = project;
+            self.return_to_format();
         }
         self.future = rest;
         self.show_team_name();
@@ -612,6 +614,34 @@ impl Studio {
         self.saving || self.job == Some(Job::Optimize) || self.publication.busy
     }
 
+    /// Removes the results and the choices of the format that was open.
+    fn clear_view(&mut self) {
+        self.drop_results();
+        self.run = None;
+        self.previous = None;
+        self.tab = Tab::Rankings;
+        self.show_all_forms();
+        self.selected.clear();
+        self.details = false;
+        self.board = Board::default();
+        self.search_options = Options::default();
+        self.never_ban_error.clear();
+        set_text(&mut self.never_ban, "");
+        set_text(&mut self.species_search, "");
+        self.species_kind_picked(SpeciesList::Bans);
+        self.type_filter = TypeFilter::Types;
+        self.rule_section = None;
+        self.open_team_item(None);
+    }
+
+    /// Ranks the format that Undo or Redo opened again.
+    fn return_to_format(&mut self) {
+        self.clear_view();
+        self.pinned = None;
+        self.review_changed();
+        self.rank(self.draft());
+    }
+
     /// Opens `draft` in the workspace and ranks it: a saved revision `id`, or a new local draft.
     pub fn open_format(&mut self, draft: Draft, id: Option<String>) {
         if self.cannot_open_format() {
@@ -625,7 +655,7 @@ impl Studio {
         };
         let left = self.unsaved_changes().then(|| self.draft().name);
         self.change(edit(&draft), true);
-        self.drop_results();
+        self.clear_view();
         self.screen = Screen::Workspace;
         self.has_cup = true;
         if !had_cup {
@@ -633,23 +663,11 @@ impl Studio {
         }
         self.library = None;
         self.exchanging = false;
-        self.tab = Tab::Rankings;
-        self.show_all_forms();
-        self.selected.clear();
-        self.run = None;
-        self.search_options = Options::default();
-        self.never_ban_error.clear();
-        set_text(&mut self.never_ban, "");
         self.previous = previous;
         if id.is_none() {
             self.pinned = None;
         }
-        self.details = false;
         self.inspector.open = true;
-        set_text(&mut self.species_search, "");
-        self.species_kind_picked(SpeciesList::Bans);
-        self.type_filter = TypeFilter::Types;
-        self.rule_section = None;
         self.saved = id.clone().map(|id| Saved {
             id,
             draft: draft.clone(),
@@ -906,6 +924,42 @@ mod tests {
             set_text(&mut s.name, &name);
             s.renamed();
         }
+    }
+
+    #[test]
+    fn a_format_opens_without_the_results_and_the_choices_of_the_format_before() {
+        let mut s = studio();
+        let mountain = Draft {
+            name: "Mountain Cup".into(),
+            types: vec!["rock".into()],
+            ..Draft::default()
+        };
+        s.open_format(Draft::default(), None);
+        let leave = |s: &mut Studio| {
+            let report = Arc::new(studio_analysis::analyze(&s.draft()).unwrap());
+            s.ranked(s.version, report, None);
+            s.toggle_core("medicham");
+            s.rule_section = Some(RuleSection::Team);
+            s.open_team_item(Some(TeamItem::Limit(0)));
+        };
+        let clean = |s: &Studio| {
+            s.run.is_none()
+                && s.previous.is_none()
+                && s.board.core.is_empty()
+                && s.team.open.is_none()
+                && s.job == Some(Job::Analyze)
+        };
+        leave(&mut s);
+        s.open_format(mountain, None);
+        assert!(clean(&s));
+        leave(&mut s);
+        s.undo();
+        assert_eq!(s.draft().name, "Willpower Cup");
+        assert!(clean(&s));
+        leave(&mut s);
+        s.redo();
+        assert_eq!(s.draft().name, "Mountain Cup");
+        assert!(clean(&s));
     }
 
     #[test]

@@ -122,6 +122,15 @@ impl TeamRules {
         let fits = |n: &u8| !over(sum(*n), budget);
         (0..=size).rev().find(fits)
     }
+
+    /// Whether each team of `size` fits the budget, so that the points change nothing.
+    pub fn budget_is_idle(&self, size: u8) -> bool {
+        let costs = self.points.iter().map(|rule| rule.cost.value());
+        let floor = self.floor.unwrap_or_default().value();
+        let most = f64::from(size) * costs.fold(floor, f64::max);
+        self.budget
+            .is_some_and(|budget| !over(most, budget.value()))
+    }
 }
 
 /// What the team rules do to the field of a cup.
@@ -300,6 +309,15 @@ mod tests {
             found.problems,
             ["The cheapest team of 6 costs 0.6. The budget is 0.5 points."]
         );
+    }
+
+    #[test]
+    fn a_budget_that_each_team_fits_is_idle() {
+        let idle = |rules| Team::Six.rules(&draft(rules)).budget_is_idle(6);
+        assert!(idle(json!({"budget": 10, "floor": 1})));
+        let cost = json!([{"cost": 2, "filter": {"baseForm": "machamp"}}]);
+        assert!(!idle(json!({"budget": 10, "floor": 1, "points": cost})));
+        assert!(!idle(json!({"floor": 1})));
     }
 
     #[test]

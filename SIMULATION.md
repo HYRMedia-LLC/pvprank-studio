@@ -46,6 +46,8 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
   so one ban in an open league can change many ranks. **Rankings** and **Compare** show a warning in this case.
   A format that you import from PvPRank always uses this method, also when its rules are the same as a league.
 - **Forms without a rank.** The method omits a form with a low score in the open league. Studio lists the form last, without a rank.
+- **Lists without a score.** In a very small cup, one role can have no scores. The method then gives the Overall score 0 to each form,
+  in the order of the names. Studio shows no rank and no score for this list, and names the lists that have scores.
 - **Shields.** The rankings always include all shield counts. **Matchup shields** changes only the matchups, the balance and the forecast.
   **Compare** keeps the same baseline when only this setting changes.
 - **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list in [leagues.json](data/official/leagues.json).

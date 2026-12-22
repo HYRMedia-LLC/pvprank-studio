@@ -324,6 +324,12 @@ function checkRules(report) {
     open, click(2.2, "no-legendary"), click(2.8, "condition-remove-0")
   ], 3.6).has("334")
 
+  // Ten Galarian forms get no Overall score, and Studio does not show a rank for them.
+  const small = render("small-cup", [
+    open, click(2, "condition-search"), type(2.2, "galarian"), click(3, "only-galarian"), click(3.6, "run"), awaitField(4, 14)
+  ], 5)
+  small.has("Complete", "14 eligible forms have no rank")
+  assert(small.element("no-ranking").text.includes("These lists have scores: Leads"))
   const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter")]
   const steel = report.rows.filter(row => row.types.includes("steel")).length
   render("team-limit", limit, 5).has("Steel: at most 1", steel + " forms")

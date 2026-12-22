@@ -11,10 +11,10 @@ const CELL: f32 = 44.0;
 const ROW: f32 = 28.0;
 const TICK: f32 = 22.0;
 const RANK: f32 = 28.0;
-const NAME: f32 = 148.0;
-const RECORD: f32 = 58.0;
+const NAME: f32 = 136.0;
+const RECORD: f32 = 52.0;
 const AVERAGE: f32 = 48.0;
-const GAP: f32 = 5.0;
+const GAP: f32 = 4.0;
 const HEAD: f32 = 88.0;
 /// The width of the columns that stay in place.
 const FIXED: f32 = TICK + RANK + NAME + RECORD + AVERAGE + 5.0 * GAP + 4.0;
@@ -469,7 +469,18 @@ impl Grid<'_> {
             let names: Vec<_> = self.core.iter().map(|&i| self.name(i)).collect();
             names.join(" + ")
         };
-        let mut head = vec![heading_at(k, title, 14.0).truncate().shrink(), spacer()];
+        let closed = app.board.core_closed;
+        let words = if closed { "Show more" } else { "Show less" };
+        let mut head = vec![
+            heading_at(k, title, 14.0).truncate().shrink(),
+            spacer(),
+            button(k, "core-toggle", words)
+                .ghost()
+                .size(ControlSize::Small)
+                .on(|s, _| s.board.core_closed = !s.board.core_closed)
+                .expanded(!closed)
+                .label(format!("{words} of the core")),
+        ];
         if !self.core.is_empty() {
             head.push(
                 button(k, "core-clear", "Clear")
@@ -479,6 +490,9 @@ impl Grid<'_> {
             );
         }
         let mut out = vec![center().children(head)];
+        if self.core.is_empty() && closed {
+            return self.panel(out);
+        }
         if self.core.is_empty() {
             out.push(note(
                 k,
@@ -518,6 +532,9 @@ impl Grid<'_> {
                 label(k, self.names(&self.open)).key("core-open").shrink(),
             ])
         });
+        if closed {
+            return self.panel(out);
+        }
         let counts: Vec<_> = (0..3)
             .map(|n| {
                 let ratings = app.ratings_at(n);

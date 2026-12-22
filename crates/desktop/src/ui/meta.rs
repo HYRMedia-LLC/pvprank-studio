@@ -1,11 +1,10 @@
 //! The Meta tab: the simulated field over the rounds of the forecast.
 
 use rune::{Color, El, ScrollSpec, col, spacer};
-use rune_kit::shell::SidebarRow;
 use rune_kit::{ButtonVariant, ControlSize};
 use studio_analysis::State as Forecast;
 
-use super::balance::{inspect, row_el};
+use super::balance::{form_row, inspect};
 use super::*;
 use crate::studio::Run;
 
@@ -92,12 +91,14 @@ pub fn meta(v: &V, run: &Run) -> El {
                 } else {
                     format!("falling from {before}%  ·  ")
                 };
-                let item = SidebarRow::new(r.name.clone())
-                    .selected(app.details && app.inspector.open && app.selected == r.id)
-                    .depth(0)
-                    .height(40.0)
-                    .detail(format!("{change}{now}%"));
-                row_el(k, format!("meta-{}", r.id), item, inspect(&r.id))
+                form_row(
+                    k,
+                    format!("meta-{}", r.id),
+                    r.name.clone(),
+                    app.details && app.inspector.open && app.selected == r.id,
+                    format!("{change}{now}%"),
+                    inspect(&r.id),
+                )
             },
         )),
     ])

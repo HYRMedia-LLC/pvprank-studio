@@ -502,24 +502,27 @@ pub(super) fn test_button(k: &Kit, app: &Studio, key: &str, primary: bool) -> El
         .on(|s, _| s.optimize())
 }
 
-fn list_row(label: String, height: f32, selected: bool, detail: Option<String>) -> SidebarRow {
-    let r = SidebarRow::new(label)
-        .selected(selected)
-        .depth(0)
-        .height(height);
-    match detail {
-        Some(d) => r.detail(d),
-        None => r,
-    }
-}
-
-pub(super) fn row_el(
+/// A Pokémon with a measure. A press shows more.
+pub(super) fn form_row(
     k: &Kit,
     key: String,
-    r: SidebarRow,
+    name: String,
+    selected: bool,
+    detail: String,
     select: impl Fn(&mut Studio, &mut Tx) + 'static,
 ) -> El {
-    keyed(r.on_select(select).build(k), key)
+    let spoken = format!("{name}, {detail}");
+    let children = vec![
+        label(k, name).truncate().grow(1.0).shrink(),
+        note(k, detail),
+        note_at(k, "›", 15.0),
+    ];
+    let content = center().h(32.0).px(8.0).children(children);
+    table_row(k, selected, true, select, None, vec![content])
+        .key(key)
+        .w_full()
+        .radius(6.0)
+        .label(spoken)
 }
 
 /// A handler that shows the details of the Pokémon `id`.
@@ -714,20 +717,19 @@ pub fn balance(v: &V, run: &Run) -> El {
         .max_lines(3),
     );
     for threat in report.threats.iter().take(5) {
-        let r = list_row(
-            name(&threat.id),
-            40.0,
-            shown(&threat.id),
-            Some(format!(
+        let id = threat.id.clone();
+        out.push(form_row(
+            k,
+            format!("threat-{id}"),
+            name(&id),
+            shown(&id),
+            format!(
                 "{} counters  ·  {} pressure",
                 threat.counters,
                 ratio(threat.pressure, 1.0)
-            )),
-        );
-        out.push(row_el(k, format!("threat-{}", threat.id), r, {
-            let id = threat.id.clone();
-            move |s, _| s.show_losses(id.clone())
-        }));
+            ),
+            move |s, _| s.show_losses(id.clone()),
+        ));
     }
     out.push(line(k));
     out.push(heading_at(k, "Variety", 15.0));
@@ -791,14 +793,10 @@ pub fn balance(v: &V, run: &Run) -> El {
             let opponent = &cycle.ids[(i + 1) % cycle.ids.len()];
             let key = format!("cycle-{index}-{i}");
             let selected = shown(id) && app.opponent == *opponent;
-            let r = list_row(
-                format!("{}  →  {}", name(id), name(opponent)),
-                40.0,
-                selected,
-                Some(cycle.ratings[i].to_string()),
-            );
+            let words = format!("{}  →  {}", name(id), name(opponent));
+            let rating = cycle.ratings[i].to_string();
             let (id, opponent) = (id.clone(), opponent.clone());
-            items.push(row_el(k, key, r, move |s, _| {
+            items.push(form_row(k, key, words, selected, rating, move |s, _| {
                 s.show_match(id.clone(), opponent.clone())
             }));
         }

@@ -113,3 +113,18 @@ fn variety_counts_species_once_and_both_types_of_a_form() {
         .collect();
     assert_eq!(types, [("dark", 4), ("flying", 2), ("psychic", 1)]);
 }
+
+/// In a cup of ten Galarian forms, the engine gives the total 0 to each form, in the order of the
+/// names. That is not a ranking.
+#[test]
+fn a_total_of_zero_for_each_form_is_not_a_rank() {
+    let draft = Draft {
+        advanced: serde_json::from_value(serde_json::json!({"eligibility": {"tag": "galarian"}}))
+            .unwrap(),
+        ..Draft::default()
+    };
+    let report = analyze(&draft).unwrap();
+    assert!(report.rankings.overall.iter().all(|r| r.score.is_none()));
+    assert!(report.rankings.leads.iter().any(|r| r.score.is_some()));
+    assert!(report.rows.iter().all(|r| r.score.is_none()));
+}

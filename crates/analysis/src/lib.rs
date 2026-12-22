@@ -117,11 +117,6 @@ impl Report {
     pub fn rank(&self, index: usize) -> Option<usize> {
         (index < self.rankings.overall.len()).then_some(index + 1)
     }
-
-    /// The eligible forms without an official rank.
-    pub fn unranked(&self) -> &[Entry] {
-        &self.rows[self.rankings.overall.len()..]
-    }
 }
 
 fn align(ids: &[String], raw: &Matrix) -> Result<Vec<Vec<i32>>, String> {

@@ -357,7 +357,7 @@ impl Studio {
             Some(TeamItem::Faction(i)) => i > rules.factions.len(),
             None => false,
         };
-        if gone {
+        if gone || self.team.open.is_some() && self.rule_section != Some(RuleSection::Team) {
             self.open_team_item(None);
         }
         let cost = match self.team.open {

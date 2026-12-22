@@ -125,8 +125,15 @@ pub(super) fn rankings(gm: &GameMaster, draft: &Draft) -> Result<Rankings, Strin
         let entries: &[RankEntry] = entries.map_or(&[], |s| &s.entries);
         scored(entries.iter().map(|e| (&e.species_id, e.score)))
     };
+    // The method combines the role scores. In a small cup, a role without a score makes each total
+    // zero, and the order is then the order of the names. That is not a ranking.
     let total = |entries: &[ranker::OverallEntry]| {
-        scored(entries.iter().map(|e| (&e.species_id, Some(e.score))))
+        let none = entries.iter().all(|e| e.score == 0.0);
+        scored(
+            entries
+                .iter()
+                .map(|e| (&e.species_id, (!none).then_some(e.score))),
+        )
     };
     Ok(Rankings {
         cup,

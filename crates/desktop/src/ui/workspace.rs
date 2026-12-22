@@ -183,15 +183,11 @@ fn workspace(v: &V) -> El {
         );
         body.push(center().key("notice").children(notice));
     }
-    if let Some(run) = stale {
+    if stale.is_some() {
         body.push(
             note(
                 k,
-                format!(
-                    "Out of date  ·  Showing {}  ·  {}",
-                    run.draft.name,
-                    scenario(&run.draft)
-                ),
+                "Out of date  ·  The rules changed after this run. Select Run rankings.",
             )
             .color(k.c.warning.fg)
             .font(sized(k.ty.small, 12.0, Some(MEDIUM))),

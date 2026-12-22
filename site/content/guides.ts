@@ -131,7 +131,7 @@ export const guides: Guide[] = [
         text: "A team rule limits the combination, not the single Pokémon. It does not change a rank.",
         steps: [
           "In **Cup rules**, select **Team rules**. Choose **Six registered** or **Three in battle**.",
-          "Set **One of each species** and **No shared types**.",
+          "Set **Each species one time** and **No shared types**.",
           "Select **Add a limit**. Find a Pokémon, a type or a group, and press Enter. Set **At most**, **At least**, **Exactly** or **Between**, and the number. The limit reads as a sentence, for example **Steel: at most 1**.",
           "For a point cup, select **Set a budget**. Set the budget and the cost of each other Pokémon. Select **Add a cost** for each price.",
           "Select **Add a faction** and choose its types. The whole team must fit one faction.",
@@ -163,7 +163,7 @@ export const guides: Guide[] = [
       {
         title: "Run one scenario",
         text: "Select **Run rankings**. Wait for **Complete**. If you see **Out of date**, the table still shows the last run. Studio calculates the same rankings as PvPRank for the same rules and moves. Select **Overall**, **Leads**, **Closers**, **Switches**, **Chargers**, **Attackers** or **Consistency** to see each list.",
-        note: "PvPRank gives no rank to a form with a low score in the open league. Studio lists these forms last, without a rank. A league or an official cup uses its own ranking data, and a custom format uses the data for custom formats. For this reason, one ban in an open league can change many ranks."
+        note: "PvPRank gives no rank to a form with a low score in the open league. Studio lists these forms last, without a rank. In a very small cup, a list can have no scores. Studio then names the lists that have scores. A league or an official cup uses its own ranking data, and a custom format uses the data for custom formats. For this reason, one ban in an open league can change many ranks."
       },
       {
         title: "Inspect a loss",
@@ -189,7 +189,8 @@ export const guides: Guide[] = [
         steps: [
           "In **Matchups**, tick up to three Pokémon. For two or three, the **Best of** row shows the best result of the core against each opponent.",
           "Read **Core** below the grid. It lists the open opponents, which no member beats, and counts them at each shield count.",
-          "Under **Beat the most of them**, select a Pokémon to add it to the core. Without a core, select one of the pairs with the fewest open opponents."
+          "Under **Beat the most of them**, select a Pokémon to add it to the core. Without a core, select one of the pairs with the fewest open opponents.",
+          "Select **Show less** to see more rows of the grid. Select **Show more** to see the advice again."
         ],
         note: "Each number is one battle between two Pokémon. It is not a team win rate."
       },

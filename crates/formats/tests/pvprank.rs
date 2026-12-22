@@ -260,7 +260,10 @@ fn a_rule_that_pvprank_cannot_hold_has_its_name_in_the_error() {
             serde_json::json!({"selected": {"uniqueDex": true}}),
             "the selected three. Use each species one time.",
         ),
-        (serde_json::json!({"roster": group}), "\"knows Charm\""),
+        (
+            serde_json::json!({"roster": group}),
+            "\"Pokémon with Charm\"",
+        ),
         (
             serde_json::json!({"roster": {"points": [{"cost": 2, "filter": {"type": "fairy"}}]}}),
             "2 points: Fairy.",

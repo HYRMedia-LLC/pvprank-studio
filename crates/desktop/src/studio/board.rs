@@ -46,6 +46,8 @@ pub struct Board {
     pub sort: Sort,
     pub reversed: bool,
     pub core: Vec<String>,
+    /// Only the first lines of the core show, so that the grid has more rows.
+    pub core_closed: bool,
     pub search: TextEdit,
     names: Names,
     pub error: String,
@@ -64,6 +66,7 @@ impl Default for Board {
             sort: Sort::Rank,
             reversed: false,
             core: vec![],
+            core_closed: false,
             search: TextEdit::default(),
             names: Names::default(),
             error: String::new(),

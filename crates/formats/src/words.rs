@@ -122,7 +122,7 @@ pub fn tag_name(tag: &str) -> String {
 }
 
 impl Filter {
-    /// What the filter matches, for example "Steel or knows Charm".
+    /// What the filter matches, for example "Steel or Pokémon with Charm".
     pub fn describe(&self) -> String {
         snapshot().map_or_else(|_| "Custom filter".into(), |gm| self.words(gm, false))
     }
@@ -158,8 +158,8 @@ impl Filter {
             Self::Species(id) => format!("{}, all forms", name(id)),
             Self::Family(id) => format!("{}, evolution family", name(id)),
             Self::Tag(tag) => tag_name(tag),
-            Self::Move(id) => format!("knows {}", capital(id)),
-            Self::MoveType(t) => format!("knows a move of the {} type", capital(t)),
+            Self::Move(id) => format!("Pokémon with {}", capital(id)),
+            Self::MoveType(t) => format!("Pokémon with a {} attack", capital(t)),
             Self::Dex([from, to]) if from == to => format!("Pokédex number {from}"),
             Self::Dex([from, to]) => format!("Pokédex numbers {from} to {to}"),
             Self::Generation(n) => format!("Generation {n}"),
@@ -232,7 +232,8 @@ impl TeamRules {
         }
         if self.budget.is_some() || !self.points.is_empty() {
             let floor = points(self.floor.unwrap_or_default());
-            lines.push(format!("Each other Pokémon costs {floor}."));
+            let other = if self.points.is_empty() { "" } else { "other " };
+            lines.push(format!("Each {other}Pokémon costs {floor}."));
         }
         lines
     }
@@ -249,7 +250,7 @@ mod tests {
             (json!({"not": {"tag": "ultrabeast"}}), "not Ultra Beast"),
             (
                 json!({"and": [{"or": [{"generation": 1}, {"dex": [152, 160]}]}, {"not": {"or": [{"type": "steel"}, {"move": "CHARM"}]}}]}),
-                "(Generation 1 or Pokédex numbers 152 to 160) and not (Steel or knows Charm)",
+                "(Generation 1 or Pokédex numbers 152 to 160) and not (Steel or Pokémon with Charm)",
             ),
             (
                 json!({"or": [{"baseForm": "machamp"}]}),

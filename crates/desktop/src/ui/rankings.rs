@@ -102,6 +102,7 @@ fn listed(run: &Run, role: Role) -> Vec<(&Entry, &Scored)> {
         .map(|row| (row.id.as_str(), row))
         .collect();
     let list = run.report.rankings.list(role).iter();
+    let list = list.filter(|scored| scored.score.is_some());
     list.filter_map(|scored| Some((*rows.get(scored.id.as_str())?, scored)))
         .collect()
 }
@@ -240,9 +241,9 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
         .enumerate()
         .map(|(i, (row, scored))| ranked(row, i as i64, scored.score, true))
         .collect();
+    let placed: HashSet<&str> = now.iter().map(|(row, _)| row.id.as_str()).collect();
     if compare {
         let current = ids(run);
-        let placed: HashSet<&str> = now.iter().map(|(row, _)| row.id.as_str()).collect();
         let gone = base
             .iter()
             .filter(|(row, _)| !placed.contains(row.id.as_str()));
@@ -256,7 +257,8 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
         };
         results.sort_by_key(|r| std::cmp::Reverse(gain(r)));
     } else {
-        let rest = run.report.unranked().iter();
+        let rows = run.report.rows.iter();
+        let rest = rows.filter(|row| !placed.contains(row.id.as_str()));
         results.extend(rest.map(|row| ranked(row, -1, None, true)));
     }
     let find = search(&app.search.text);
@@ -291,7 +293,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
     if !compare {
         out.push(roles(v, role, wide));
         let mut line = vec![note(k, source(run)).key("ranking-source"), spacer()];
-        let unranked = run.report.unranked().len();
+        let unranked = run.report.rows.len() - placed.len();
         if unranked > 0 {
             line.push(
                 note(k, format!("{} eligible forms have no rank", count(unranked))).help(
@@ -300,6 +302,22 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
             );
         }
         out.push(center().children(line));
+        if placed.is_empty() {
+            let others = Role::ALL
+                .into_iter()
+                .filter(|r| !listed(run, *r).is_empty());
+            let others: Vec<_> = others.map(Role::label).collect();
+            let look = if others.is_empty() {
+                String::new()
+            } else {
+                format!("These lists have scores: {}. ", others.join(", "))
+            };
+            let text = format!(
+                "The PvPRank method gives no {} scores to a cup with so few strong Pokémon. {look}Matchups shows each battle.",
+                role.label()
+            );
+            out.push(warning(k, text).key("no-ranking"));
+        }
         if let Some(text) =
             reference.and_then(|base| method_warning(&baseline_name(app, base), base, run))
         {
@@ -357,7 +375,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
             .map(|(r, found)| {
                 let (e, index, old) = (r.row, r.index, r.old);
                 let selected = app.details && app.inspector.open && e.id == app.selected;
-                let change = if old < 0 && index < 0 {
+                let change = if placed.is_empty() || old < 0 && index < 0 {
                     String::new()
                 } else {
                     rank_change(old, index, r.was_eligible, r.eligible)

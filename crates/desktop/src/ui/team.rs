@@ -159,7 +159,7 @@ fn suggestions(v: &V) -> Vec<(String, Vec<Filter>)> {
         let words = f.describe().to_lowercase();
         let attack = matches!(f, Filter::Move(_));
         words
-            .trim_start_matches("knows ")
+            .trim_start_matches("pokémon with ")
             .starts_with(&query)
             .then_some(attack)
     };
@@ -421,13 +421,18 @@ fn costs(v: &V, rules: &TeamRules) -> El {
         out.push(opened(v, search(v, "Which Pokémon have the new cost?")));
     }
     let others = forms_of(survey.map(|s| s.others));
+    let each = if rules.points.is_empty() {
+        "Each Pokémon costs"
+    } else {
+        "Each other Pokémon costs"
+    };
     out.push(
         center().children([
             col()
                 .grow(1.0)
                 .shrink()
                 .gap(2.0)
-                .children([note(k, "Each other Pokémon costs"), note(k, others)]),
+                .children([note(k, each), note(k, others)]),
             amount(
                 v,
                 "others",
@@ -437,6 +442,10 @@ fn costs(v: &V, rules: &TeamRules) -> El {
             ),
         ]),
     );
+    if rules.budget_is_idle(team.team.size()) {
+        let text = "Each team fits this budget. Add a cost or set a lower budget.";
+        out.push(note(k, text).key("budget-idle"));
+    }
     section(v, out)
 }
 
@@ -540,7 +549,7 @@ pub fn team_rules(v: &V) -> El {
             toggle(
                 v,
                 "unique-dex",
-                "One of each species",
+                "Each species one time",
                 rules.unique_dex,
                 |r, on| {
                     r.unique_dex = on;
