@@ -296,7 +296,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Exchange rules with other tools",
-        text: "In PvPoke Custom Rankings, select the check box **Use League Default Movesets**. Use a level cap of 50 or less and at most 100 move overrides. Studio reads each type of PvPoke filter.",
+        text: "In PvPoke Custom Rankings, select the check box Use League Default Movesets. Use a level cap of 50 or less and at most 100 move overrides. Studio reads each type of PvPoke filter.",
         steps: [
           "To import the settings into Studio, select **Import rules**. Paste the settings and select **Import**, or select **Choose a file**.",
           "To export from Studio, open **Formats & history** and select **Export PvPoke JSON**. The file always has the low performer filter on, because PvPRank gives no rank to these forms. Studio stops if the export would omit a rule."
