@@ -4,7 +4,7 @@ use super::{Advanced, Draft, Filter, Type, eligibility, eligible, snapshot};
 use std::{collections::HashSet, sync::LazyLock};
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub(super) enum Kind {
     Type,
     TypeCount,
     Pokemon,
@@ -20,7 +20,7 @@ enum Kind {
 
 impl Filter {
     /// Choices of one kind are alternatives. A tree of filters has no kind.
-    fn kind(&self) -> Option<Kind> {
+    pub(super) fn kind(&self) -> Option<Kind> {
         Some(match self {
             Self::And(_) | Self::Or(_) | Self::Not(_) => return None,
             Self::Type(_) => Kind::Type,
@@ -39,14 +39,14 @@ impl Filter {
 }
 
 /// The alternatives in `filter`.
-fn any(filter: &Filter) -> &[Filter] {
+pub(super) fn any(filter: &Filter) -> &[Filter] {
     match filter {
         Filter::Or(any) => any,
         one => std::slice::from_ref(one),
     }
 }
 
-fn joined(mut filters: Vec<Filter>, join: fn(Vec<Filter>) -> Filter) -> Option<Filter> {
+pub(super) fn joined(mut filters: Vec<Filter>, join: fn(Vec<Filter>) -> Filter) -> Option<Filter> {
     match filters.len() {
         0 => None,
         1 => filters.pop(),

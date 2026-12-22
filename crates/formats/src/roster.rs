@@ -131,7 +131,7 @@ impl TeamRules {
         Ok(())
     }
 
-    fn cost(&self, gm: &GameMaster, p: &Pokemon<'_>) -> f64 {
+    pub(super) fn cost(&self, gm: &GameMaster, p: &Pokemon<'_>) -> f64 {
         let rule = self.points.iter().find(|rule| rule.filter.matches(gm, p));
         rule.map_or(self.floor.unwrap_or_default(), |rule| rule.cost)
             .0

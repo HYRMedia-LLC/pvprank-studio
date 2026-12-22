@@ -30,7 +30,7 @@ fn choice_name(filter: &Filter) -> String {
 }
 
 /// A key for the element of a choice, such as "generation-1".
-fn choice_key(filter: &Filter) -> String {
+pub fn choice_key(filter: &Filter) -> String {
     let text: String = filter
         .describe()
         .to_lowercase()

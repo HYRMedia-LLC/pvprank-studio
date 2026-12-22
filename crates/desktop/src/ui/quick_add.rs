@@ -54,13 +54,9 @@ fn form_name(name: &str) -> String {
     }
 }
 
-fn species_matches<'a>(app: &'a Studio, selected: &[String]) -> Vec<&'a Pokemon> {
-    let query = app
-        .species_search
-        .text
-        .trim()
-        .to_lowercase()
-        .replace('_', " ");
+/// The forms with `text` in the name or the ID, the closest first.
+pub(super) fn matching<'a>(app: &'a Studio, text: &str) -> Vec<&'a Pokemon> {
+    let query = text.trim().to_lowercase().replace('_', " ");
     if query.is_empty() {
         return vec![];
     }
@@ -71,6 +67,27 @@ fn species_matches<'a>(app: &'a Studio, selected: &[String]) -> Vec<&'a Pokemon>
             p.name.to_lowercase().contains(&query) || p.id.replace('_', " ").contains(&query)
         })
         .collect();
+    let starts = |p: &Pokemon| p.name.to_lowercase().starts_with(&query);
+    matches.sort_by(|a, b| {
+        starts(b)
+            .cmp(&starts(a))
+            .then(a.name.chars().count().cmp(&b.name.chars().count()))
+            .then_with(|| {
+                a.name
+                    .to_lowercase()
+                    .cmp(&b.name.to_lowercase())
+                    .then(a.name.cmp(&b.name))
+            })
+    });
+    matches
+}
+
+fn species_matches<'a>(app: &'a Studio, selected: &[String]) -> Vec<&'a Pokemon> {
+    let text = app.species_search.text.trim();
+    if text.is_empty() {
+        return vec![];
+    }
+    let mut matches = matching(app, text);
     if matches.is_empty() {
         // Another word order, or a typing error.
         let ids = app.listed.first().map(|name| match &name.result {
@@ -85,18 +102,6 @@ fn species_matches<'a>(app: &'a Studio, selected: &[String]) -> Vec<&'a Pokemon>
             .collect();
     }
     matches.retain(|p| !selected.contains(&p.id));
-    let starts = |p: &Pokemon| p.name.to_lowercase().starts_with(&query);
-    matches.sort_by(|a, b| {
-        starts(b)
-            .cmp(&starts(a))
-            .then(a.name.chars().count().cmp(&b.name.chars().count()))
-            .then_with(|| {
-                a.name
-                    .to_lowercase()
-                    .cmp(&b.name.to_lowercase())
-                    .then(a.name.cmp(&b.name))
-            })
-    });
     matches.truncate(5);
     matches
 }

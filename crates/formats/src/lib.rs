@@ -7,6 +7,7 @@ mod pvprank;
 pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
 pub mod quick_add;
 mod roster;
+pub mod team;
 mod words;
 
 use pvpoke_rust::{

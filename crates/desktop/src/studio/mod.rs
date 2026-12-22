@@ -10,6 +10,7 @@ mod publish;
 mod quick_add;
 mod results;
 mod software;
+mod team;
 
 pub use conditions::Counts;
 pub use cup::advanced_json;
@@ -18,6 +19,7 @@ pub use exchange::{export_file, import_title};
 pub use publish::{Comparison, compared};
 pub use quick_add::{ListedName, TOP_RANKS, is_list};
 pub use studio_formats::quick_add::SpeciesList;
+pub use team::{Amount, Range, TeamEditor, TeamItem, by_id, listed};
 
 use rune::{AppHandle, Image, KeyEvent, TextEdit, Tx};
 use rune_kit::PaneState;
@@ -99,6 +101,7 @@ pub enum RuleSection {
     Name,
     Gardevoir,
     Conditions,
+    Team,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -378,6 +381,7 @@ pub struct Studio {
     pub listed: Vec<ListedName>,
     /// Shows every ban or exception of a long list.
     pub all_species: bool,
+    pub team: TeamEditor,
     /// The open group of conditions.
     pub condition_group: Option<usize>,
     pub condition_search: TextEdit,
@@ -522,6 +526,7 @@ impl Studio {
             species_index: 0,
             listed: vec![],
             all_species: false,
+            team: TeamEditor::default(),
             condition_group: Some(0),
             condition_search: TextEdit::default(),
             condition_counts: None,
@@ -726,6 +731,7 @@ impl Studio {
             self.start_install(self.installs, offer);
         }
         self.follow_conditions();
+        self.follow_team();
         let ready = self.images.values().filter(|i| i.is_ready()).count();
         if ready != self.images_ready {
             self.images_ready = ready;

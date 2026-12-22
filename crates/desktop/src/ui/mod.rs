@@ -12,6 +12,7 @@ mod quick_add;
 mod rankings;
 pub mod rules;
 pub mod start;
+mod team;
 mod tools;
 mod updates;
 mod workspace;

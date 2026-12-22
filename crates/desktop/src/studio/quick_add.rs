@@ -23,6 +23,17 @@ pub fn is_list(text: &str) -> bool {
     text.contains([',', ';'])
 }
 
+/// The lines of `text` as a list on one line. None if `text` has one line.
+pub(super) fn one_line(text: &str) -> Option<String> {
+    let breaks = ['\n', '\r', '\t'];
+    let names = text
+        .split(breaks)
+        .map(|name| name.trim().trim_end_matches([',', ';']))
+        .filter(|name| !name.is_empty());
+    let names: Vec<&str> = names.collect();
+    text.trim().contains(breaks).then(|| names.join(", "))
+}
+
 impl Studio {
     pub fn species_kind_picked(&mut self, kind: SpeciesList) {
         self.species_kind = kind;
@@ -63,14 +74,9 @@ impl Studio {
     /// Pastes text with line breaks into the species search as a list. The field has one line,
     /// so Rune would join the names. Returns whether it pasted the text.
     pub fn paste_species(&mut self, text: &str) -> bool {
-        if !text.trim().contains(['\n', '\r', '\t']) {
+        let Some(names) = one_line(text) else {
             return false;
-        }
-        let names: Vec<&str> = text
-            .split(['\n', '\r', '\t'])
-            .map(|name| name.trim().trim_end_matches([',', ';']))
-            .filter(|name| !name.is_empty())
-            .collect();
+        };
         let edit = &self.species_search;
         let before = edit.text[..edit.anchor.min(edit.focus)].trim_end();
         let gap = if before.is_empty() || before.ends_with([',', ';']) {
@@ -78,8 +84,7 @@ impl Studio {
         } else {
             ", "
         };
-        self.species_search
-            .paste(&format!("{gap}{}", names.join(", ")));
+        self.species_search.paste(&format!("{gap}{names}"));
         self.species_searched();
         true
     }

@@ -22,6 +22,7 @@ fn section_title(section: RuleSection) -> &'static str {
         RuleSection::QuickAdd => "Quick add",
         RuleSection::Gardevoir => "Gardevoir example",
         RuleSection::Conditions => "Conditions",
+        RuleSection::Team => "Team rules",
         RuleSection::Name => "",
     }
 }
@@ -378,6 +379,7 @@ fn overview(v: &V, example: bool) -> El {
         .label(format!("Type filters, {}", type_summary(editor))),
     );
     rules.push(conditions::overview(v));
+    rules.push(team::overview(v));
     rules.push(
         row().w_full().items_center().h(28.0).children([
             switch(
@@ -470,6 +472,7 @@ pub fn rules(v: &V) -> El {
         Some(RuleSection::QuickAdd) => quick_add(v),
         Some(RuleSection::Gardevoir) => gardevoir_editor(v),
         Some(RuleSection::Conditions) => conditions::conditions(v),
+        Some(RuleSection::Team) => team::team_rules(v),
         _ => overview(v, example),
     };
     out.push(
