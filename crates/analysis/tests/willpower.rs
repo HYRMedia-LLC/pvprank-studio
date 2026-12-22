@@ -1,4 +1,4 @@
-use studio_analysis::{Report, analyze};
+use studio_analysis::{Report, analyze, shield_balances};
 use studio_formats::{Draft, MoveOverride};
 
 fn rank(report: &Report, id: &str) -> usize {
@@ -79,4 +79,37 @@ fn a_ranking_respects_nested_rules() {
     let mut ids: Vec<_> = report.rows.iter().map(|row| row.id.as_str()).collect();
     ids.sort();
     assert_eq!(ids, ["malamar", "medicham", "umbreon"]);
+}
+
+#[test]
+fn the_shield_comparison_has_the_balance_of_each_run() {
+    let balances = shield_balances(&Draft::default()).unwrap();
+    for (shields, balance) in (0..).zip(balances) {
+        let report = analyze(&Draft {
+            shields,
+            ..Draft::default()
+        })
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(balance).unwrap(),
+            serde_json::to_value(report.balance).unwrap()
+        );
+    }
+}
+
+#[test]
+fn variety_counts_species_once_and_both_types_of_a_form() {
+    let draft = Draft {
+        types: vec![],
+        advanced: Some(serde_json::from_str(r#"{"eligibility":{"or":[{"form":"murkrow"},{"form":"murkrow_shadow"},{"form":"umbreon"},{"form":"malamar"}]}}"#).unwrap()),
+        ..Draft::default()
+    };
+    let variety = analyze(&draft).unwrap().variety;
+    assert_eq!(variety.species, 3);
+    let types: Vec<_> = variety
+        .types
+        .iter()
+        .map(|t| (t.name.as_str(), t.forms))
+        .collect();
+    assert_eq!(types, [("dark", 4), ("flying", 2), ("psychic", 1)]);
 }

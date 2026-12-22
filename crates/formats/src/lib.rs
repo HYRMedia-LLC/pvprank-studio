@@ -18,7 +18,9 @@ use std::{collections::HashSet, sync::LazyLock};
 
 pub use eligibility::{Explanation, Filter, explain};
 pub use pvpoke::{Converted, export_pvpoke, import_pvpoke};
-pub use roster::{Limit, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
+pub use roster::{
+    Limit, Need, PointRule, PointValue, RosterCheck, TeamRules, check_roster, roster_needs,
+};
 pub use words::{points, range, tag_name};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
