@@ -98,10 +98,21 @@ export const guides: Guide[] = [
         steps: [
           "In **Cup rules**, select **Types**. Under **Allow**, select the types that qualify. A match on either type is enough. An empty list permits all types.",
           "Under **Exclude**, select any types to reject. Select **Done**.",
-          "Select **Bans**. In **Find Pokémon**, type part of a name. If two forms have the same name, check the ID in parentheses. Select the form or use the arrow keys and press Enter. A ban on Gardevoir also excludes its Shadow and XS forms.",
+          "Select **Bans**. In **Find or paste Pokémon**, type part of a name. If two forms have the same name, check the ID in parentheses. Select the form or use the arrow keys and press Enter. A ban on Gardevoir also excludes its Shadow and XS forms.",
           "In **Exceptions**, find and select a form such as **Gardevoir (Shadow)**. An exception takes priority over a ban or type filter.",
           "To remove a ban or exception, select the × beside the name. Check **Shadow** and **Mega** before you run the rankings."
         ]
+      },
+      {
+        title: "Add many bans at once",
+        text: "**Bans** and **Exceptions** use the same controls. Each step below is one change, so one **Undo** reverses it.",
+        steps: [
+          "Paste a list in **Find or paste Pokémon**. Separate the names or form IDs with commas, semicolons or line breaks. Studio shows the names that it found. Select a form under **Which form?** or **Did you mean?** for each unclear name. A plain name such as Deoxys means the regular form. To add the rest, select **Include other forms**. Then select **Ban** or press Enter. A name without a match stays in the field.",
+          "For one species, type its name. Select the row that ends in **all forms** to include regional and Mega forms. Select **evolution family** to add its evolutions too.",
+          "Select **Quick add** for a group such as **Legendaries**, **Legendary Megas**, **Mythicals** or **Ultra Beasts**. The number shows the size of the group. Clear the check box to remove the group. Your own entries and the entries of other groups stay, with two exceptions. The forms go if a larger group contains them. All entries of the group go if you added each one yourself, or if you opened the cup again after you saved it.",
+          "Under **Last ranking**, select **Top 10**, **Top 25**, **Top 50** or **Top 100**. These buttons need a ranking of the current rules. Select **Done**, then **Run rankings**."
+        ],
+        note: "A ban on a regular form includes its Shadow form, but not its Mega forms. The categories follow the tags in the game data. For example, Necrozma is an Ultra Beast and not a Legendary."
       },
       {
         title: "Check a decision",
@@ -300,6 +311,11 @@ export const guides: Guide[] = [
         title: "Check a rule and export a rulesheet",
         text: "Use a draft as input. The first command explains the ban. The second writes a Markdown file. Use `-` in place of a file to read JSON from standard input.",
         code: "./pvprank-studio explain examples/roster.json gardevoir\n./pvprank-studio export rulesheet examples/roster.json > rules.md"
+      },
+      {
+        title: "Add bans to a draft",
+        text: "The first command bans two groups and one named form. The second bans the ten highest ranks. Each command writes a new draft and does not change the file. An unclear name stops the command and lists the possible forms. Add `--exceptions` to change the exceptions.",
+        code: "./pvprank-studio quick-add examples/willpower.json --group legendary,mythical --names \"Shadow Machamp\" > banned.json\n./pvprank-studio quick-add examples/willpower.json --top 10 > top.json"
       },
       {
         title: "Import and save Nightfall Cup",

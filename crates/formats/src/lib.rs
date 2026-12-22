@@ -2,6 +2,7 @@ mod eligibility;
 mod pvpoke;
 mod pvprank;
 pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
+pub mod quick_add;
 mod roster;
 
 use pvpoke_rust::{

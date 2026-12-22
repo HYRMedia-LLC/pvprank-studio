@@ -69,6 +69,18 @@ Costs can include fractions. Set `uniqueDex` to true to allow only one form per 
 Set `budget` to limit the total. Set `noSharedTypes` to true to prohibit type overlap.
 For `factions`, specify a list of type lists. All members must match at least one type in the same list.
 
+## Add many bans or exceptions
+
+Use **Find or paste Pokémon** for one form or for a list. Commas, semicolons, and line breaks separate the names.
+Studio accepts names and form IDs in any case, and words such as Shadow or Alolan before or after the name.
+Settle each unclear name before you add it. Studio does not add a guess.
+
+**Quick add** contains groups from the game data and the first ranks of the last ranking.
+Studio adds each form to the list, so you can edit it and publish the cup. Forms in later game data do not join the list.
+On **Exceptions**, a group follows the **Shadow** and **Mega** switches. A form that you name does not.
+
+For the CLI, use `quick-add FILE` with `--names`, `--group`, `--species`, `--family` or `--top`.
+
 ## Choose an export
 
 | Output | Contents |

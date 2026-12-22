@@ -124,9 +124,10 @@ Use the field radius for search and type choices. Use the row radius for cup and
 ## Components
 
 - **Primary button.** Use the submit variant for the next action. Disable **Create format** until the eligibility check returns a positive count. Disable **Run rankings** during a job. Show the failure and recovery action in the workspace.
-- **Search.** Keep focus in **Find Pokémon** after a selection. Show up to five suggestions with type names. Show the ID if two names match. Arrow keys move the selection. Enter selects a form. Escape clears the query.
+- **Search.** Keep focus in **Find or paste Pokémon** after a selection. Review a pasted list under the field before it changes the rules. Show unclear names with their choices. Show up to five suggestions with type names. Show the ID if two names match. Arrow keys move the selection. Enter selects a form. Escape clears the query.
 - **Type choice.** Show the type dot and name. Add a check mark and a pressed background when selected. An empty selection allows all types.
 - **Ranking row.** Keep the whole row selectable. Open details in the inspector. Return to the rules when the user closes details. Keep the numeric columns aligned when a name wraps or truncates.
+- **Quick add.** Use a check box for each group, with its count on the right. Show a mixed check box when the list has part of the group. Collapse a list of more than eight entries.
 - **Rule group.** Keep the league, types, Shadow, and Mega controls together. Use a separate group for **Bans** and **Exceptions**. Give each remove button an accessible name that includes the form.
 
 Use native hover, keyboard focus, pressed, and disabled states. A hover effect must not replace the selection indicator. See `crates/desktop/src/ui/rules.rs` and `crates/desktop/src/ui/mod.rs`.

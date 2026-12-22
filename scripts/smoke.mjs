@@ -63,6 +63,7 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
     textColor: text => tree.elements.find(e => e.text === text).color,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean),
+    boxFill: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.key === "control").fill,
     field: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.text)?.text
   }
 }
@@ -112,6 +113,53 @@ function checkCreation() {
     click(3.4, "species-search"), type(3.6, "gardevoir"), click(4.2, "species-add-gardevoir_shadow")
   ], 4.8)
   assert(exception.element("species-remove-gardevoir_shadow"))
+  assert.equal(cli(["history"]).length, 0)
+}
+
+function checkQuickAdd() {
+  const paste = [click(1.5, "species-search"), { t: 1.8, type: "paste", text: "1. Lugia\r\nGiratina\nGarchmop\nShadow Mewtwo\nGardevoir\nWargreymon" }]
+  const review = render("paste-list", paste, 2.6)
+  review.has("Bans  3", "Lugia, Mewtwo (Shadow)", "1 already banned", "Which form?", "Did you mean?", "No match", "Ban 2 Pokémon")
+  const added = render("paste-added", [
+    ...paste, click(2.4, "listed-1-giratina_origin"), click(2.7, "listed-2-garchomp"), click(3, "listed-add")
+  ], 3.7)
+  added.has("Bans  7")
+  for (const id of ["lugia", "giratina_origin", "garchomp", "mewtwo_shadow"]) {
+    assert(added.element("species-remove-" + id), "The list did not ban " + id)
+  }
+  assert.equal(added.field("species-search").trim(), "Wargreymon,")
+  const search = text => [click(1.5, "species-search"), type(1.7, text)]
+  assert(render("word-order", search("shadow lugia"), 2.5).element("species-add-lugia_shadow"))
+  const forms = render("all-forms", [...search("ninetales"), click(2.4, "species-all-forms")], 3)
+  assert(forms.element("species-remove-ninetales") && forms.element("species-remove-ninetales_alolan"))
+  assert(!forms.element("species-remove-vulpix"))
+
+  const open = [click(1.5, "quick-add")]
+  const filters = render("quick-add", [...open, click(2, "group-legendary"), click(2.4, "group-mythical")], 3)
+  filters.has("Bans  109", "Legendaries", "77", "Run rankings to use the current rules.")
+  // The tree has no checked state. A full or a mixed check fills the box.
+  const box = name => filters.boxFill("group-" + name)
+  for (const name of ["legendary-mega", "mythical", "gen1"]) assert.equal(box(name), box("legendary"), name)
+  for (const name of ["ultra-beast", "starter"]) assert.notEqual(box(name), box("legendary"), name)
+  render("quick-undo", [...open, click(2, "group-legendary"), click(2.4, "undo")], 3).has("Bans  3")
+  // The Gardevoir ban of the example is also a Gen 3 ban. It stays.
+  const removed = render("quick-remove", [...open, click(2, "group-gen3"), click(2.4, "group-gen3"), click(2.8, "rules-done")], 3.4)
+  removed.has("Bans  3")
+  assert(removed.element("species-remove-gardevoir"))
+
+  // The first ranks leave the field. The CLI gives the same rules.
+  const willpower = "examples/willpower.json"
+  const top = cli(["quick-add", willpower, "--top", "10"])
+  const left = cli(["analyze", "-"], JSON.stringify(top)).report.rows
+  const ranked = render("quick-top", [
+    ...open, click(2, "top-10"), click(2.4, "rules-done"), click(2.8, "run"), awaitField(3.2, left.length)
+  ], 4.4)
+  ranked.has("Complete", "Bans  " + top.bans.length)
+  for (const [i, row] of left.slice(0, 5).entries()) assert.equal(ranked.row(row.id)[0], String(i + 1))
+  const groups = cli(["quick-add", willpower, "--group", "legendary,mythical", "--names", "Shadow Machamp"])
+  assert.equal(groups.bans.length, 110)
+  assert.equal(groups.bans.at(-1), "machamp_shadow")
+  assert.throws(() => cli(["quick-add", willpower, "--names", "Lugia, Giratina"]), /giratina_altered or giratina_origin/)
   assert.equal(cli(["history"]).length, 0)
 }
 
@@ -251,6 +299,7 @@ try {
   assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 3)
 
   checkCreation()
+  checkQuickAdd()
   checkAppearance()
   const before = render("baseline", [], 2.5)
   checkRankings(before, base.report)

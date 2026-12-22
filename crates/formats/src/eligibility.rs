@@ -29,6 +29,14 @@ pub(super) fn base_form(id: &str) -> String {
     id.replacen("_shadow", "", 1).replacen("_xs", "", 1)
 }
 
+/// The generation, from 1 to 9, that introduced a Pokédex number.
+pub(super) fn generation(dex: i32) -> u8 {
+    1 + [151, 251, 386, 493, 649, 721, 807, 905]
+        .iter()
+        .filter(|last| **last < dex)
+        .count() as u8
+}
+
 impl Filter {
     pub(super) fn validate(&self, gm: &GameMaster, depth: usize) -> Result<(), String> {
         if depth > 16 {
@@ -99,11 +107,7 @@ impl Filter {
             Self::Move(id) => p.knows_move(id),
             Self::MoveType(name) => p.knows_move_type(name),
             Self::Dex([min, max]) => (*min..=*max).contains(&data.dex),
-            Self::Generation(n) => {
-                let previous = [151, 251, 386, 493, 649, 721, 807, 905]
-                    .partition_point(|last| *last < data.dex);
-                usize::from(*n) == previous + 1
-            }
+            Self::Generation(n) => *n == generation(data.dex),
             Self::Stage(stage) => data.evolution_stage() == *stage,
             Self::Xl(xl) => (p.level > 40.0) == *xl,
             Self::Cost(cost) => data.third_move_cost == Some(*cost),

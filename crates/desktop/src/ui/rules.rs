@@ -4,30 +4,32 @@ use rune::{El, ScrollSpec, col, row, spacer};
 use rune_kit::shell::SidebarRow;
 use rune_kit::{ButtonVariant, Checkbox, ControlSize, Kit, Switch, glyphs};
 
+use super::quick_add::{quick_add, species_editor};
 use super::*;
 use crate::draft::{
     Editor, GardevoirFast, GardevoirForms, gardevoir_ban, gardevoir_example, gardevoir_move, inputs,
 };
-use crate::studio::{Pokemon, RuleSection, SpeciesKind, Studio, TypeFilter};
+use crate::studio::{RuleSection, Studio, TypeFilter};
 
 /// A handler that opens `section` of the pane, or the overview.
-fn open(section: Option<RuleSection>) -> impl Fn(&mut Studio, &mut Tx) + 'static {
+pub fn open(section: Option<RuleSection>) -> impl Fn(&mut Studio, &mut Tx) + 'static {
     move |s, tx| s.open_rule_section(section, tx)
 }
 
 fn section_title(section: RuleSection) -> &'static str {
     match section {
         RuleSection::Types => "Type filters",
+        RuleSection::QuickAdd => "Quick add",
         RuleSection::Gardevoir => "Gardevoir example",
         RuleSection::Name => "",
     }
 }
 
-fn group() -> El {
+pub fn group() -> El {
     col().gap(8.0).w_full()
 }
 
-fn panel(k: &Kit) -> El {
+pub fn panel(k: &Kit) -> El {
     group()
         .padding(12.0)
         .radius(12.0)
@@ -183,184 +185,6 @@ fn type_editor(v: &V) -> El {
         .disabled(selected.is_empty())
         .on(edit(set(editor, vec![], other.clone()))),
     ])
-}
-
-fn species_matches<'a>(app: &'a Studio, selected: &[String]) -> Vec<&'a Pokemon> {
-    let query = app
-        .species_search
-        .text
-        .trim()
-        .to_lowercase()
-        .replace('_', " ");
-    if query.is_empty() {
-        return vec![];
-    }
-    let mut matches: Vec<&Pokemon> = app
-        .pokemon
-        .iter()
-        .filter(|p| {
-            !selected.contains(&p.id)
-                && (p.name.to_lowercase().contains(&query)
-                    || p.id.replace('_', " ").contains(&query))
-        })
-        .collect();
-    let starts = |p: &Pokemon| p.name.to_lowercase().starts_with(&query);
-    matches.sort_by(|a, b| {
-        starts(b)
-            .cmp(&starts(a))
-            .then(a.name.chars().count().cmp(&b.name.chars().count()))
-            .then_with(|| {
-                a.name
-                    .to_lowercase()
-                    .cmp(&b.name.to_lowercase())
-                    .then(a.name.cmp(&b.name))
-            })
-    });
-    matches.truncate(5);
-    matches
-}
-
-fn species_editor(v: &V) -> El {
-    let (app, k) = (v.app, v.k);
-    let draft = inputs(&app.editor);
-    let list = match app.species_kind {
-        SpeciesKind::Bans => draft.bans,
-        SpeciesKind::Exceptions => draft.exceptions,
-    };
-    let mut chosen: Vec<String> = Vec::new();
-    for id in list {
-        if !chosen.contains(&id) {
-            chosen.push(id);
-        }
-    }
-    let matches = species_matches(app, &chosen);
-    let index = app.species_index.min(matches.len().saturating_sub(1));
-    let current = matches.get(index).copied();
-    let name_for = |id: &str| {
-        app.pokemon
-            .iter()
-            .find(|p| p.id == id)
-            .map_or_else(|| title(id), |p| p.name.clone())
-    };
-    let bans = app.species_kind == SpeciesKind::Bans;
-    let help = if bans {
-        "A species ban includes its Shadow and XS forms."
-    } else {
-        "An exception allows the selected form through bans and type filters."
-    };
-    let mut search = clearable(
-        &app.species_search,
-        |s| &mut s.species_search,
-        |s| s.species_index = 0,
-    )
-    .large()
-    .placeholder("Find Pokémon");
-    if let Some(p) = current {
-        let id = p.id.clone();
-        search = search.on_submit(move |s: &mut Studio, _| s.toggle_species(&id));
-    }
-    let search = keyed(search.build(k), "species-search")
-        .label("Find Pokémon")
-        .help(help);
-    let total = matches.len();
-    let has_query = !app.species_search.text.is_empty();
-    let mut field = col().w_full().child(search);
-    if current.is_some() || has_query {
-        // The arrow keys move through the matches, and Escape clears the search.
-        field = field.on_key_preview(move |s: &mut Studio, ev, tx| {
-            if total > 0 && keys("down", ev, tx) {
-                s.species_index = (index + 1) % total;
-            } else if total > 0 && keys("up", ev, tx) {
-                s.species_index = (index + total - 1) % total;
-            } else if has_query && !tx.key_repeat() && keys("escape", ev, tx) {
-                set_species_search(s, "");
-            } else {
-                return false;
-            }
-            true
-        });
-    }
-    let kind = segmented(
-        &["Bans", "Exceptions"],
-        Some(if bans { 0 } else { 1 }),
-        "Bans and exceptions",
-        |s, i, _| {
-            s.species_kind_picked(if i == 0 {
-                SpeciesKind::Bans
-            } else {
-                SpeciesKind::Exceptions
-            })
-        },
-    )
-    .fit()
-    .build(k);
-    let mut out = vec![keyed(kind, "species-kind"), field];
-    if !app.species_search.text.trim().is_empty() && current.is_none() {
-        out.push(note(k, "No matching Pokémon to add.").role("status"));
-    }
-    if current.is_some() {
-        out.push(
-            col()
-                .w_full()
-                .gap(2.0)
-                .children(matches.iter().enumerate().map(|(i, p)| {
-                    table_row(
-                        k,
-                        i == index,
-                        true,
-                        {
-                            let id = p.id.clone();
-                            move |s: &mut Studio, _: &mut Tx| s.toggle_species(&id)
-                        },
-                        None,
-                        vec![col().w_full().gap(2.0).children([
-                            ts(k, p.name.clone(), 13.0, Some(MEDIUM)).truncate(),
-                            center().children(p.types.iter().map(|t| type_name(k, t))),
-                        ])],
-                    )
-                    .key(format!("species-add-{}", p.id))
-                    .w_full()
-                    .padding(6.0)
-                    .radius(6.0)
-                    .cursor(rune::Cursor::Pointer)
-                    .label(format!(
-                        "{}{}",
-                        if bans { "Ban " } else { "Allow " },
-                        p.name
-                    ))
-                    .help(p.name.clone())
-                })),
-        );
-    }
-    if !chosen.is_empty() {
-        out.push(col().w_full().children(chosen.iter().map(|id| {
-            let name = name_for(id);
-            center().key(format!("species-{id}")).min_h(28.0).children([
-                ts(k, name.clone(), 13.0, None)
-                    .max_lines(2)
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .shrink()
-                    .help(name.clone()),
-                button(k, &format!("species-remove-{id}"), "×")
-                    .ghost()
-                    .on({
-                        let id = id.clone();
-                        move |s, _| s.toggle_species(&id)
-                    })
-                    .label(format!("Remove {name}"))
-                    .help(format!("Remove {name}")),
-            ])
-        })));
-    } else if app.species_search.text.trim().is_empty() {
-        out.push(note(k, if bans { "No bans" } else { "No exceptions" }));
-    }
-    panel(k).children(out)
-}
-
-fn set_species_search(s: &mut Studio, text: &str) {
-    crate::studio::set_text(&mut s.species_search, text);
-    s.species_index = 0;
 }
 
 fn gardevoir_editor(v: &V) -> El {
@@ -594,6 +418,7 @@ pub fn rules(v: &V) -> El {
     }
     let body = match section {
         Some(RuleSection::Types) => type_editor(v),
+        Some(RuleSection::QuickAdd) => quick_add(v),
         Some(RuleSection::Gardevoir) => gardevoir_editor(v),
         _ => overview(v, example),
     };
