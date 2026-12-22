@@ -517,14 +517,14 @@ try {
   const cost = (search, t) => `${search.originalForms} to ${t.forms} forms  ·  ${t.retainedSpecies} of ${search.originalSpecies} species stay`
   assert.equal(experiments.element("trial-cost").text, cost(estimate, estimate.trials[0]))
   // The search obeys the same options in both clients.
-  const kept = cli(["optimize", original, "--max-edits", "3", "--keep-shadows", "--never-ban", "Hoopa"])
-  assert.equal(kept.editLimit, 3)
-  assert(kept.trials.every(t => t.draft.shadows && t.edits <= 3 && !t.draft.bans.includes("hoopa")))
+  const limited = cli(["optimize", original, "--max-edits", "3", "--keep-shadows", "--never-ban", "Hoopa"])
+  assert.equal(limited.editLimit, 3)
+  assert(limited.trials.every(t => t.draft.shadows && t.edits <= 3 && !t.draft.bans.includes("hoopa")))
   const options = render("search-options", [
     click(1.6, "tabs/segment2"), click(2, "keep-shadows"), click(2.3, "never-ban"), type(2.5, "hoopa"),
     click(3, "never-ban-add"), click(3.3, "max-edits"), click(3.7, "option2"), click(4.2, "optimize"), awaitSearch(4.6, "search-outcome")
   ], 5.2)
-  assert(options.element("search-outcome").text.startsWith(`${kept.tested.toLocaleString("en-US")} alternatives tested.`))
+  assert(options.element("search-outcome").text.startsWith(`${limited.tested.toLocaleString("en-US")} alternatives tested.`))
   const shields = cli(["shields", original]).balances
   assert.deepEqual(shields[1], base.report.balance)
   const threat = base.report.threats[0].id
