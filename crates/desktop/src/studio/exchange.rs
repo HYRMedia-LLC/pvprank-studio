@@ -4,7 +4,7 @@ use rune::{FileDialogOptions, Tx};
 use std::fs::File;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use studio_formats::Draft;
+use studio_formats::{Converted, Draft};
 use studio_library::Library as Revisions;
 
 use super::cup::compute;
@@ -39,6 +39,8 @@ enum Imported {
     Preview(FormatPreview),
     /// A format to open: a saved revision, or a local draft.
     Open(Draft, Option<String>),
+    /// A local draft to open, with what the conversion changed.
+    Converted(Converted<Draft>),
     /// A message, such as a file that is too large.
     Message(String),
 }
@@ -62,7 +64,7 @@ fn read_import(kind: ImportKind, path: PathBuf) -> Result<Imported, String> {
             let revision = Revisions::open()?.import_project(&text)?;
             Ok(Imported::Open(revision.draft, Some(revision.id)))
         }
-        ImportKind::Pvpoke => Ok(Imported::Open(studio_formats::import_pvpoke(&text)?, None)),
+        ImportKind::Pvpoke => Ok(Imported::Converted(studio_formats::import_pvpoke(&text)?)),
     }
 }
 
@@ -71,16 +73,16 @@ fn export_text(
     draft: &Draft,
     kind: ExportKind,
     revision: Option<String>,
-) -> Result<String, String> {
+) -> Result<Converted<String>, String> {
     let failed = |e: String| format!("Export failed. {e}");
-    match kind {
+    let text = match kind {
+        ExportKind::Pvpoke => return studio_formats::export_pvpoke(draft).map_err(failed),
         ExportKind::Project => match revision {
             None => Err("Save a revision before you export a project.".into()),
             Some(id) => Revisions::open()
                 .and_then(|db| db.export_project(&id))
                 .map_err(failed),
         },
-        ExportKind::Pvpoke => studio_formats::export_pvpoke(draft).map_err(failed),
         _ => compute(|| {
             if let Some(id) = &revision
                 && !Revisions::open()?
@@ -93,7 +95,11 @@ fn export_text(
             studio_exchange::export(draft, kind.label(), revision.as_deref())
         })
         .map_err(failed),
-    }
+    };
+    text.map(|value| Converted {
+        value,
+        notes: vec![],
+    })
 }
 
 /// Writes a new `path` through a temporary file in its folder. The old file stays when
@@ -169,6 +175,10 @@ impl Studio {
                 self.exchanged(String::new());
             }
             Ok(Imported::Open(draft, id)) => self.open_format(draft, id),
+            Ok(Imported::Converted(Converted { value, notes })) => {
+                self.open_format(value, None);
+                self.notice = notes.join(" ");
+            }
             Ok(Imported::Message(message)) => self.exchanged(message),
             Err(e) => self.exchanged(format!("{failure}{e}")),
         }
@@ -248,7 +258,7 @@ impl Studio {
             move || export_text(&draft, kind, revision),
             move |s, text, tx| match text {
                 Ok(text) if kind == ExportKind::Search => {
-                    set_text(&mut s.search_preview, &text);
+                    set_text(&mut s.search_preview, &text.value);
                     s.exchanged(String::new());
                 }
                 Ok(text) => s.write(kind, text, tx),
@@ -264,12 +274,15 @@ impl Studio {
         }
         self.exchanging = true;
         self.exchange = "Choose a location.".into();
-        let text = self.search_preview.text.clone();
+        let text = Converted {
+            value: self.search_preview.text.clone(),
+            notes: vec![],
+        };
         self.write(ExportKind::Search, text, tx);
     }
 
     /// Asks where to save `text`, then writes it on a worker thread.
-    fn write(&mut self, kind: ExportKind, text: String, tx: &mut Tx) {
+    fn write(&mut self, kind: ExportKind, text: Converted<String>, tx: &mut Tx) {
         let (title, name) = export_file(kind);
         let extension = name.split('.').nth(1).unwrap_or_default();
         let options = FileDialogOptions {
@@ -287,13 +300,14 @@ impl Studio {
             Err(e) => s.exchanged(format!("Export failed. {e}")),
             Ok(Some(path)) => s.spawn(
                 move || {
-                    replace_file(&path, |file| file.write_all(text.as_bytes()))
+                    replace_file(&path, |file| file.write_all(text.value.as_bytes()))
                         .map_err(|e| e.to_string())
                 },
                 move |s, written, _| {
+                    let notes: String = text.notes.iter().map(|n| format!(" {n}")).collect();
                     s.exchanged(match written {
                         Ok(()) if kind == ExportKind::Licenses => "Saved licenses.".into(),
-                        Ok(()) => format!("Saved {title}."),
+                        Ok(()) => format!("Saved {title}.{notes}"),
                         Err(e) => format!("Export failed. {e}"),
                     })
                 },

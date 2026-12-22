@@ -382,6 +382,8 @@ pub struct Studio {
     pub version: u64,
     pub job: Option<Job>,
     pub error: String,
+    /// What the designer must know about the open rules, until the next rule change.
+    pub notice: String,
     pub run: Option<Run>,
     pub previous: Option<Run>,
     pub pinned: Option<Run>,
@@ -515,6 +517,7 @@ impl Studio {
             version: 0,
             job: None,
             error: String::new(),
+            notice: String::new(),
             run: None,
             previous: None,
             pinned: None,

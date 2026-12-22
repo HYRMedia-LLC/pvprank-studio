@@ -107,6 +107,19 @@ fn workspace(v: &V) -> El {
                 .on(|s, _| s.save(true)),
         );
     }
+    if !app.notice.is_empty() {
+        body.push(
+            center().key("notice").children([
+                note(k, app.notice.clone())
+                    .role("status")
+                    .grow(1.0)
+                    .shrink(),
+                button(k, "dismiss-notice", "Dismiss")
+                    .ghost()
+                    .on(|s, _| s.notice.clear()),
+            ]),
+        );
+    }
     if let Some(run) = stale {
         body.push(
             note(

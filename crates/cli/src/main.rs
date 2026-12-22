@@ -216,10 +216,15 @@ fn run(command: Operation) -> Result<(), String> {
             };
             imported(&d, save)
         }
-        Operation::ImportPvpoke { file, save } => imported(&import_pvpoke(&read(&file)?)?, save),
+        Operation::ImportPvpoke { file, save } => {
+            let settings = import_pvpoke(&read(&file)?)?;
+            notes(&settings.notes);
+            imported(&settings.value, save)
+        }
         Operation::ExportPvpoke { file } => {
-            let json = export_pvpoke(&draft(&file)?)?;
-            writeln!(io::stdout().lock(), "{json}").map_err(|e| e.to_string())
+            let settings = export_pvpoke(&draft(&file)?)?;
+            notes(&settings.notes);
+            writeln!(io::stdout().lock(), "{}", settings.value).map_err(|e| e.to_string())
         }
         Operation::QuickAdd {
             file,
@@ -362,6 +367,12 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn notes(notes: &[String]) {
+    for note in notes {
+        eprintln!("Note. {note}");
     }
 }
 

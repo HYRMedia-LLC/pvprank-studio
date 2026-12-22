@@ -127,6 +127,7 @@ impl Studio {
         self.progress = None;
         self.stopping = false;
         self.error.clear();
+        self.notice.clear();
         self.save_error.clear();
     }
 
