@@ -19,7 +19,7 @@ use pvpoke_rust::{
 };
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use studio_formats::{Draft, setup, snapshot};
+use studio_formats::{Draft, form_name, setup, snapshot};
 
 pub const METHOD: &str = "quick-v3";
 /// Methods of saved revisions that this build can open. A revision keeps only rules, so an older
@@ -45,6 +45,10 @@ pub struct Entry {
     pub moves: Vec<String>,
     pub fast_options: Vec<String>,
     pub charged_options: Vec<String>,
+    /// The options that need an Elite TM, or that only an event gave.
+    pub elite_moves: Vec<String>,
+    /// The options that PvPoke lists as legacy. No TM teaches them.
+    pub legacy_moves: Vec<String>,
     /// The official Overall score. A form without a score has no official rank.
     pub score: Option<f64>,
     pub wins: usize,
@@ -218,11 +222,13 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
                 .collect();
             Ok(Entry {
                 score: scores.get(id.as_str()).and_then(|(_, score)| *score),
-                name: form.species_name.clone(),
+                name: form_name(gm, form),
                 types,
                 moves: battles.moves[*i].clone(),
                 fast_options: form.fast_moves.clone(),
                 charged_options: form.charged_moves.clone(),
+                elite_moves: form.elite_moves.clone(),
+                legacy_moves: form.legacy_moves.clone(),
                 wins: counts.wins,
                 hard_wins: counts.hard_wins,
                 hard_losses: counts.hard_losses,

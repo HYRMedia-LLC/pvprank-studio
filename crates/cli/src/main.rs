@@ -201,8 +201,9 @@ fn run(command: Operation) -> Result<(), String> {
             let left = analyze(&a)?;
             let right = analyze(&b)?;
             let changes = studio_analysis::compare(&left, &right);
+            let rules = studio_formats::changes(&a, &b);
             write(
-                &json!({"source":source,"original":summary(&a,&left),"revised":summary(&b,&right),"changes":changes}),
+                &json!({"source":source,"original":summary(&a,&left),"revised":summary(&b,&right),"rules":rules,"changes":changes}),
             )
         }
         Operation::Optimize {

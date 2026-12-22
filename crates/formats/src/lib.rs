@@ -1,4 +1,6 @@
 pub mod conditions;
+mod changes;
+pub use changes::changes;
 mod eligibility;
 mod official;
 pub use official::{League, custom_setup, league, leagues, official_cup, ranking_setup, setup};
@@ -116,6 +118,17 @@ fn form<'a>(gm: &'a GameMaster, id: &str) -> Result<&'a PokemonData, String> {
     gm.pokemon_by_id(id)
         .filter(|p| p.species_id == id)
         .ok_or_else(|| format!("Unknown form '{id}'."))
+}
+
+/// The name of a form. A name that two forms share also gives the ID.
+pub fn form_name(gm: &GameMaster, form: &PokemonData) -> String {
+    let name = &form.species_name;
+    let shared = gm.pokemon.iter().filter(|p| p.species_name == *name);
+    if shared.count() > 1 {
+        format!("{name} ({})", form.species_id)
+    } else {
+        name.clone()
+    }
 }
 
 const UNKNOWN_CP: &str = "Select a CP limit of 500, 1500, 2500 or 10000.";

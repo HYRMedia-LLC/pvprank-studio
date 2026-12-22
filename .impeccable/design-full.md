@@ -58,7 +58,7 @@ components:
     width: "168px"
     typography: "{typography.body}"
   ranking-row:
-    height: "54px"
+    height: "36px"
     rounded: "{rounded.row}"
     typography: "{typography.body}"
   rule-group:
@@ -109,7 +109,7 @@ Use the system font for names and instructions. Use the monospace face for score
 
 ## Layout
 
-The desktop window starts at 1360 × 880 points. Check the minimum size of 1080 × 740. The sidebar and inspector start at 232 and 308 points. Give the remaining space to the results. When the results pane is narrower than 860 points, put the types below the form name.
+The desktop window starts at 1360 × 880 points. Check the minimum size of 1080 × 740. The sidebar and inspector start at 232 and 308 points. Give the remaining space to the results. When the results pane is narrower than 700 points, put the types below the form name in a 54-point row. Show the lists in a menu.
 
 Center new format controls in a 520-point column. Show the 18 types in three columns. Keep the eligibility count beside **Create format**. The workspace uses a 16-point gap between sections. See `crates/desktop/src/ui/start.rs`, `crates/desktop/src/ui/workspace.rs`, and `crates/desktop/src/ui/rankings.rs`.
 
@@ -126,7 +126,7 @@ Use the field radius for search and type choices. Use the row radius for cup and
 - **Primary button.** Use the submit variant for the next action. Disable **Create format** until the eligibility check returns a positive count. Disable **Run rankings** during a job. Show the failure and recovery action in the workspace.
 - **Search.** Keep focus in **Find or paste Pokémon** after a selection. Review a pasted list under the field before it changes the rules. Show unclear names with their choices. Show up to five suggestions with type names. Show the ID if two names match. Arrow keys move the selection. Enter selects a form. Escape clears the query.
 - **Type choice.** Show the type dot and name. Add a check mark and a pressed background when selected. An empty selection allows all types.
-- **Ranking row.** Keep the whole row selectable. Open details in the inspector. Return to the rules when the user closes details. Keep the numeric columns aligned when a name wraps or truncates.
+- **Ranking row.** Keep the whole row selectable. Open details in the inspector. Return to the rules when the user closes details. Keep the numeric columns aligned when a name wraps or truncates. Give the types their own column. **Tab** goes to the list one time. Arrow keys, **Home** and **End** move in it.
 - **Quick add.** Use a check box for each group, with its count on the right. Show a mixed check box when the list has part of the group. Collapse a list of more than eight entries.
 - **Rule group.** Keep the league, types, Shadow, and Mega controls together. Use a separate group for **Bans** and **Exceptions**. Give each remove button an accessible name that includes the form.
 

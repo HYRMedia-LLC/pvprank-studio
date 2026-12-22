@@ -74,13 +74,14 @@ impl Studio {
         }
         let draft = self.draft();
         let previous = self.previous_run(&draft);
-        let selected = report
-            .rows
-            .iter()
-            .find(|row| row.id == self.selected)
-            .or(report.rows.first())
-            .map(|row| row.id.clone())
-            .unwrap_or_default();
+        // Open details stay on their form, also when the form left the cup.
+        if !self.details && !report.rows.iter().any(|row| row.id == self.selected) {
+            self.selected = report
+                .rows
+                .first()
+                .map_or_else(String::new, |r| r.id.clone());
+        }
+        self.before = false;
         // Without a recommendation the current rules stay on the screen.
         if suggestions.as_ref().is_some_and(|s| !s.improved) {
             self.trial_index = None;
@@ -100,7 +101,6 @@ impl Studio {
             time: clock(),
         });
         self.previous = previous;
-        self.selected = selected;
         // A moves sheet for a form that left the cup has nothing to show.
         if let Some(moves) = &self.editing_moves {
             let id = &moves.id;
@@ -276,7 +276,7 @@ impl Studio {
         }
         self.change(edit(&trial.draft), false);
         self.tab = Tab::Balance;
-        set_text(&mut self.search, "");
+        self.show_all_forms();
         self.applied_trial = Some(AppliedTrial {
             edits: trial.edits,
             forms: trial.forms,
@@ -286,6 +286,13 @@ impl Studio {
             original_species: search.original_species,
         });
         self.rank(trial.draft.clone());
+    }
+
+    /// Removes the search and the type filter of the ranking list.
+    pub(super) fn show_all_forms(&mut self) {
+        set_text(&mut self.search, "");
+        self.list_type = None;
+        self.page = 0;
     }
 
     pub fn pin(&mut self) {
@@ -329,6 +336,7 @@ impl Studio {
     pub fn inspect(&mut self, id: String) {
         self.details = true;
         self.selected = id;
+        self.before = false;
         self.opponent.clear();
         self.match_page = 0;
         set_text(&mut self.opponent_search, "");
@@ -340,6 +348,12 @@ impl Studio {
     pub fn show_losses(&mut self, id: String) {
         self.inspect(id);
         self.match_filter = MatchFilter::Losses;
+    }
+
+    /// Shows the details that form `id` had in the baseline run.
+    pub fn inspect_before(&mut self, id: String) {
+        self.inspect(id);
+        self.before = true;
     }
 
     pub fn match_page_picked(&mut self, page: usize) {
@@ -362,6 +376,7 @@ impl Studio {
     /// Shows the battle of `id` against `opponent` (none: the matchup list).
     pub fn show_match(&mut self, id: String, opponent: String) {
         self.details = true;
+        self.before &= self.selected == id;
         self.selected = id;
         self.opponent = opponent;
         self.inspector.open = true;
@@ -435,6 +450,46 @@ mod tests {
         // A protected name of one cup does not limit the search of the next cup.
         s.open_format(Draft::default(), None);
         assert_eq!(s.search_options, Options::default());
+    }
+
+    #[test]
+    fn a_run_with_other_shields_or_another_name_keeps_the_baseline() {
+        let rank = |s: &mut Studio, draft: &Draft| {
+            s.change(edit(draft), false);
+            let report = Arc::new(studio_analysis::analyze(draft).unwrap());
+            s.ranked(s.version, report, None);
+        };
+        let small = |forms: &[&str]| Draft {
+            types: vec![],
+            bans: vec![],
+            advanced: serde_json::from_value(serde_json::json!({"eligibility": {
+                "or": forms.iter().map(|id| serde_json::json!({"form": id})).collect::<Vec<_>>()
+            }}))
+            .unwrap(),
+            ..Draft::default()
+        };
+        let first = small(&["murkrow", "annihilape", "wigglytuff"]);
+        let second = small(&["murkrow", "wigglytuff"]);
+        let mut s = studio();
+        rank(&mut s, &first);
+        s.inspect("annihilape".into());
+        rank(&mut s, &second);
+        for (name, shields) in [("Copy", 1), ("Copy", 0)] {
+            let next = Draft {
+                name: name.into(),
+                shields,
+                ..second.clone()
+            };
+            rank(&mut s, &next);
+            assert_eq!(s.baseline().unwrap().draft, first);
+        }
+        // The open form left the cup. The details do not change to another form.
+        assert_eq!((s.selected.as_str(), s.before), ("annihilape", false));
+        s.inspect_before("annihilape".into());
+        s.show_match("annihilape".into(), "murkrow".into());
+        assert!(s.before);
+        s.inspect("murkrow".into());
+        assert!(!s.before);
     }
 
     #[test]

@@ -143,9 +143,9 @@ export const guides: Guide[] = [
       {
         title: "Inspect a loss",
         steps: [
-          "In **Rankings**, search by form, type, or move. Select a row to see its moves and **Matchups**.",
+          "In **Rankings**, search by form, type, or attack. Use words in any order. You can also select a type in **All types**. Select a row to see its scores, moves and **Matchups**.",
           "In **Cup rules**, set **Matchup shields** to 0, 1, or 2. Select **Run rankings** to calculate the matchups, **Balance** and **Meta** again. The official rankings include all shield counts, so this setting does not change them.",
-          "Select **Losses**. Choose an opponent to see **Raw ratings**. The first value belongs to the form you selected. The higher value wins. Equal values indicate a tie.",
+          "Select **Losses**. The opponents with the best ranks come first. Select **By rating** to see the hardest losses first. A hard loss has an opponent rating of 700 or more. Choose an opponent to see **Raw ratings**. The first value belongs to the form you selected. The higher value wins. Equal values indicate a tie.",
           "Select **Inspect opponent** to examine the other form, or **Back to matchups** to return to the list. Select **Done** to close the details."
         ],
         note: "The ratings can add up to 999. Read both values. For example, Shadow Murkrow loses to Alolan Raichu by 162 to 837 in the original Willpower Cup."
@@ -162,7 +162,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Return to recent runs",
-        text: "In **Compare**, select **Use recent runs**. **Previous** shows the last run with different inputs. **Current** shows the latest run. If you repeat a run without changes, Studio keeps the same comparison.",
+        text: "In **Compare**, select **Use recent runs**. **Previous** shows the last run with different rules. **Current** shows the latest run. **Rule changes** lists the differences. If you change only the name or the shields, Studio keeps the same comparison. Select a **Left** row to see the details of that form before the change.",
         note: "If you have only one result, change a rule or a move and select **Run rankings**. A form must appear in both runs for **Flips** to be available."
       },
       {
@@ -244,7 +244,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Share only the rules or results",
-        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for the tournament rules or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. In the matrix, read the attacker row against the opponent column.",
+        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for the tournament rules or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. The rankings file also marks Elite TM and legacy moves. In the matrix, read the attacker row against the opponent column.",
         note: "For **GO search**, copy only the first line into Pokémon GO. Check the warnings below it. Verify each form and roster in Studio."
       },
       {

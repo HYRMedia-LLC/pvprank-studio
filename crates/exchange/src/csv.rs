@@ -23,7 +23,7 @@ pub(super) fn render(
             for role in Role::ALL {
                 write!(output, ",{}_score", role.label().to_lowercase()).unwrap();
             }
-            output.push_str(",wins,hard_wins,hard_losses");
+            output.push_str(",wins,hard_wins,hard_losses,elite_moves,legacy_moves");
         }
         Kind::Matrix => {
             output.push_str("attacker_form_id,attacker_moveset");
@@ -72,10 +72,18 @@ pub(super) fn render(
                         write!(output, "{score}").unwrap();
                     }
                 }
+                let used = |list: &[String]| {
+                    let moves = row.moves.iter().filter(|id| list.contains(id));
+                    moves.cloned().collect::<Vec<_>>().join(" ")
+                };
                 write!(
                     output,
-                    ",{},{},{}",
-                    row.wins, row.hard_wins, row.hard_losses
+                    ",{},{},{},{},{}",
+                    row.wins,
+                    row.hard_wins,
+                    row.hard_losses,
+                    used(&row.elite_moves),
+                    used(&row.legacy_moves)
                 )
                 .unwrap();
             }

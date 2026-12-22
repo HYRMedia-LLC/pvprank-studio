@@ -30,6 +30,7 @@ const rerun = t => [
   click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-Overall-true", wait_s: 30 },
   click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-Overall-true", wait_s: 90 }
 ]
+const press = (t, name) => ({ t, type: "key", name })
 const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
 
 function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false } = {}) {
@@ -188,7 +189,7 @@ function checkAppearance() {
   assert.equal(light.textColor("Choose a league"), fixedLight.textColor("Choose a league"))
 }
 
-function checkTargets(before) {
+function checkTargets(before, base) {
   // Undo removes the type that makes the Gardevoir editor available.
   // Redo restores the row without reopening the editor.
   const redone = render("redo-types", [
@@ -211,16 +212,20 @@ function checkTargets(before) {
   assert.equal(compact.element("sidebar-toggle").expanded, false)
   const first = before.element("row-muk_alolan")
   const [x, y, width, height] = first.rect
-  assert(first.focusable && first.role === "button" && height >= 44)
+  assert(first.focusable && first.role === "option" && height >= 32)
   const scrolled = render("scroll", [
     { t: 1.5, type: "wheel", x: x + width / 2, y: y + height / 2, dy: -3 * height },
     edge(2.3, first)
   ], 3.1)
   scrolled.has("#4", "Murkrow", "Matchups")
   const keyboard = render("keyboard", [
-    click(1.5, "row-annihilape"), { t: 2.3, type: "key", name: "Tab" }, { t: 2.6, type: "key", name: "Enter" }
+    click(1.5, "row-annihilape"), press(2.3, "ArrowDown"), press(2.6, "Enter")
   ], 3.2)
   keyboard.has("#3", "Annihilape (Shadow)", "Matchups")
+  assert(keyboard.element("row-annihilape_shadow").itemSelected)
+  assert(!keyboard.element("row-annihilape").itemSelected)
+  const last = render("keyboard-end", [click(1.5, "row-annihilape"), press(2.3, "End")], 3)
+  assert(last.element("row-" + base.report.rows[47].id).focused)
   const restored = render("restored", [
     click(1.5, "row-muk_alolan"), click(2.3, "hide-details"),
     click(3.1, "edit-types"), { t: 3.6, type: "key", name: "Escape" }
@@ -262,6 +267,35 @@ function checkComparison() {
   ], 10)
   recent.has("Complete", "Previous  ·  Willpower Cup")
   assert.deepEqual(recent.row("gardevoir_shadow").slice(-3), ["155", "20", "↑ 135"])
+}
+
+const record = (row, forms) => `${row.wins} of ${forms - 1} wins at 1 shield  ·  ${row.hardLosses} hard losses`
+
+// A ban shows in words. A form that left opens its details from the baseline.
+function checkBan() {
+  const banned = [
+    click(1.5, "species-search"), type(1.7, "annihilape"), click(2.4, "species-add-annihilape"), click(2.8, "run"), awaitField(3.1, 332)
+  ]
+  const left = render("left", [
+    ...banned, click(4, "shields/segment0"), click(4.3, "run"),
+    { t: 4.6, type: "move", key: "run", wait_s: 30 }, click(6, "tabs/segment3"), click(6.6, "row-annihilape")
+  ], 7.4)
+  left.has("Banned: Annihilape and its Shadow", "229 of 333 wins at 1 shield  ·  26 hard losses",
+    "The matchup shields changed from 1 to 0 per side. This changes matchups, but not ranks.")
+  assert.deepEqual(left.row("annihilape").slice(-3), ["2", "·", "Left"])
+  const open = render("open-form-left", [...banned.slice(0, 3), click(2.6, "row-annihilape"), click(3, "run"), awaitField(3.3, 332)], 4.2)
+  open.has("Annihilape", "This form is not in the cup of the last run.", "Show details before the change")
+}
+
+function checkSearch(report) {
+  render("search-order", [click(1.5, "search"), { t: 1.8, type: "paste", text: "shadow muk poison" }], 2.6)
+    .has("Pokémon  ·  1", "Muk (Alolan) (Shadow)")
+  const punch = report.rows.filter(row => row.moves.includes("ICE_PUNCH")).length
+  render("search-attack", [click(1.5, "search"), { t: 1.8, type: "paste", text: "ice punch" }], 2.6)
+    .has("Pokémon  ·  " + punch, "uses Ice Punch")
+  const dark = report.rows.filter(row => row.types.includes("dark")).length
+  render("type-filter", [click(1.5, "type-filter-trigger"), click(2, "option2")], 2.8)
+    .has("Dark  ·  " + dark, "Pokémon  ·  " + dark)
 }
 
 function checkRow(view, row, rank) {
@@ -316,14 +350,16 @@ try {
   const leads = render("leads", [click(1.5, "role/segment1"), click(2, "row-" + lead.id)], 2.8)
   assert.equal(leads.row(lead.id)[0], "3")
   const leadRow = base.report.rows.find(row => row.id === lead.id)
-  leads.has("#3", `Leads ${lead.score.toFixed(1)}  ·  ${leadRow.wins} wins  ·  ${leadRow.hardLosses} hard losses`)
+  leads.has("#3", lead.score.toFixed(1), leadRow.score.toFixed(1), record(leadRow, 334))
   if (proof) checkRankings(render("dark", [], 2.5, { theme: "dark" }), base.report)
-  checkTargets(before)
+  checkTargets(before, base)
   const updates = render("updates", [click(1.6, "updates"), click(2.2, "update-previews")], 2.8, { size: "1080x740", theme: "dark" })
   updates.has("Software updates", "Running version  ·  PvPRank Studio " + read("package.json").version,
     "Include prereleases", "Check for updates", "All releases", "Check GitHub Releases for a newer version.")
   assert(!updates.element("install-update"))
   checkComparison()
+  checkBan()
+  checkSearch(base.report)
   const format = resolve("examples/pvprank.json")
   const nightfall = cli(["import-pvprank", format])
   assert.deepEqual(cli(["import-pvprank", "-"], readFileSync(format)), nightfall)
@@ -362,9 +398,10 @@ try {
   assert(failedImport.element("import-pvprank"))
   assert.equal(cli(["history"]).length, 0)
   const evidence = render("matchup", [
-    edge(1.5, before.element("row-murkrow_shadow"), true), click(2.4, "match-raichu_alolan")
-  ], 3)
-  evidence.has("162  /  837", "vs. Raichu (Alolan)")
+    edge(1.5, before.element("row-murkrow_shadow"), true),
+    click(2.4, "opponent-search"), { t: 2.6, type: "paste", text: "alolan raichu" }, click(3, "match-raichu_alolan")
+  ], 3.6)
+  evidence.has("162  /  837", `vs. #${rankOf(base.report, "raichu_alolan") + 1} Raichu (Alolan)`)
   assert.throws(() => checkRankings(before, { ...base.report, rows: base.report.rows.slice(1) }), /lacks/)
   const allowBoth = [
     click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
@@ -376,7 +413,7 @@ try {
   ], 5.9)
   for (const i of [shadow, rankOf(charm.report, "gardevoir")]) checkRow(changed, charm.report.rows[i], i)
   const row = charm.report.rows[shadow]
-  changed.has(`Overall ${row.score.toFixed(1)}  ·  ${row.wins} wins  ·  ${row.hardLosses} hard losses`)
+  changed.has(row.score.toFixed(1), record(row, 336), "Elite TM")
   changed.has("Recent  1", "Gardevoir (Shadow)", "#20", "Charm", "Triple Axel", "Synchronoise", "New")
   if (proof) {
     const win = [...allowBoth, click(4, "search"), type(4.1, "gardevoir"), click(4.6, "row-gardevoir_shadow"),
@@ -574,8 +611,8 @@ try {
   const full = render("open", [
     click(1.6, "history"), click(2, "new"), click(2.4, "league-1500"), click(2.8, "create-format"), awaitField(3, 1510),
     click(5.1, "search"), { t: 5.5, type: "type", text: "murkrow", every: 0.15 },
-    click(7.3, "row-murkrow_shadow"), click(8, "match-bastiodon_shadow"), click(8.6, "search/action")
-  ], 9.3)
+    click(7.3, "row-murkrow_shadow"), click(7.8, "opponent-search"), { t: 8, type: "paste", text: "bastiodon shadow" }, click(8.4, "match-bastiodon_shadow"), click(9, "search/action")
+  ], 9.7)
   checkRankings(full, unrestricted)
   full.has("75  /  924")
   // Delete the imported copy from the sidebar entry. The original project must remain.

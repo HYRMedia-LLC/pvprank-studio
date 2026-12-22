@@ -72,6 +72,10 @@ fn csv_preserves_rank_order_and_both_directions_of_a_battle() {
     assert_eq!((row(20)[10], row(20)[14]), ("20", "86.7"));
     assert_eq!((row(247)[10], row(248)[10]), ("247", ""));
     assert!(row(248)[14..21].iter().all(|score| score.is_empty()));
+    // Synchronoise needs an Elite TM. The columns name only the moves that the form uses.
+    let header = rankings.lines().next().unwrap();
+    assert!(header.ends_with(",elite_moves,legacy_moves"));
+    assert_eq!(row(20)[24..], ["SYNCHRONOISE", ""]);
     assert!(matrix.contains("\nStudio,matchups,"));
     let mut lines = matrix.lines();
     let header = lines.next().unwrap().split(',').collect::<Vec<_>>();

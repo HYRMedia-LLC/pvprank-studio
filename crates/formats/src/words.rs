@@ -1,8 +1,8 @@
 //! The rules of a cup in plain words, for people who do not read JSON.
 
-use super::{Filter, GameMaster, PointValue, TeamRules, snapshot};
+use super::{Filter, GameMaster, PointValue, TeamRules, form_name, snapshot};
 
-fn capital(name: &str) -> String {
+pub(super) fn capital(name: &str) -> String {
     let word = |word: &str| {
         let mut chars = word.chars();
         chars.next().map_or_else(String::new, |first| {
@@ -16,7 +16,7 @@ fn capital(name: &str) -> String {
         .join(" ")
 }
 
-fn thousands(n: i32) -> String {
+pub(super) fn thousands(n: i32) -> String {
     let digits = n.to_string();
     let parts: Vec<_> = digits.as_bytes().rchunks(3).rev().collect();
     let text = |part: &&[u8]| String::from_utf8_lossy(part).into_owned();
@@ -47,6 +47,10 @@ impl Filter {
             gm.pokemon_by_id(id)
                 .map_or_else(|| capital(id), |p| p.species_name.clone())
         };
+        let form = |id: &String| {
+            gm.pokemon_by_id(id)
+                .map_or_else(|| capital(id), |p| form_name(gm, p))
+        };
         let group = |children: &[Self], word: &str| {
             let text: Vec<_> = children.iter().map(|f| f.words(gm, true)).collect();
             let text = text.join(word);
@@ -63,12 +67,12 @@ impl Filter {
             Self::Type(t) => capital(t),
             Self::TypeCount(1) => "One type".into(),
             Self::TypeCount(_) => "Two types".into(),
-            Self::Form(id) => name(id),
+            Self::Form(id) => form(id),
             Self::BaseForm(id) => {
                 let shadow = gm.pokemon_by_id(&format!("{id}_shadow")).is_some();
                 format!(
                     "{}{}",
-                    name(id),
+                    form(id),
                     if shadow { " and its Shadow" } else { "" }
                 )
             }

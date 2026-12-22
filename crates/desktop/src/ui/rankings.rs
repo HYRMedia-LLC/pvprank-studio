@@ -1,6 +1,6 @@
 //! The Rankings and Compare tabs.
 
-use rune::{Color, El, GrowthSpec, ScrollSpec, col, row, spacer};
+use rune::{Color, El, ScrollSpec, col, row, spacer};
 use rune_kit::{ButtonVariant, ControlSize, Kit, TextInput};
 use std::collections::{HashMap, HashSet};
 use studio_analysis::{Entry, Role, Scored};
@@ -9,7 +9,12 @@ use studio_formats::league;
 use super::*;
 use crate::studio::{Run, Studio};
 
-const ROW_HEIGHT: f32 = 54.0;
+/// Rows with a column for the types, and rows with the types below the name.
+const ROW_HEIGHT: f32 = 36.0;
+const TALL_ROW: f32 = 54.0;
+/// The narrowest results pane that has space for the role tabs and a column for the types.
+const WIDE: f32 = 700.0;
+const TYPE_WIDTH: f32 = 168.0;
 pub const PAGE_SIZE: usize = 48;
 
 /// The page buttons under a list longer than one page.
@@ -56,19 +61,23 @@ pub fn pages(k: &Kit, total: usize, page: usize, matches: bool) -> Option<El> {
     ]))
 }
 
-/// A virtual list: a scroll viewport around rows Rune lays out only in view.
-pub fn virtual_list(key: String, row_h: f32, rows: Vec<El>) -> El {
+/// A page of `list_row`s in a scroll viewport. The list is one Tab stop. The arrow keys, Home and
+/// End move through its rows, so each row must be laid out: a virtual list ends at the last row
+/// near the view.
+pub fn row_list(key: String, label: &str, rows: Vec<El>) -> El {
     col()
         .w_full()
         .grow(1.0)
+        .min_h(0.0)
         .scroll(ScrollSpec::default())
         .key(key.clone())
         .child(
             col()
                 .key(format!("{key}/rows"))
                 .w_full()
-                .growth(GrowthSpec::default())
-                .virtualize(row_h)
+                .role("listbox")
+                .label(label)
+                .focus_group()
                 .children(rows),
         )
 }
@@ -79,7 +88,8 @@ struct Ranked<'a> {
     index: i64,
     old: i64,
     score: Option<f64>,
-    /// Whether the form can enter the current cup.
+    /// Whether the form could enter the baseline cup, and can enter the current cup.
+    was_eligible: bool,
     eligible: bool,
 }
 
@@ -117,6 +127,70 @@ fn source(run: &Run) -> String {
     format!("{source}{moves}")
 }
 
+/// What a role list measures. Each battle of the first four has one shield per side.
+pub fn meaning(role: Role) -> &'static str {
+    match role {
+        Role::Overall => {
+            "The main list. It combines the four best role scores of a form with its Consistency."
+        }
+        Role::Leads => "The first Pokémon of a battle. Each side has one shield and no energy.",
+        Role::Closers => "The last Pokémon of a battle. No side has a shield.",
+        Role::Switches => {
+            "A Pokémon that enters after a switch. Each side has one shield. The Pokémon has a small energy lead."
+        }
+        Role::Chargers => {
+            "A Pokémon that comes back with energy. Each side has one shield. The Pokémon has a large energy lead."
+        }
+        Role::Attackers => "A Pokémon without a shield against an opponent with one shield.",
+        Role::Consistency => {
+            "How well the moves work, whether or not the opponent uses shields. It does not measure strength."
+        }
+    }
+}
+
+/// The baseline in words: "the pinned run of Willpower Cup".
+fn baseline_name(app: &Studio, base: &Run) -> String {
+    let kind = if app.pinned.is_some() {
+        "pinned"
+    } else {
+        "previous"
+    };
+    format!("the {kind} run of {}", base.draft.name)
+}
+
+/// The warning for two runs that PvPRank ranks with different data.
+fn method_warning(baseline: &str, base: &Run, run: &Run) -> Option<String> {
+    let official = |run: &Run| run.report.rankings.cup.is_some();
+    let method = |run: &Run| {
+        if official(run) {
+            "the official list"
+        } else {
+            "the method for custom formats"
+        }
+    };
+    (official(base) != official(run)).then(|| {
+        format!(
+            "This run uses {}, but {baseline} uses {}. PvPRank uses different data for each, so many ranks change.",
+            method(run),
+            method(base)
+        )
+    })
+}
+
+/// The warning for two runs with different matchup shields.
+pub fn shield_warning(base: &Run, run: &Run) -> Option<String> {
+    let (old, new) = (base.draft.shields, run.draft.shields);
+    (old != new).then(|| {
+        format!(
+            "The matchup shields changed from {old} to {new} per side. This changes matchups, but not ranks."
+        )
+    })
+}
+
+pub fn warning(k: &Kit, text: String) -> El {
+    note(k, text).color(k.c.warning.fg).max_lines(3)
+}
+
 fn header(k: &Kit, s: &str, w: f32) -> El {
     note(k, s)
         .font(sized(k.ty.small, 12.0, Some(MEDIUM)))
@@ -148,32 +222,33 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
         .map(|(i, (row, _))| (row.id.as_str(), i as i64))
         .collect();
     let old = |id: &str| before.get(id).copied().unwrap_or(-1);
+    let ids =
+        |run: &Run| -> HashSet<String> { run.report.rows.iter().map(|r| r.id.clone()).collect() };
+    let was: HashSet<String> = reference.map(ids).unwrap_or_default();
     let now = listed(run, role);
+    let ranked = |row, index, score, eligible| -> Ranked {
+        let row: &Entry = row;
+        Ranked {
+            row,
+            index,
+            old: old(&row.id),
+            score,
+            was_eligible: was.contains(&row.id),
+            eligible,
+        }
+    };
     let mut results: Vec<Ranked> = now
         .iter()
         .enumerate()
-        .map(|(i, (row, scored))| Ranked {
-            row,
-            index: i as i64,
-            old: old(&row.id),
-            score: scored.score,
-            eligible: true,
-        })
+        .map(|(i, (row, scored))| ranked(row, i as i64, scored.score, true))
         .collect();
-    let without = |row, eligible| Ranked {
-        row,
-        index: -1,
-        old: old(&row.id),
-        score: None,
-        eligible,
-    };
     if compare {
-        let ranked: HashSet<&str> = now.iter().map(|(row, _)| row.id.as_str()).collect();
-        let current: HashSet<&str> = run.report.rows.iter().map(|r| r.id.as_str()).collect();
+        let current = ids(run);
+        let placed: HashSet<&str> = now.iter().map(|(row, _)| row.id.as_str()).collect();
         let gone = base
             .iter()
-            .filter(|(row, _)| !ranked.contains(row.id.as_str()));
-        results.extend(gone.map(|(row, _)| without(row, current.contains(row.id.as_str()))));
+            .filter(|(row, _)| !placed.contains(row.id.as_str()));
+        results.extend(gone.map(|(row, _)| ranked(row, -1, None, current.contains(&row.id))));
         let gain = |r: &Ranked| {
             if r.old < 0 || r.index < 0 {
                 i64::MAX
@@ -183,10 +258,18 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
         };
         results.sort_by_key(|r| std::cmp::Reverse(gain(r)));
     } else {
-        results.extend(run.report.unranked().iter().map(|row| without(row, true)));
+        let rest = run.report.unranked().iter();
+        results.extend(rest.map(|row| ranked(row, -1, None, true)));
     }
-    let matches = filter(&app.search.text);
-    let filtered: Vec<&Ranked> = results.iter().filter(|r| matches(r.row)).collect();
+    let find = search(&app.search.text);
+    let filtered: Vec<(&Ranked, Match)> = results
+        .iter()
+        .filter(|r| {
+            let shown = app.list_type.as_ref();
+            shown.is_none_or(|t| r.row.types.contains(t))
+        })
+        .filter_map(|r| Some((r, find(r.row)?)))
+        .collect();
     let page = app
         .page
         .min(filtered.len().div_ceil(PAGE_SIZE).saturating_sub(1));
@@ -204,22 +287,11 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
         } else {
             0.0
         };
-    let separate_types = width >= 860.0;
+    let wide = width >= WIDE;
 
     let mut out = Vec::new();
     if !compare {
-        let labels = Role::ALL.map(Role::label);
-        let roles = segmented(
-            &labels,
-            Role::ALL.iter().position(|r| *r == role),
-            "Official ranking",
-            |s, i, _| {
-                s.role = Role::ALL[i];
-                s.page = 0;
-            },
-        )
-        .fit();
-        out.push(keyed(roles.build(k), "role"));
+        out.push(roles(v, role, wide));
         let mut line = vec![note(k, source(run)).key("ranking-source"), spacer()];
         let unranked = run.report.unranked().len();
         if unranked > 0 {
@@ -230,28 +302,34 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
             );
         }
         out.push(center().children(line));
+        if let Some(text) =
+            reference.and_then(|base| method_warning(&baseline_name(app, base), base, run))
+        {
+            out.push(warning(k, text).key("method-warning"));
+        }
     }
     let mut head = Vec::new();
     if !compare {
         head.push(header(k, "Rank", 36.0));
     }
+    let filters = !app.search.text.is_empty() || app.list_type.is_some();
     head.push(
         note(
             k,
-            if app.search.text.is_empty() {
-                "Pokémon".to_owned()
-            } else {
+            if filters {
                 format!("Pokémon  ·  {}", count(filtered.len()))
+            } else {
+                "Pokémon".to_owned()
             },
         )
         .font(sized(k.ty.small, 12.0, Some(MEDIUM)))
         .grow(1.0),
     );
-    if separate_types {
+    if wide {
         head.push(
             note(k, "Type")
                 .font(sized(k.ty.small, 12.0, Some(MEDIUM)))
-                .w_frac(0.32),
+                .w(TYPE_WIDTH),
         );
     }
     if compare {
@@ -260,55 +338,57 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
     } else {
         head.push(header(k, "Score", 64.0));
     }
-    if show_change {
-        head.push(header(k, "Change", 64.0));
+    if let Some(base) = reference {
+        head.push(
+            header(k, "Change", 72.0).help(format!("Compared with {}.", baseline_name(app, base))),
+        );
     }
-    out.extend([search_field(v), layout().children(head), line(k)]);
+    out.extend([
+        center().children([search_field(v), type_filter(v, &results)]),
+        layout().children(head),
+        line(k),
+    ]);
     if filtered.is_empty() {
         out.push(note(
             k,
-            "No forms match this search. Clear the search field to show all forms.",
+            "No forms match. Clear the search field and select All types to show all forms.",
         ));
     } else {
+        let row_height = if wide { ROW_HEIGHT } else { TALL_ROW };
         let rows = rows
-            .map(|r| {
+            .map(|(r, found)| {
                 let (e, index, old) = (r.row, r.index, r.old);
                 let selected = app.details && app.inspector.open && e.id == app.selected;
-                let enabled = r.eligible;
                 let change = if old < 0 && index < 0 {
                     String::new()
                 } else {
-                    rank_change(old, index, enabled)
+                    rank_change(old, index, r.was_eligible, r.eligible)
                 };
                 let rank = if index >= 0 {
                     format!("Rank {}", index + 1)
-                } else if enabled {
+                } else if r.eligible {
                     "No official rank".into()
                 } else {
                     "Left the cup".into()
                 };
                 let score = r.score.map_or("–".into(), |score| fixed(score, 1));
-                let stats = if compare {
-                    format!(
-                        "Previously {}",
-                        if old < 0 {
-                            "unranked".into()
-                        } else {
-                            (old + 1).to_string()
-                        }
-                    )
-                } else {
-                    format!("Score {score}")
-                };
                 let mut label = vec![rank, e.name.clone()];
-                label.extend(e.types.iter().cloned());
-                label.push(stats);
+                label.extend(e.types.iter().map(|t| title(t)));
+                if compare {
+                    label.push(if old < 0 {
+                        "Previously unranked".into()
+                    } else {
+                        format!("Previously {}", old + 1)
+                    });
+                } else {
+                    label.push(format!("Score {score}"));
+                }
                 let types = || {
                     let r = row()
                         .items_center()
                         .gap(12.0)
                         .children(e.types.iter().map(|t| type_name(k, t)));
-                    if separate_types { r.w_frac(0.32) } else { r }
+                    if wide { r.w(TYPE_WIDTH) } else { r }
                 };
                 let mut cells = Vec::new();
                 if !compare {
@@ -334,13 +414,19 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                         } else {
                             k.c.text_muted
                         })
-                        .truncate(),
+                        .truncate()
+                        .shrink(),
                 ];
-                if !separate_types {
+                if let Match::Attack(attack) = found {
+                    label.push(format!("Uses {attack}"));
+                    name.push(note(k, format!("uses {attack}")).truncate());
+                }
+                let mut name = vec![row().items_center().gap(8.0).children(name)];
+                if !wide {
                     name.push(types());
                 }
                 cells.push(col().grow(1.0).shrink().min_w(0.0).gap(4.0).children(name));
-                if separate_types {
+                if wide {
                     cells.push(types());
                 }
                 if compare {
@@ -375,42 +461,32 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                     } else {
                         k.c.success.fg
                     };
-                    cells.push(value(k, change, 64.0, color));
+                    if !change.is_empty() && change != "·" {
+                        label.push(format!("Change {change}"));
+                    }
+                    cells.push(value(k, change, 72.0, color));
                 }
-                table_row(
-                    k,
-                    selected,
-                    enabled,
-                    {
-                        let id = e.id.clone();
-                        move |s: &mut Studio, _: &mut Tx| s.inspect(id.clone())
-                    },
-                    None,
-                    cells,
-                )
-                .key(format!("row-{}", e.id))
-                .items_center()
-                .w_full()
-                .gap(14.0)
-                .px(12.0)
-                .h(ROW_HEIGHT)
-                .radius(7.0)
-                .cursor(if enabled {
-                    rune::Cursor::Pointer
-                } else {
-                    rune::Cursor::Default
-                })
-                .label(label.join(", "))
+                let (id, left) = (e.id.clone(), !r.eligible);
+                let open = move |s: &mut Studio, _: &mut Tx| {
+                    if left {
+                        s.inspect_before(id.clone())
+                    } else {
+                        s.inspect(id.clone())
+                    }
+                };
+                list_row(k, selected, open, cells)
+                    .key(format!("row-{}", e.id))
+                    .gap(14.0)
+                    .px(12.0)
+                    .h(row_height)
+                    .label(label.join(", "))
             })
             .collect();
-        out.push(
-            virtual_list(
-                format!("rankings-{page}-{}-{compare}", role.label()),
-                ROW_HEIGHT,
-                rows,
-            )
-            .min_h(0.0),
-        );
+        out.push(row_list(
+            format!("rankings-{page}-{}-{compare}", role.label()),
+            if compare { "Rank changes" } else { "Rankings" },
+            rows,
+        ));
     }
     if let Some(p) = pages(k, filtered.len(), page, false) {
         out.push(p);
@@ -418,11 +494,86 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
     col().grow(1.0).min_h(0.0).gap(10.0).w_full().children(out)
 }
 
+/// The choice of the official list: tabs, or a menu where seven tabs would cut their labels.
+fn roles(v: &V, role: Role, wide: bool) -> El {
+    let labels = Role::ALL.map(Role::label);
+    let pick = |s: &mut Studio, i: usize| {
+        s.role = Role::ALL[i];
+        s.page = 0;
+    };
+    if !wide {
+        let menu = select(
+            v,
+            "role",
+            &labels,
+            Some(role.label()),
+            move |s, label, _| {
+                if let Some(i) = labels.iter().position(|l| *l == label) {
+                    pick(s, i)
+                }
+            },
+        )
+        .label("Official ranking");
+        return center().children([
+            keyed(build_select(v, menu), "role"),
+            note(v.k, meaning(role)).max_lines(2).grow(1.0).shrink(),
+        ]);
+    }
+    let selected = Role::ALL.iter().position(|r| *r == role);
+    let mut tabs = segmented(&labels, selected, "Official ranking", move |s, i, _| {
+        pick(s, i)
+    })
+    .fit();
+    for (i, role) in Role::ALL.into_iter().enumerate() {
+        tabs = tabs.help(i, meaning(role));
+    }
+    keyed(tabs.build(v.k), "role")
+}
+
+/// Shows the forms of one type. Each choice gives the number of its forms in the list.
+fn type_filter(v: &V, results: &[Ranked]) -> El {
+    const ALL: &str = "All types";
+    let named: Vec<(String, &str)> = types()
+        .iter()
+        .filter_map(|(t, _)| {
+            let forms = results.iter().filter(|r| r.row.types.contains(t)).count();
+            let shown = forms > 0 || v.app.list_type.as_ref() == Some(t);
+            shown.then(|| (format!("{}  ·  {}", title(t), count(forms)), t.as_str()))
+        })
+        .collect();
+    let mut labels = vec![ALL];
+    labels.extend(named.iter().map(|(label, _)| label.as_str()));
+    let current = named
+        .iter()
+        .find(|(_, t)| v.app.list_type.as_deref() == Some(t))
+        .map_or(ALL, |(label, _)| label);
+    let types: Vec<(String, String)> = named
+        .iter()
+        .map(|(label, t)| (label.clone(), (*t).to_owned()))
+        .collect();
+    let menu = select(
+        v,
+        "type-filter",
+        &labels,
+        Some(current),
+        move |s, label, _| {
+            let chosen = types.iter().find(|(l, _)| l == label);
+            s.list_type = chosen.map(|(_, t)| t.clone());
+            s.page = 0;
+        },
+    )
+    .label("Show one type");
+    keyed(build_select(v, menu), "type-filter")
+}
+
 fn search_field(v: &V) -> El {
     let input: TextInput = clearable(&v.app.search, |s| &mut s.search, |s| s.page = 0)
         .large()
-        .placeholder("Search forms, types, or moves");
-    keyed(input.build(v.k), "search").label("Search rankings")
+        .placeholder("Search names, types, or attacks");
+    keyed(input.build(v.k), "search")
+        .label("Search rankings")
+        .grow(1.0)
+        .shrink()
 }
 
 pub fn compare(v: &V, run: &Run) -> El {
@@ -443,7 +594,8 @@ pub fn compare(v: &V, run: &Run) -> El {
                     ratio(report.hard_pairs as f64, report.pairs as f64),
                     report.measured
                 ),
-            ),
+            )
+            .help("A matchup is hard if the winner has a rating of 700 or more."),
             note(
                 k,
                 format!(
@@ -484,16 +636,24 @@ pub fn compare(v: &V, run: &Run) -> El {
                     summary("Current", run),
                 ]),
             );
-            if base.report.rankings.cup.is_some() != run.report.rankings.cup.is_some() {
-                out.push(
-                    note(
-                        k,
-                        "One of these runs uses the ranking of a league or an official cup. PvPRank ranks a custom format with other data, so many ranks change.",
-                    )
-                    .color(k.c.warning.fg)
-                    .max_lines(2),
-                );
-            }
+            let changes = studio_formats::changes(&base.draft, &run.draft);
+            let lines = if changes.is_empty() {
+                vec!["Both runs have the same cup rules.".to_owned()]
+            } else {
+                changes
+            };
+            out.push(
+                col()
+                    .key("rule-changes")
+                    .w_full()
+                    .gap(4.0)
+                    .max_h(104.0)
+                    .scroll(ScrollSpec::default())
+                    .child(label(k, "Rule changes"))
+                    .children(lines.into_iter().map(|line| ts(k, line, 13.0, None))),
+            );
+            let warnings = [method_warning("the baseline", base, run), shield_warning(base, run)];
+            out.extend(warnings.into_iter().flatten().map(|text| warning(k, text)));
             out.push(table(v, run, true));
         }
         None => out.push(note(

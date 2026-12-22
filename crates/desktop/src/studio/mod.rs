@@ -64,6 +64,7 @@ macro_rules! choices {
 choices!(all Appearance { System => "System", Light => "Light", Dark => "Dark", Catppuccin => "Catppuccin" });
 choices!(all Tab { Rankings => "Rankings", Matchups => "Matchups", Balance => "Balance", Optimize => "Optimize", Compare => "Compare", Meta => "Meta", Publish => "Publish" });
 choices!(all MatchFilter { All => "All", Losses => "Losses", Wins => "Wins", Flips => "Flips" });
+choices!(all MatchSort { Rank => "By rank", Rating => "By rating" });
 choices!(Library { Local => "Local", Community => "Community", PvPRank => "PvPRank", Export => "Export", Import => "Import" });
 choices!(all ToolTab { Eligibility => "Eligibility", Roster => "Roster", Advanced => "Advanced" });
 choices!(all ImportKind { Project => "project", Pvpoke => "pvpoke", Pvprank => "pvprank" });
@@ -410,6 +411,8 @@ pub struct Studio {
     pub role: Role,
     pub page: usize,
     pub search: TextEdit,
+    /// The type that the ranking list shows. `None` shows all types.
+    pub list_type: Option<String>,
     pub round: usize,
     pub suggestions: Option<Arc<Search>>,
     pub progress: Option<Progress>,
@@ -429,9 +432,12 @@ pub struct Studio {
     // The inspector.
     pub details: bool,
     pub selected: String,
+    /// The details show the baseline run, for a form that left the cup.
+    pub before: bool,
     pub opponent: String,
     pub opponent_search: TextEdit,
     pub match_filter: MatchFilter,
+    pub match_sort: MatchSort,
     pub match_page: usize,
 
     // Formats and history, import and export.
@@ -555,6 +561,7 @@ impl Studio {
             tab: Tab::Rankings,
             page: 0,
             search: TextEdit::default(),
+            list_type: None,
             role: Role::Overall,
             round: 1,
             suggestions: None,
@@ -570,9 +577,11 @@ impl Studio {
             comparing_shields: false,
             details: false,
             selected: String::new(),
+            before: false,
             opponent: String::new(),
             opponent_search: TextEdit::default(),
             match_filter: MatchFilter::All,
+            match_sort: MatchSort::Rank,
             match_page: 0,
             library: None,
             revisions: None,
@@ -791,17 +800,13 @@ impl Studio {
             self.open_rule_section(None, tx);
             return true;
         }
-        let shown = self
-            .run
-            .as_ref()
-            .is_some_and(|run| run.report.rows.iter().any(|r| r.id == self.selected));
-        if !self.details || !shown {
+        if !self.details {
             return false;
         }
         if self.opponent.is_empty() {
             self.details = false;
         } else {
-            self.show_match(self.selected.clone(), String::new());
+            self.opponent.clear();
         }
         true
     }
