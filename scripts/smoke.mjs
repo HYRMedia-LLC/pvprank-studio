@@ -32,7 +32,9 @@ const rerun = t => [
 ]
 const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
 
-function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false } = {}) {
+function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false, keep = false } = {}) {
+  // Each run starts without the unsaved work of the run before it.
+  if (!keep) rmSync(join(home, "unsaved.json"), { force: true })
   const path = join(home, name)
   const launch = []
   if (!fresh) {
@@ -301,7 +303,9 @@ try {
   assert.deepEqual(cli(["analyze", original, "--matrix"]), base)
   assert.deepEqual(cli(["analyze", revised, "--matrix"]), charm)
   const settings = cli(["export-pvpoke", revised])
-  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), read(revised))
+  // The PvPoke settings always have the low performer filter, so the draft gets the stat minimum.
+  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)),
+    { ...read(revised), advanced: { statProductFloor: true } })
   const comparison = cli(["compare", original, revised])
   assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 20)
 
@@ -349,10 +353,22 @@ try {
   preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "League stat product minimum applies",
     "Ghost picks   1 to 3  ·  Ghost", "Team budget   8 points  ·  Default cost 1", "Cost 2.5   Machamp")
   const copyView = render("local-copy", [
-    click(0.4, "import-rules"), click(0.9, "from-pvprank"), { t: 1.3, type: "file-dialog", path: format },
+    click(0.4, "import-rules"), click(0.9, "import-file"), { t: 1.3, type: "file-dialog", path: format },
     click(2.2, "open-pvprank"), awaitField(2.8, 160)
   ], 4, { fresh: true })
-  copyView.has("Nightfall Cup", "160", "12,720", "Complete")
+  copyView.has("Nightfall Cup", "160", "12,720", "Complete", "Unsaved changes")
+  const pasted = render("paste-rules", [
+    click(0.4, "import-rules"), { t: 0.9, type: "paste", text: JSON.stringify(cli(["export-pvpoke", "examples/charm.json"])) },
+    click(1.3, "import-pasted"), { t: 1.7, type: "move", key: "run", wait_s: 30 }
+  ], 2.2, { fresh: true })
+  pasted.has("Willpower Cup with Charm")
+  // The next start opens the pasted cup. Another format keeps it one Undo away.
+  render("restored", [], 1, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm", "Studio restored your unsaved changes.", "Unsaved changes")
+  render("left-unsaved", [click(0.5, "start-willpower"), { t: 0.9, type: "move", key: "notice-undo", wait_s: 30 }], 1.4, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm has unsaved changes. Undo opens it again.")
+  render("undo-notice", [click(0.5, "notice-undo")], 1.2, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm")
   const scores = join(home, "scores.json")
   writeFileSync(scores, '[{"rank":1}]')
   const failedImport = render("scores", [...choosePvprank, { t: 2.7, type: "file-dialog", path: scores }], 3.5)
@@ -432,7 +448,10 @@ try {
   assert.deepEqual(JSON.parse(run(bin("pvprank-studio"), ["history", imported.id], { env: clean })), read(advanced))
   assert.throws(() => cli(["import-project", "-"], archive.replace("Willpower Six", "Changed cup")), /checksum|digest/i)
   assert.equal(cli(["history"]).length, 3)
-  assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /advanced rules/)
+  assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /team rules/)
+  render("search", [
+    click(1.6, "history"), click(2, "library-tabs/segment3"), click(2.4, "show-search"), click(2.9, "copy-search")
+  ], 3.4).has("Copied the search. Paste it in the search field of Pokémon GO.")
   assert.match(run(bin("pvprank-studio"), ["export", "rulesheet", advanced]), /Level limit 40/)
   assert.equal(cli(["community", "mountain"]).name, "Mountain Cup")
   const eligibility = render("explanation", [click(1.6, "rule-tools"), click(2, "explain")], 2.8)
@@ -463,7 +482,7 @@ try {
   ], 8.8).has("Legal roster  ·  Points 4")
   const copy = join(home, "roundtrip.json")
   const document = render("project", [
-    click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },
+    click(1.6, "history"), click(2, "import"), click(2.3, "import-file"), { t: 2.7, type: "file-dialog", path: projectPath },
     click(3.5, "history"), click(4, "library-tabs/segment3"), click(4.4, "export-project"),
     { t: 5.2, type: "file-dialog", path: copy }
   ], 6.4)
@@ -536,8 +555,14 @@ try {
   assert.deepEqual(Object.keys(previewRules.format).sort(), ["name", "rules"])
   assert.deepEqual(cli(["prepare-pvprank", "-"], JSON.stringify(nightfall)).draft, nightfall)
   const publish = render("publish", [click(1.6, "tabs/segment5")], 2.6, { size: "1080x740" })
-  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply roster rules & rank", "One form per Pokédex number")
+  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply roster rules", "One form per Pokédex number")
   assert(!publish.element("pvprank-publish"))
+  const blocked = render("publish-blocked", [
+    click(0.6, projectKey), { t: 1, type: "move", key: "tabs/segment5", wait_s: 90 }, click(1.4, "tabs/segment5"),
+    { t: 1.8, type: "move", key: "blocked-rulesheet", wait_s: 90 }
+  ], 2.3, { fresh: true })
+  blocked.has("PvPRank cannot hold this cup", 'PvPRank cannot hold the condition "not Legendary".')
+  assert(!blocked.element("connect-discord"))
   const prepared = render("prepare", [
     click(1.6, "tabs/segment5"), click(2.2, "adopt"), click(3.6, "save-for-publish")
   ], 4.6, { theme: "dark" })
