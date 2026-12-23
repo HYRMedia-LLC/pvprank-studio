@@ -371,7 +371,7 @@ fn public_team(team: &TeamRules) -> Result<Value, String> {
 
 /// Return a local proposal. The designer must apply the team rules that PvPRank adds before staging.
 pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
-    use super::{Type, eligible, form_name};
+    use super::{Type, eligible, form_name, official_cup};
     draft.validate(snapshot()?)?;
     let advanced = draft.advanced.clone().unwrap_or_default();
     if let Some(rules) = &advanced.selected {
@@ -383,6 +383,9 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     let mut notes = vec![];
     if !draft.moves.is_empty() {
         notes.push("PvPRank does not use your fixed moves, so its ranks can differ from the ranks in Studio.".into());
+    }
+    if official_cup(draft).is_some() {
+        notes.push("PvPRank ranks this cup as a custom format, so its ranks differ from the ranks of the league or the official cup in Studio.".into());
     }
     let mut bans = draft.bans.clone();
     if advanced.eligibility.is_some() {

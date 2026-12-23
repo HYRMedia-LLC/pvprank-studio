@@ -3,6 +3,7 @@
 use super::roster::{fits, over};
 use super::{Draft, eligibility, snapshot, team::Team};
 use pvpoke_rust::damage::Type;
+use std::collections::HashSet;
 
 /// One rule, as the forms of a cup that go against it and the number that a team can have.
 enum Test {
@@ -83,7 +84,14 @@ impl Part {
             }
             if !rules.factions.is_empty() {
                 let fits = |types: &Vec<String>| forms.iter().map(|p| fits(types, p)).collect();
-                let lists = rules.factions.iter().map(fits).collect();
+                // A faction that cannot fill a team is not an option.
+                let one = species || rules.unique_dex;
+                let key = |i: usize| if one { part.dex[i] as usize } else { i };
+                let fills = |marks: &Vec<bool>| {
+                    let marked = (0..marks.len()).filter(|i| marks[*i]);
+                    marked.map(key).collect::<HashSet<_>>().len() >= size
+                };
+                let lists = rules.factions.iter().map(fits).filter(fills).collect();
                 add(
                     "The whole team must fit one faction.".into(),
                     Test::OneOf(lists),
@@ -168,6 +176,7 @@ mod tests {
             "medicham",
             "annihilape",
             "charizard",
+            "pawmot",
         ];
         let broken = |rules: serde_json::Value, members: &[usize]| {
             let draft = Draft {
@@ -215,6 +224,10 @@ mod tests {
         let factions = six(json!({"factions": [["fighting"], ["fire"]]}));
         assert!(broken(factions.clone(), &[0, 4]).is_some());
         assert_eq!(broken(factions, &[0, 2]), None);
+        // This cup has fewer than six Electric forms, and Pawmot is one of them.
+        let small = six(json!({"factions": [["electric"], ["fire"]]}));
+        assert!(broken(small.clone(), &[5]).is_some());
+        assert_eq!(broken(small, &[4]), None);
         // The other five Pokémon cost 1 or more each.
         let points = json!([{"cost": 6, "filter": {"baseForm": "medicham"}}]);
         let budget = |n| six(json!({"budget": n, "floor": 1, "points": points.clone()}));

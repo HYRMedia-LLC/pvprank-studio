@@ -142,7 +142,11 @@ impl Grid<'_> {
                 .justify_end()
                 .radius(4.0)
                 .role("button")
-                .label(format!("Sort by {label}"))
+                .label(match (on, rising) {
+                    (false, _) => format!("Sort by {label}"),
+                    (true, true) => format!("Sort by {label}, now lowest first"),
+                    (true, false) => format!("Sort by {label}, now highest first"),
+                })
                 .focusable(true)
                 .press_on_return()
                 .on_press_tx(move |s: &mut Studio, _: &mut Tx| s.sort_board(sort.clone()))

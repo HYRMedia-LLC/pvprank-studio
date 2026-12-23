@@ -333,6 +333,14 @@ function checkRules(report) {
   ], 5)
   small.has("Complete", "14 eligible forms have no rank")
   assert(small.element("no-ranking").text.includes("These lists have scores: Leads"))
+  // Three forms can meet each balance target, but they cannot make a roster of six.
+  const roster = render("no-roster", [
+    open, click(2, "condition-search"), type(2.2, "paldean"), click(3, "only-paldean"), click(3.6, "run"), awaitField(4, 3),
+    click(4.4, "tabs/segment2")
+  ], 5.4)
+  assert(roster.element("no-roster").text.startsWith("This cup has no legal roster."))
+  const separate = render("no-separate-types", [click(1.5, "edit-team"), click(2, "no-shared-types")], 3.4)
+  assert.equal(separate.element("team-problem-0").text, "⚠  The cup does not have 6 Pokémon without a shared type.")
   const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter")]
   const steel = report.rows.filter(row => row.types.includes("steel")).length
   render("team-limit", limit, 5).has("Steel: at most 1", steel + " forms")

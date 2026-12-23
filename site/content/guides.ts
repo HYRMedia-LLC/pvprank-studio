@@ -223,7 +223,7 @@ export const guides: Guide[] = [
     sections: [
       {
         title: "Read the three targets",
-        text: "Run the rankings and open **Balance**. Lower values are better. The targets measure the strongest 200 eligible forms, because weak forms rarely enter a team. A smaller cup counts every form. These experimental targets cannot establish team balance."
+        text: "Run the rankings and open **Balance**. Lower values are better. The targets measure the strongest 200 eligible forms, because weak forms rarely enter a team. A smaller cup counts every form. If a message says that the cup has no legal roster, change the rules first. These experimental targets cannot establish team balance."
       },
       {
         title: "How often is a battle one-sided?",

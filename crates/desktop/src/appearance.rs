@@ -53,6 +53,8 @@ fn legible(kit: &mut Kit) {
         ..Shadow::default()
     };
     kit.elevation = kit.elevation.clone().with_input([ring]);
+    // A palette theme paints each ring in its own color. The layers must keep theirs.
+    kit.ring = None;
     kit.c.text_faint = kit.c.text_muted;
     kit.c.pressed = kit.c.text_base.alpha(if kit.dark { 0.1 } else { 0.08 });
     kit.metrics.switch_look = Some(SwitchLook {
@@ -90,7 +92,8 @@ mod tests {
         for theme in [Appearance::Light, Appearance::Dark, Appearance::Catppuccin] {
             let kit = kit(theme, false);
             let c = &kit.c;
-            let field = kit.elevation.input()[0].color;
+            let painted = kit.shadow_layers(kit.elevation.input()).next();
+            let field = painted.expect("a text field has an edge").color;
             for (name, surface) in [("page", c.page), ("workspace", c.bg_base)] {
                 let selected = over(c.pressed, surface);
                 let switch = over(c.layer_04, surface);

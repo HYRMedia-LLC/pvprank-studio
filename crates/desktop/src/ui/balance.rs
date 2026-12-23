@@ -74,6 +74,15 @@ pub(super) const METRICS: [Metric; 3] = [
     },
 ];
 
+pub(super) const NO_ROSTER: &str = "This cup has no legal roster. It needs at least six species, and enough forms for the minimum limits of your team rules. Change the rules first.";
+
+/// A warning for a cup that no team can play. Its measures can meet each target.
+pub(super) fn no_roster(k: &Kit, app: &Studio) -> Option<El> {
+    let warning = || rankings::warning(k, NO_ROSTER.into());
+    let warning = || warning().key("no-roster").role("status");
+    app.board.no_roster.then(warning)
+}
+
 pub(super) fn targets(k: &Kit, met: usize) -> El {
     let mut dots: Vec<El> = (0..METRICS.len())
         .map(|i| {
@@ -581,6 +590,9 @@ pub fn balance(v: &V, run: &Run) -> El {
             false,
         ),
     ];
+    if let Some(warning) = no_roster(k, app) {
+        out.insert(1, warning);
+    }
     if let Some(applied) = applied {
         if app.pinned.is_some() {
             out.push(note(
@@ -724,8 +736,9 @@ pub fn balance(v: &V, run: &Run) -> El {
             name(&id),
             shown(&id),
             format!(
-                "{} counters  ·  {} pressure",
+                "{} counter{}  ·  {} pressure",
                 threat.counters,
+                if threat.counters == 1 { "" } else { "s" },
                 ratio(threat.pressure, 1.0)
             ),
             move |s, _| s.show_losses(id.clone()),

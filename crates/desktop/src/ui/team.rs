@@ -28,15 +28,42 @@ pub fn overview(v: &V) -> El {
         &lines,
         None,
     );
+    let mut problems = vec![];
     let surveys = v.app.team.surveys.iter().flatten();
-    let problems: Vec<_> = surveys.flat_map(|s| &s.problems).collect();
+    for (team, survey) in [Team::Six, Team::Three].into_iter().zip(surveys) {
+        problems.extend(survey.problems.iter().cloned());
+        let limits = team.rules(draft).limits;
+        let empty = limits.iter().zip(&survey.limits).filter(|(limit, forms)| {
+            **forms == 0 && limit.min.is_none() && !switched_off(draft, limit)
+        });
+        problems.extend(empty.map(|(limit, _)| {
+            let pool = limit.name.clone();
+            let pool = pool.unwrap_or_else(|| limit.filter.describe());
+            format!("{pool}: this cup has no such Pokémon.")
+        }));
+    }
     if lines.is_empty() || problems.is_empty() {
         return row;
     }
     col().w_full().children([row, problem_list(k, &problems)])
 }
 
-fn problem_list(k: &Kit, problems: &[&String]) -> El {
+/// Whether a switch of the cup explains that `limit` counts no Pokémon.
+fn switched_off(draft: &Draft, limit: &studio_formats::Limit) -> bool {
+    let off = |f: &Filter| match f {
+        Filter::Tag(tag) if tag == "mega" => !draft.megas,
+        Filter::Tag(tag) if tag == "shadow" => !draft.shadows,
+        _ => false,
+    };
+    limit
+        .filter
+        .alternatives()
+        .unwrap_or_default()
+        .iter()
+        .any(off)
+}
+
+fn problem_list(k: &Kit, problems: &[String]) -> El {
     let rows = problems.iter().enumerate().map(|(i, text)| {
         ts(k, format!("⚠  {text}"), 12.0, None)
             .key(format!("team-problem-{i}"))
@@ -76,7 +103,7 @@ fn amount(v: &V, key: &str, state: &NumberFieldState, amount: Amount, label: &st
 }
 
 /// A rule in words, with its count and its remove button. A press opens or closes its editor.
-/// The line of a rule. `empty` marks a rule that counts no Pokémon of the cup.
+/// `empty` marks a rule that counts no Pokémon of the cup.
 fn sentence(v: &V, key: &str, item: TeamItem, words: String, detail: String, empty: bool) -> El {
     let (app, k) = (v.app, v.k);
     let open = app.team.open == Some(item);
@@ -173,10 +200,13 @@ fn suggestions(v: &V) -> Vec<(String, Vec<Filter>)> {
     let of = |kind| found.iter().filter(move |f| starts(f) == kind).cloned();
     let pokemon = super::quick_add::matching(app, text);
     let pokemon = pokemon.iter().map(|p| by_id(p.id.clone()));
-    let all = find_forms(text)
-        .into_iter()
-        .chain(of(Some(false)).take(FOUND));
-    let all = all.chain(pokemon.take(FOUND));
+    // A short text is more often the start of a name than of "Shadow" or "Mega".
+    let (first, last) = match find_forms(text) {
+        forms if query.len() > 2 => (forms, vec![]),
+        forms => (vec![], forms),
+    };
+    let all = first.into_iter().chain(of(Some(false)).take(FOUND));
+    let all = all.chain(pokemon.take(FOUND)).chain(last);
     let all = all.chain(of(Some(true)).chain(of(None)).take(FOUND));
     all.filter(|f| !there.contains(f))
         .map(|f| (f.describe(), vec![f]))
@@ -355,15 +385,7 @@ fn limits(v: &V, rules: &TeamRules) -> El {
         if limit.name.as_ref().is_some_and(|name| *name != pool) {
             detail = format!("{pool}  ·  {detail}");
         }
-        // The switches of the cup explain a limit on a group that is off.
-        let draft = &app.editor.draft;
-        let off = |f: &Filter| match f {
-            Filter::Tag(tag) if tag == "mega" => !draft.megas,
-            Filter::Tag(tag) if tag == "shadow" => !draft.shadows,
-            _ => false,
-        };
-        let groups = limit.filter.alternatives().unwrap_or_default();
-        let empty = forms == Some(&0) && !groups.iter().any(off);
+        let empty = forms == Some(&0) && !switched_off(&app.editor.draft, limit);
         out.push(sentence(
             v,
             &format!("limit-{i}"),
@@ -424,7 +446,8 @@ fn costs(v: &V, rules: &TeamRules) -> El {
         let words = format!("{}: {}", points(tier.cost), tier.filter.describe());
         let forms = survey.and_then(|s| s.points.get(i)).copied();
         let mut detail = vec![forms_of(forms)];
-        if let Some(n) = rules.most(tier.cost, team.team.size()) {
+        let most = rules.most(tier.cost, team.team.size());
+        if let Some(n) = most.filter(|_| forms != Some(0)) {
             detail.push(format!("{n} per team"));
         }
         out.push(sentence(
@@ -578,9 +601,8 @@ pub fn team_rules(v: &V) -> El {
     .fit()
     .build(k);
     let mut out = kids![keyed(scope, "team-scope")];
-    let problems: Vec<_> = app.team.survey().iter().flat_map(|s| &s.problems).collect();
-    if !problems.is_empty() {
-        out.push(problem_list(k, &problems));
+    if let Some(survey) = app.team.survey().filter(|s| !s.problems.is_empty()) {
+        out.push(problem_list(k, &survey.problems));
     }
     out.push(section(
         v,
