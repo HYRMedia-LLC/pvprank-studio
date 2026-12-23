@@ -47,7 +47,7 @@ Show remaining HP, energy, shields, and the alternate scenarios that reverse the
 ### Team rules
 
 Studio uses one definition in **Team rules**, **Matchups**, **Balance**, **Optimize**, and the PvPRank proposal.
-Some Pokémon break a rule if no full team with all of them can obey it. With no Pokémon, the cup has no legal team.
+Some Pokémon break a rule if no full team with all of them can obey it. If the cup cannot fill a team, or no team can obey a rule, the cup has no legal team.
 Studio tests each rule by itself, for the six and for the three. Each test, but not the one for shared types, also uses the rule for species.
 A team can obey each rule alone and break two rules together. **Check roster** and `check-roster` test a full team.
 

@@ -250,14 +250,14 @@ pub fn publish(v: &V, run: &Run) -> El {
         out.push(text(message.clone()));
     }
     out.push(line(k));
+    let revision = match (&app.saved, current) {
+        (Some(saved), true) => format!("Local revision #{}", saved.id),
+        _ => "Unsaved draft".into(),
+    };
     let mut local = vec![
-        label(
-            k,
-            match (&app.saved, current) {
-                (Some(saved), true) => format!("Local revision #{}", saved.id),
-                _ => "Unsaved draft".into(),
-            },
-        ),
+        result_text(k, label(k, revision))
+            .role("status")
+            .key("local-revision"),
         spacer(),
     ];
     if proposal.is_none() && p.blocked.is_none() {
@@ -298,7 +298,10 @@ pub fn publish(v: &V, run: &Run) -> El {
                     button(k, "adopt", "Apply team rules")
                         .variant(ButtonVariant::Submit)
                         .disabled(busy)
-                        .on(|s, _| s.adopt()),
+                        .on(|s, tx| {
+                            s.adopt();
+                            focus_on(tx, "local-revision");
+                        }),
                 ),
             );
         }
@@ -326,7 +329,10 @@ pub fn publish(v: &V, run: &Run) -> El {
                         button(k, "save-for-publish", "Save revision locally")
                             .variant(ButtonVariant::Submit)
                             .disabled(app.saving || busy)
-                            .on(|s, _| s.save(false)),
+                            .on(|s, tx| {
+                                s.save(false);
+                                focus_on(tx, "local-revision");
+                            }),
                     ),
                 );
             } else if !ranked {

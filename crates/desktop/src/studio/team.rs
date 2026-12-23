@@ -387,11 +387,12 @@ impl Studio {
         }
         let shown = self.screen == Screen::Workspace && self.inspector.open && !self.details;
         let teams = [Team::Six, Team::Three];
-        let draft = self.draft();
-        let open = self.rule_section == Some(RuleSection::Team);
-        let used = teams.map(|t| t.rules(&draft) != TeamRules::default());
-        if !shown || !(open || used.contains(&true)) || self.team.surveyed.as_ref() == Some(&draft)
-        {
+        // The name changes no result, and a cup without a name is not valid.
+        let draft = Draft {
+            name: "Cup".into(),
+            ..self.draft()
+        };
+        if !shown || self.team.surveyed.as_ref() == Some(&draft) {
             return;
         }
         self.team.surveyed = Some(draft.clone());

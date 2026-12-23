@@ -31,7 +31,10 @@ pub fn overview(v: &V) -> El {
     let mut problems = vec![];
     let surveys = v.app.team.surveys.iter().flatten();
     for (team, survey) in [Team::Six, Team::Three].into_iter().zip(surveys) {
-        problems.extend(survey.problems.iter().cloned());
+        // The three are a part of the six.
+        if team == Team::Six || problems.is_empty() {
+            problems.extend(survey.problems.iter().cloned());
+        }
         let limits = team.rules(draft).limits;
         let empty = limits.iter().zip(&survey.limits).filter(|(limit, forms)| {
             **forms == 0 && limit.min.is_none() && !switched_off(draft, limit)
@@ -42,7 +45,7 @@ pub fn overview(v: &V) -> El {
             format!("{pool}: this cup has no such Pokémon.")
         }));
     }
-    if lines.is_empty() || problems.is_empty() {
+    if problems.is_empty() {
         return row;
     }
     col().w_full().children([row, problem_list(k, &problems)])

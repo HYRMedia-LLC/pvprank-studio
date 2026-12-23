@@ -131,7 +131,8 @@ pub fn rule_tools(v: &V) -> Option<El> {
                     10,
                     Some(Studio::tool_edited),
                 )
-                .disabled(app.checking);
+                .disabled(app.checking)
+                .label("Advanced rules (JSON)");
                 let (level, reset) = (
                     app.editor.draft.level_cap.to_string(),
                     advanced_json(&app.editor.draft),
@@ -148,7 +149,7 @@ pub fn rule_tools(v: &V) -> Option<El> {
                             fill(vec![(|s| &mut s.level_cap, level), (|s| &mut s.advanced_json, reset)]),
                         ),
                     ]),
-                    keyed(json.build(k), "advanced-json").label("Advanced rules"),
+                    keyed(json.build(k), "advanced-json"),
                     note(
                         k,
                         "Use and, or and not for eligibility. Set limits, factions, noSharedTypes and points for roster or selected. Clear the JSON to remove advanced rules.",

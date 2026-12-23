@@ -339,6 +339,19 @@ function checkRules(report) {
     click(4.4, "tabs/segment2")
   ], 5.4)
   assert.equal(team.element("no-team").text, "This cup has no legal team. The team needs 6 Pokémon, but the cup has 3. Change the rules first.")
+  // Matchups, the rule pane and the CLI give the same reason, also without team rules.
+  const few = "The team needs 6 Pokémon, but the cup has 3."
+  const pairs = render("board-small", [
+    open, click(2, "condition-search"), type(2.2, "paldean"), click(3, "only-paldean"), click(3.6, "run"), awaitField(4, 3),
+    click(4.4, "rules-done"), click(4.8, "tabs/segment1"), { t: 5.2, type: "move", key: "grid-shields", wait_s: 90 }
+  ], 6)
+  assert.equal(pairs.element("no-team").text, `This cup has no legal team. ${few} Change the rules first.`)
+  assert.equal(pairs.element("team-problem-0").text, "⚠  " + few)
+  assert(!pairs.element("core-pair-0"))
+  const paldean = JSON.stringify({ ...read("examples/willpower.json"), advanced: { eligibility: { tag: "paldean" } } })
+  const member = cli(["analyze", "-"], paldean).report.rows[0].id
+  assert.equal(cli(["core", "-", "--names", member], paldean).brokenRule, few)
+  assert.equal(cli(["optimize", "-"], paldean).problem, few)
   const separate = render("no-separate-types", [click(1.5, "edit-team"), click(2, "no-shared-types")], 3.4)
   assert.equal(separate.element("team-problem-0").text, "⚠  The cup does not have 6 Pokémon without a shared type.")
   const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter")]
@@ -607,6 +620,7 @@ try {
     enter(3.3, { cmd: true }), type(3.4, "B"), enter(3.6, { cmd: true, shift: true }), type(3.7, "C"),
     ...(mac ? [enter(3.9, { ctrl: true }), type(4, "D")] : [])
   ], 4.6)
+  assert(read(join(home, "text-area-keys.json")).elements.some(e => e.label === "Advanced rules (JSON)"))
   assert.equal(lines.field("advanced-json"), mac ? "{}\nAB\nC\nD" : "{}\nAB\nC")
   if (proof) render("legal", [
     ...roster, click(4.4, "roster-ids"), { t: 4.65, type: "key", name: "a", cmd: true },
@@ -678,6 +692,8 @@ try {
     click(3, "never-ban-add"), click(3.3, "max-edits-trigger"), click(3.7, "option2"), click(4.2, "optimize"), awaitSearch(4.6, "search-outcome")
   ], 5.2)
   assert(options.element("search-outcome").text.startsWith(`${limited.tested.toLocaleString("en-US")} alternatives tested.`))
+  // The focus moves to the result when the button of an action goes away.
+  assert(options.element("search-outcome").focused)
   const shields = cli(["shields", original]).balances
   assert.deepEqual(shields[1], base.report.balance)
   const threat = base.report.threats[0].id
@@ -696,6 +712,7 @@ try {
   stopped.has("Complete", "Test changes")
   assert(stopped.element("try-0"))
   assert(!stopped.element("stop-search"))
+  assert(stopped.element("search-outcome").focused)
   const edited = { ...base.draft, shadows: false }
   const after = cli(["analyze", "-"], JSON.stringify(edited)).report
   const tested = render("test-edited", [
@@ -723,7 +740,19 @@ try {
   prepared.has("Complete", "Sign in with Discord")
   assert(!prepared.element("adopt"))
   assert(!prepared.element("pvprank-stage"))
+  assert(prepared.element("local-revision").focused)
   assert.deepEqual(cli(["history"])[0].draft, previewRules.draft)
+  // Space presses the control with the focus. It must not press a control that has no part in the action.
+  const tried = [
+    click(1.6, "tabs/segment3"), click(2.1, "optimize"), awaitSearch(2.6, "search-outcome"), press(2.9, " "),
+    click(3.2, "try-0"), awaitField(3.6, trial.rows.length), press(4, " ")
+  ]
+  const applied = render("trial-focus", tried, 4.6)
+  applied.has("Draft comparison")
+  assert(applied.element("balance-title").focused)
+  const keptTrial = render("trial-saved", [...tried, click(4.4, "save-trial"), { t: 4.8, type: "move", key: "trial-saved", wait_s: 30 }, press(5.2, " ")], 5.8)
+  assert(keptTrial.element("trial-saved").focused)
+  assert(!keptTrial.element("rule-sheet"))
   const open = { ...base.draft, name: "Untitled cup", types: [], bans: [] }
   const unrestricted = cli(["analyze", "-"], JSON.stringify(open)).report
   assert.equal(unrestricted.rows.length, 1510)

@@ -311,6 +311,20 @@ pub fn type_name(k: &Kit, ty: &str) -> El {
     ])
 }
 
+/// Text that takes the focus when the control that made it goes away. Tab and a click skip it, and
+/// Space does nothing on it.
+pub fn result_text(k: &Kit, el: El) -> El {
+    el.focusable(true)
+        .keyboard_focus_only()
+        .tab_index(-1)
+        .focus_ring(2.0, 1.0, k.c.border_focus)
+}
+
+/// Moves the focus to the element `key`, with a ring if the keyboard has the focus.
+pub fn focus_on(tx: &mut Tx, key: &str) {
+    tx.focus(key, tx.focus_visible());
+}
+
 // ---- Controls -----------------------------------------------------------------------------
 
 pub fn button<'a>(k: &'a Kit, key: &str, label: impl Into<String>) -> Btn<'a> {

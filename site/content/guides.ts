@@ -189,7 +189,7 @@ export const guides: Guide[] = [
         steps: [
           "In **Matchups**, tick up to three Pokémon. For two or three, the **Best of** row shows the best result of the core against each opponent.",
           "Read **Core** below the grid. It lists the open opponents, which no member beats, and counts them at each shield count.",
-          "Under **Beat the most of them**, select a Pokémon to add it to the core. Without a core, select one of the pairs with the fewest open opponents. Studio leaves out Pokémon that break one of your team rules, and tells you when a core breaks a rule. It tests each rule by itself, so use **Check roster** for the full team.",
+          "Under **Beat the most of them**, select a Pokémon to add it to the core. Without a core, select one of the pairs with the fewest open opponents. Studio leaves out Pokémon that break one of your team rules, and tells you when a core breaks a rule or the cup has no legal team. It tests each rule by itself, so use **Check roster** for the full team.",
           "Select **Show less** to see more rows of the grid. Select **Show more** to see the advice again."
         ],
         note: "Each number is one battle between two Pokémon. It is not a team win rate."
@@ -378,7 +378,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Test changes offline",
-        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, the effect of each edit, and the stop reason. Add `--max-edits`, `--never-ban`, or `--keep-shadows` to limit the search. Use `shields` to get the balance at 0, 1, and 2 shields. Use `core` with `--names` to list the opponents that a core does not beat. Use `prepare-pvprank` to check the rules locally without sending a draft.",
+        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, the effect of each edit, and the stop reason. If the cup has no legal team, `problem` tells you why. Add `--max-edits`, `--never-ban`, or `--keep-shadows` to limit the search. Use `shields` to get the balance at 0, 1, and 2 shields. Use `core` with `--names` to list the opponents that a core does not beat. Use `prepare-pvprank` to check the rules locally without sending a draft.",
         code: "./pvprank-studio optimize examples/willpower.json > trials.json\n./pvprank-studio prepare-pvprank examples/willpower.json"
       }
     ]

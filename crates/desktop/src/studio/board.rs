@@ -237,15 +237,17 @@ impl Studio {
         (ids, unknown)
     }
 
-    /// Shows the forms of the pasted list on one side.
+    /// Shows the forms of the pasted list on one side. The names without a form stay in the search.
     pub fn show_listed(&mut self, side: Side) {
-        let (ids, _) = self.board_listed();
+        let (ids, unknown) = self.board_listed();
         if ids.is_empty() {
             return;
         }
         self.pick_board(side, Some(Pick::Custom(ids)));
         self.keep_core();
-        set_text(&mut self.board.search, "");
+        // The last comma keeps the names a list.
+        let rest: String = unknown.iter().map(|name| format!("{name}, ")).collect();
+        set_text(&mut self.board.search, &rest);
     }
 
     /// Pastes text with line breaks as a list. Returns whether it pasted the text.
@@ -448,6 +450,9 @@ mod tests {
         assert_eq!(s.board_listed().1, ["Zzyzx"]);
         s.show_listed(Side::Group);
         assert_eq!(s.board_side(Side::Group), [4, 5, 6]);
-        assert!(s.board.search.text.is_empty());
+        assert_eq!(s.board.search.text, "Zzyzx, ");
+        assert_eq!(s.board_listed(), (vec![], vec!["Zzyzx".into()]));
+        s.show_listed(Side::Group);
+        assert_eq!(s.board_side(Side::Group), [4, 5, 6]);
     }
 }

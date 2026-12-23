@@ -8,6 +8,7 @@ It uses the same [analysis](ANALYSIS.md) and [simulation](SIMULATION.md) as a ma
 The desktop **Test changes** command and the CLI `optimize` command use the same local search.
 Each command ranks the current draft first. If all three [targets](ANALYSIS.md#quick-balance-targets)
 are met, the search stops. If no team can obey one of the [team rules](ANALYSIS.md#team-rules), or the cup has too few Pokémon, no search starts.
+The CLI gives the stop reason `noRoster` and tells why in `problem`.
 Each result has enough Pokémon for a team, and for the minimum and maximum limits. It counts species if a team can use each species one time.
 Point budgets, factions and shared types are not part of the check of a result. No team rule changes a measure.
 

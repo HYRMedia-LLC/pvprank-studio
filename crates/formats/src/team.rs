@@ -147,6 +147,13 @@ pub struct Survey {
     pub problems: Vec<String>,
 }
 
+/// Why a cup with `all` Pokémon, or species, cannot fill `team`.
+pub(crate) fn too_few(team: Team, all: usize, species: bool) -> Option<String> {
+    let size = usize::from(team.size());
+    let unit = if species { "species" } else { "Pokémon" };
+    (all < size).then(|| format!("The team needs {size} {unit}, but the cup has {all}."))
+}
+
 /// The problems of both teams for the forms `ids` of a cup. With one problem, no team is legal.
 /// Each rule is tested alone.
 pub fn problems(draft: &Draft, ids: &[String]) -> Result<Vec<String>, String> {
@@ -191,12 +198,9 @@ fn survey_of(draft: &Draft, team: Team, ids: &[String]) -> Result<Survey, String
     };
     let count = |forms: &[usize]| distinct(&mut forms.iter().map(|i| (*i, 0.0))).len();
     let all = count(&(0..field.len()).collect::<Vec<_>>());
-    let full = all >= size;
-    if !full {
-        let unit = if unique_dex { "species" } else { "Pokémon" };
-        let problem = format!("The team needs {size} {unit}, but the cup has {all}.");
-        survey.problems.push(problem);
-    }
+    let few = too_few(team, all, unique_dex);
+    let full = few.is_none();
+    survey.problems.extend(few);
     for limit in &rules.limits {
         let (inside, outside): (Vec<_>, Vec<_>) =
             (0..field.len()).partition(|i| limit.filter.matches(gm, &field[*i]));

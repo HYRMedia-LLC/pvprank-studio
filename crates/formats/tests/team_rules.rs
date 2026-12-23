@@ -70,20 +70,25 @@ fn the_messages_agree_with_each_possible_team() {
     let all = eligible(&open).unwrap();
     let mut random = Random(4242);
     let (mut possible, mut impossible) = (0, 0);
-    for _ in 0..40 {
+    // A cup with fewer than six forms cannot fill a team.
+    for size in [8; 40].into_iter().chain((3..=7).cycle().take(25)) {
         let mut ids: Vec<String> = vec![];
-        while ids.len() < 8 {
+        while ids.len() < size {
             let id = &all[random.below(all.len())];
             let shadow = format!("{id}_shadow");
             for id in [id, &shadow] {
-                if ids.len() < 8 && all.contains(id) && !ids.contains(id) {
+                if ids.len() < size && all.contains(id) && !ids.contains(id) {
                     ids.push(id.clone());
                 }
             }
         }
         let forms: Vec<_> = ids.iter().map(|id| json!({"form": id})).collect();
         for (size, key) in [(6, "roster"), (3, "selected")] {
-            let rules = random.rules(size, &ids);
+            let rules = match ids.len() {
+                // These cups have no team rules in a third of the cases.
+                3..=7 if random.below(3) == 0 => json!({}),
+                _ => random.rules(size, &ids),
+            };
             let mut draft = open.clone();
             draft.advanced =
                 serde_json::from_value(json!({"eligibility": {"or": forms}, key: rules})).unwrap();
