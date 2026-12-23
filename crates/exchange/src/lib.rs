@@ -98,7 +98,7 @@ fn rulesheet(
         ## Pokémon that can enter\n\n{}\n{}{}{details}\
         ## Studio data\n\n\
         Revision {revision}  \nSnapshot SHA-256 `{DATA_SHA256}`  \nEngine `{ENGINE}`\n\n\
-        These are the exact rules. The move overrides and the shields affect the simulation only.\n\n\
+        These are the exact rules. The shields change only the matchups. The move overrides change the local ranking, and PvPRank does not use them.\n\n\
         ```json\n{json}\n```\n",
         plain(&draft.name),
         draft.level_cap,
@@ -119,9 +119,14 @@ fn summary(draft: &Draft, report: &Report) -> String {
         Some(cup) => format!("the `{cup}` ranking of PvPRank at {} CP", draft.cp),
         None => "the ranking that PvPRank gives a custom format with these rules".into(),
     };
+    let fixed = if draft.moves.is_empty() {
+        ""
+    } else {
+        ", but with your fixed moves. PvPRank does not use them, so its ranks can differ"
+    };
     let mut text = format!(
         "## Official ranking\n\n\
-        This is {source}. It combines leads, closers, switches, chargers, attackers and consistency. \
+        This is {source}{fixed}. It combines leads, closers, switches, chargers, attackers and consistency. \
         It has {} of the {} eligible forms. The official method leaves the others out.\n\n",
         report.rankings.overall.len(),
         report.rows.len(),

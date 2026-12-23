@@ -285,11 +285,26 @@ pub fn find(text: &str) -> Vec<Filter> {
     if query.is_empty() {
         return vec![];
     }
-    let starts = |words: &str, q: &str| words.split([' ', '-']).any(|word| word.starts_with(q));
     ALL.iter()
-        .filter(|(words, _)| query.iter().all(|q| starts(words, q)))
+        .filter(|(words, _)| has_words(words, &query))
         .map(|(_, filter)| filter.clone())
         .collect()
+}
+
+fn has_words(words: &str, query: &[&str]) -> bool {
+    let starts = |q: &&str| words.split([' ', '-']).any(|word| word.starts_with(*q));
+    query.iter().all(starts)
+}
+
+/// The Shadow and Mega groups that have all the words of `text`. A team rule can count them. The
+/// conditions of a cup do not need them, because the cup has a switch for each.
+pub fn find_forms(text: &str) -> Vec<Filter> {
+    let text = text.to_lowercase();
+    let query: Vec<_> = text.split_whitespace().collect();
+    let groups = ["shadow", "mega"].map(|tag| Filter::Tag(tag.into()));
+    let mut groups = groups.to_vec();
+    groups.retain(|f| !query.is_empty() && has_words(&f.describe().to_lowercase(), &query));
+    groups
 }
 
 #[cfg(test)]
@@ -360,6 +375,13 @@ mod tests {
         assert_eq!(find("ultra b"), [Filter::Tag("ultrabeast".into())]);
         assert_eq!(find("fire")[0], Filter::Type("fire".into()));
         assert!(find("fire").contains(&Filter::MoveType("fire".into())));
+        let tag = |name: &str| vec![Filter::Tag(name.into())];
+        assert_eq!(find_forms("shadow"), tag("shadow"));
+        assert_eq!(
+            (find_forms("mega"), find_forms("Primal")),
+            (tag("mega"), tag("mega"))
+        );
+        assert!(find_forms(" ").is_empty() && find_forms("shadow ball").is_empty());
         assert!(find(" ").is_empty() && find("151-1").is_empty());
         for (_, choices) in choices() {
             assert!(choices.iter().all(|c| c.kind() == choices[0].kind()));

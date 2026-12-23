@@ -57,9 +57,10 @@ pub struct Board {
     others: [Option<Matrix>; 3],
     report: Option<Arc<Report>>,
     loading: bool,
-    /// The team rules of `advanced` for the forms of the run.
+    /// The team rules for the forms of the run.
     pub rules: Part,
-    advanced: Option<Advanced>,
+    /// What `rules` comes from. A member of a core is a row of this report.
+    ruled: Option<(Arc<Report>, Option<Advanced>)>,
 }
 
 impl Default for Board {
@@ -79,7 +80,7 @@ impl Default for Board {
             report: None,
             loading: false,
             rules: Part::default(),
-            advanced: None,
+            ruled: None,
         }
     }
 }
@@ -273,12 +274,20 @@ impl Studio {
             self.board.core.retain(known);
         }
         let advanced = &self.editor.draft.advanced;
-        if self.tab == Tab::Matchups && (!same || self.board.advanced != *advanced) {
-            self.board.advanced.clone_from(advanced);
+        let ruled = self
+            .board
+            .ruled
+            .as_ref()
+            .is_some_and(|(report, of)| Arc::ptr_eq(report, &run.report) && of == advanced);
+        if self.tab == Tab::Matchups && !ruled {
             let draft = run.draft.clone().with_team_rules(&self.editor.draft);
             let ids: Vec<_> = run.report.rows.iter().map(|row| row.id.clone()).collect();
-            // Each form of a report has its data, so this cannot fail.
-            self.board.rules = Part::new(&draft, &ids).unwrap_or_default();
+            let rules = Part::new(&draft, &ids);
+            self.board.ruled = Some((run.report.clone(), advanced.clone()));
+            self.board.rules = rules.unwrap_or_else(|e| {
+                self.error = e;
+                Part::default()
+            });
         }
         let opened = self.tab == Tab::Matchups || self.details && !self.opponent.is_empty();
         if !opened || self.board.loading || self.job.is_some() || !self.board.error.is_empty() {
@@ -362,6 +371,43 @@ mod tests {
         s.sort_board(Sort::Against(id));
         let back = s.board_rows();
         assert_eq!(rows.iter().rev().copied().collect::<Vec<_>>(), back);
+    }
+
+    #[test]
+    fn the_team_rules_follow_a_run_that_ends_on_another_tab() {
+        let mut s = with_run();
+        let dark = serde_json::json!({"filter": {"type": "dark"}, "max": 1});
+        s.editor.draft.advanced =
+            serde_json::from_value(serde_json::json!({"roster": {"limits": [dark]}})).unwrap();
+        let dark = |s: &Studio| {
+            let rows = s.run.as_ref().unwrap().report.rows.iter().enumerate();
+            let dark = rows.filter(|(_, row)| row.types.iter().any(|t| t == "dark"));
+            dark.map(|(i, _)| i).collect::<Vec<_>>()
+        };
+        let follow = |s: &mut Studio, tab| {
+            s.tab = tab;
+            s.board.loading = true;
+            s.follow_board();
+        };
+        follow(&mut s, Tab::Matchups);
+        assert!(s.board.rules.broken(&dark(&s)[..2]).is_some());
+        // The next run has other forms, and ends while the tab is closed.
+        let mut draft = Draft::default();
+        (draft.megas, draft.shadows) = (true, false);
+        let report = Arc::new(studio_analysis::analyze(&draft).unwrap());
+        s.run = Some(Run {
+            draft,
+            report,
+            time: String::new(),
+        });
+        follow(&mut s, Tab::Rankings);
+        follow(&mut s, Tab::Matchups);
+        let rows = s.run.as_ref().unwrap().report.rows.len();
+        let dark = dark(&s);
+        for i in (0..rows).filter(|i| *i != dark[0]) {
+            let clash = dark.contains(&i);
+            assert_eq!(s.board.rules.broken(&[dark[0], i]).is_some(), clash, "{i}");
+        }
     }
 
     #[test]

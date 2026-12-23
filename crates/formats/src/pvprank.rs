@@ -381,6 +381,9 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
         ));
     }
     let mut notes = vec![];
+    if !draft.moves.is_empty() {
+        notes.push("PvPRank does not use your fixed moves, so its ranks can differ from the ranks in Studio.".into());
+    }
     let mut bans = draft.bans.clone();
     if advanced.eligibility.is_some() {
         let open = Conditions::default().apply(draft);

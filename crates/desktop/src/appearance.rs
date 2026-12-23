@@ -1,4 +1,4 @@
-use rune::oklch;
+use rune::{Shadow, oklch};
 use rune_kit::{CheckboxColors, Kit, PaletteSeed, SwitchLook};
 
 use crate::studio::Appearance;
@@ -47,6 +47,12 @@ fn legible(kit: &mut Kit) {
     kit.c.layer_04 = edge;
     kit.c.border_weak = edge;
     kit.c.border_strong = edge;
+    let ring = Shadow {
+        spread: 1.0,
+        color: edge,
+        ..Shadow::default()
+    };
+    kit.elevation = kit.elevation.clone().with_input([ring]);
     kit.c.text_faint = kit.c.text_muted;
     kit.c.pressed = kit.c.text_base.alpha(if kit.dark { 0.1 } else { 0.08 });
     kit.metrics.switch_look = Some(SwitchLook {
@@ -82,7 +88,9 @@ mod tests {
     #[test]
     fn controls_and_small_text_are_legible_in_each_theme() {
         for theme in [Appearance::Light, Appearance::Dark, Appearance::Catppuccin] {
-            let c = kit(theme, false).c;
+            let kit = kit(theme, false);
+            let c = &kit.c;
+            let field = kit.elevation.input()[0].color;
             for (name, surface) in [("page", c.page), ("workspace", c.bg_base)] {
                 let selected = over(c.pressed, surface);
                 let switch = over(c.layer_04, surface);
@@ -92,6 +100,7 @@ mod tests {
                     ("switch track, on", c.bg_accent, surface, 3.0),
                     ("check box", c.border_weak, surface, 3.0),
                     ("check mark", c.bg_base, c.bg_accent, 3.0),
+                    ("text field edge", field, surface, 3.0),
                     ("selected edge", c.border_strong, surface, 3.0),
                     (
                         "focus ring on a selected row",

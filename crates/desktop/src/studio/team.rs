@@ -3,7 +3,7 @@
 use rune::TextEdit;
 use rune_kit::NumberFieldState;
 use std::sync::Arc;
-use studio_formats::conditions::find;
+use studio_formats::conditions::{find, find_forms};
 use studio_formats::quick_add::NameMatch;
 use studio_formats::team::{Survey, Team, survey};
 use studio_formats::{Draft, Filter, Limit, PointValue, TeamRules};
@@ -109,9 +109,12 @@ fn listed(names: Arc<Vec<NameMatch>>) -> (Vec<Filter>, Vec<String>) {
         match name.form() {
             Ok(id) => filters.push(by_id(id)),
             Err(_) => {
-                let mut groups = find(&name.text).into_iter();
-                let group = groups.find(|f| f.describe().eq_ignore_ascii_case(&name.text));
-                match group {
+                let same = |f: &Filter| {
+                    let tag = matches!(f, Filter::Tag(tag) if tag.eq_ignore_ascii_case(&name.text));
+                    tag || f.describe().eq_ignore_ascii_case(&name.text)
+                };
+                let mut groups = find_forms(&name.text).into_iter().chain(find(&name.text));
+                match groups.find(same) {
                     Some(group) => filters.push(group),
                     None => unknown.push(name.text.clone()),
                 }
@@ -445,6 +448,10 @@ mod tests {
         );
         s.add_team_choices(&choices);
         assert_eq!(s.team.search.text, "zzyzx, ");
+        set_text(&mut s.team.search, "Shadow, mega");
+        let tags = ["shadow", "mega"].map(|tag| Filter::Tag(tag.into()));
+        assert_eq!(s.team.listed(), (tags.to_vec(), vec![]));
+        set_text(&mut s.team.search, "zzyzx, ");
         assert_eq!(s.team.listed(), (vec![], unknown));
     }
 

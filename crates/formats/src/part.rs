@@ -1,6 +1,6 @@
 //! Whether some Pokémon can be a part of a legal team.
 
-use super::roster::over;
+use super::roster::{fits, over};
 use super::{Draft, eligibility, snapshot, team::Team};
 use pvpoke_rust::damage::Type;
 
@@ -13,11 +13,15 @@ enum Test {
     },
     /// The members fit one of the lists.
     OneOf(Vec<Vec<bool>>),
-    /// The members and the cheapest other Pokémon cost `budget` or less.
+    /// The members and the cheapest other Pokémon cost `budget` or less. `order` has the forms
+    /// from the lowest cost.
     Cost {
         costs: Vec<f64>,
+        order: Vec<usize>,
         budget: f64,
         size: usize,
+        /// A team can have one form of each species.
+        species: bool,
     },
     Species,
     Types,
@@ -49,6 +53,7 @@ impl Part {
             types: forms.iter().map(|p| p.data.types).collect(),
             rules: vec![],
         };
+        let species = teams[0].1.unique_dex;
         for (team, rules) in teams {
             let size = usize::from(team.size());
             let mut add = |words: String, test| {
@@ -77,10 +82,7 @@ impl Part {
                 }
             }
             if !rules.factions.is_empty() {
-                let fits = |types: &Vec<String>| {
-                    let has = |t: &Type| types.iter().any(|name| name == t.as_str());
-                    forms.iter().map(|p| p.data.types.iter().any(has)).collect()
-                };
+                let fits = |types: &Vec<String>| forms.iter().map(|p| fits(types, p)).collect();
                 let lists = rules.factions.iter().map(fits).collect();
                 add(
                     "The whole team must fit one faction.".into(),
@@ -88,20 +90,26 @@ impl Part {
                 );
             }
             if let Some(budget) = rules.budget {
-                let costs = forms.iter().map(|p| rules.cost(gm, p)).collect();
+                let costs: Vec<_> = forms.iter().map(|p| rules.cost(gm, p)).collect();
+                let mut order: Vec<_> = (0..costs.len()).collect();
+                order.sort_by(|a, b| costs[*a].total_cmp(&costs[*b]));
                 let words = format!("The team can cost {}.", super::points(budget));
-                let budget = budget.value();
-                add(
-                    words,
-                    Test::Cost {
-                        costs,
-                        budget,
-                        size,
-                    },
-                );
+                let test = Test::Cost {
+                    costs,
+                    order,
+                    budget: budget.value(),
+                    size,
+                    // The three are a part of the six.
+                    species: species || rules.unique_dex,
+                };
+                add(words, test);
             }
         }
         Ok(part)
+    }
+
+    fn one_species(&self, a: usize, b: usize) -> bool {
+        self.dex[a] > 0 && self.dex[a] == self.dex[b]
     }
 
     /// A rule that no team with all of `members` can obey, in words. A member is a position in the
@@ -116,17 +124,24 @@ impl Part {
             Test::OneOf(lists) => !lists.iter().any(|fits| members.iter().all(|i| fits[*i])),
             Test::Cost {
                 costs,
+                order,
                 budget,
                 size,
+                species,
             } => {
-                let cheapest = costs.iter().copied().fold(f64::INFINITY, f64::min);
-                let others = size.saturating_sub(members.len()) as f64 * cheapest;
-                over(
-                    members.iter().map(|i| costs[*i]).sum::<f64>() + others,
-                    *budget,
-                )
+                let mut team = members.to_vec();
+                for form in order {
+                    if team.len() >= *size {
+                        break;
+                    }
+                    let same = |i: &usize| i == form || *species && self.one_species(*i, *form);
+                    if !team.iter().any(same) {
+                        team.push(*form);
+                    }
+                }
+                over(team.iter().map(|i| costs[*i]).sum(), *budget)
             }
-            Test::Species => pair(&|a, b| self.dex[a] > 0 && self.dex[a] == self.dex[b]),
+            Test::Species => pair(&|a, b| self.one_species(a, b)),
             Test::Types => pair(&|a, b| {
                 let mut own = self.types[a].iter();
                 own.any(|t| *t != Type::None && self.types[b].contains(t))
@@ -204,6 +219,12 @@ mod tests {
         let points = json!([{"cost": 6, "filter": {"baseForm": "medicham"}}]);
         let budget = |n| six(json!({"budget": n, "floor": 1, "points": points.clone()}));
         assert_eq!(broken(budget(11), &[2, 0]), None);
+        // One Pokémon without a cost can be in the team one time only.
+        let free = json!([{"cost": 0, "filter": {"form": "annihilape"}},
+            {"cost": 6, "filter": {"baseForm": "medicham"}}]);
+        let free = |n| six(json!({"budget": n, "floor": 1, "points": free.clone()}));
+        assert_eq!(broken(free(10), &[2]), None);
+        assert!(broken(free(9), &[2]).is_some());
         assert_eq!(
             broken(budget(10), &[2, 0]).unwrap(),
             "The team can cost 10 points."

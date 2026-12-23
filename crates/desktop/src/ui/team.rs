@@ -2,7 +2,7 @@
 
 use rune::{El, col, row, spacer};
 use rune_kit::{ButtonVariant, Checkbox, ControlSize, NumberField, NumberFieldState, Switch};
-use studio_formats::conditions::find;
+use studio_formats::conditions::{find, find_forms};
 use studio_formats::team::Team;
 use studio_formats::{Filter, TeamRules, points, range};
 
@@ -76,13 +76,18 @@ fn amount(v: &V, key: &str, state: &NumberFieldState, amount: Amount, label: &st
 }
 
 /// A rule in words, with its count and its remove button. A press opens or closes its editor.
-fn sentence(v: &V, key: &str, item: TeamItem, words: String, detail: String) -> El {
+/// The line of a rule. `empty` marks a rule that counts no Pokémon of the cup.
+fn sentence(v: &V, key: &str, item: TeamItem, words: String, detail: String, empty: bool) -> El {
     let (app, k) = (v.app, v.k);
     let open = app.team.open == Some(item);
-    let texts = col().grow(1.0).shrink().min_w(0.0).gap(2.0).children([
-        label(k, words.clone()),
-        note(k, detail.clone()).max_lines(2),
-    ]);
+    let below = note(k, detail.clone()).max_lines(2);
+    let below = if empty {
+        below.color(k.c.warning.fg)
+    } else {
+        below
+    };
+    let texts = col().grow(1.0).shrink().min_w(0.0).gap(2.0);
+    let texts = texts.children([label(k, words.clone()), below]);
     let press = move |s: &mut Studio, _: &mut Tx| s.open_team_item((!open).then_some(item));
     let mark = note_at(k, if open { "⌄" } else { "›" }, 15.0).w(12.0);
     center().key(format!("{key}-row")).children([
@@ -168,7 +173,10 @@ fn suggestions(v: &V) -> Vec<(String, Vec<Filter>)> {
     let of = |kind| found.iter().filter(move |f| starts(f) == kind).cloned();
     let pokemon = super::quick_add::matching(app, text);
     let pokemon = pokemon.iter().map(|p| by_id(p.id.clone()));
-    let all = of(Some(false)).take(FOUND).chain(pokemon.take(FOUND));
+    let all = find_forms(text)
+        .into_iter()
+        .chain(of(Some(false)).take(FOUND));
+    let all = all.chain(pokemon.take(FOUND));
     let all = all.chain(of(Some(true)).chain(of(None)).take(FOUND));
     all.filter(|f| !there.contains(f))
         .map(|f| (f.describe(), vec![f]))
@@ -317,7 +325,12 @@ fn limit_range(v: &V, i: usize, rules: &TeamRules) -> El {
 
 /// The number of forms in a rule, with a mark until the count is known.
 fn forms_of(n: Option<usize>) -> String {
-    format!("{} forms", n.map_or("…".into(), count))
+    match n {
+        None => "… forms".into(),
+        Some(0) => "No Pokémon in this cup".into(),
+        Some(1) => "1 form".into(),
+        Some(n) => format!("{} forms", count(n)),
+    }
 }
 
 fn limits(v: &V, rules: &TeamRules) -> El {
@@ -342,7 +355,23 @@ fn limits(v: &V, rules: &TeamRules) -> El {
         if limit.name.as_ref().is_some_and(|name| *name != pool) {
             detail = format!("{pool}  ·  {detail}");
         }
-        out.push(sentence(v, &format!("limit-{i}"), item, words, detail));
+        // The switches of the cup explain a limit on a group that is off.
+        let draft = &app.editor.draft;
+        let off = |f: &Filter| match f {
+            Filter::Tag(tag) if tag == "mega" => !draft.megas,
+            Filter::Tag(tag) if tag == "shadow" => !draft.shadows,
+            _ => false,
+        };
+        let groups = limit.filter.alternatives().unwrap_or_default();
+        let empty = forms == Some(&0) && !groups.iter().any(off);
+        out.push(sentence(
+            v,
+            &format!("limit-{i}"),
+            item,
+            words,
+            detail,
+            empty,
+        ));
         if app.team.open == Some(item) {
             let mut body = vec![limit_range(v, i, rules), chips(v, &limit.filter)];
             if limit.filter.alternatives().is_some() {
@@ -393,7 +422,8 @@ fn costs(v: &V, rules: &TeamRules) -> El {
     for (i, tier) in rules.points.iter().enumerate() {
         let item = TeamItem::Cost(i);
         let words = format!("{}: {}", points(tier.cost), tier.filter.describe());
-        let mut detail = vec![forms_of(survey.and_then(|s| s.points.get(i)).copied())];
+        let forms = survey.and_then(|s| s.points.get(i)).copied();
+        let mut detail = vec![forms_of(forms)];
         if let Some(n) = rules.most(tier.cost, team.team.size()) {
             detail.push(format!("{n} per team"));
         }
@@ -403,6 +433,7 @@ fn costs(v: &V, rules: &TeamRules) -> El {
             item,
             words,
             detail.join("  ·  "),
+            forms == Some(0),
         ));
         if team.open == Some(item) {
             let mut body = vec![
@@ -483,7 +514,14 @@ fn factions(v: &V, rules: &TeamRules) -> El {
             .map(|t| title(t))
             .collect::<Vec<_>>()
             .join(", ");
-        out.push(sentence(v, &format!("faction-{i}"), item, name, detail));
+        out.push(sentence(
+            v,
+            &format!("faction-{i}"),
+            item,
+            name,
+            detail,
+            false,
+        ));
         if open == Some(item) {
             out.push(opened(
                 v,

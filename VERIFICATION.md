@@ -29,6 +29,7 @@ The test ranks a changed draft from **Balance**. It checks the three target rang
 It applies a candidate with more than three edits and checks the result against the CLI.
 It adds a condition and compares the number of forms with the CLI. It writes a limit as a sentence and changes the level cap.
 It compares a cell of the matchup grid with the CLI matrix, and the open opponents of a core with the CLI command `core`.
+It checks that the partners obey a team limit, also after a run that ends on another tab.
 It stops a second search during a run and checks that completed trials remain available.
 It checks that the optimizer stops without edits when Gymbreakers meets all three targets.
 The [parity tests](crates/analysis/tests/parity.rs) calculate ten rankings that PvPRank publishes. Each of the 70 files must be equal byte for byte.

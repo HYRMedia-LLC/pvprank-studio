@@ -87,6 +87,12 @@ pub struct RosterCheck {
     pub violations: Vec<String>,
 }
 
+/// Whether a Pokémon has one of the `types` of a faction.
+pub(super) fn fits(types: &[String], p: &Pokemon<'_>) -> bool {
+    let has = |t: &Type| types.iter().any(|name| name == t.as_str());
+    p.data.types.iter().any(has)
+}
+
 /// Whether a sum of costs is over the budget. A sum of decimal costs has a small rounding error.
 pub(super) fn over(points: f64, budget: f64) -> bool {
     points - budget > 8.0 * f64::EPSILON * points
@@ -232,14 +238,10 @@ impl TeamRules {
             }
         }
         if !self.factions.is_empty()
-            && !self.factions.iter().any(|faction| {
-                members.iter().all(|p| {
-                    p.data
-                        .types
-                        .iter()
-                        .any(|t| faction.iter().any(|name| name == t.as_str()))
-                })
-            })
+            && !self
+                .factions
+                .iter()
+                .any(|faction| members.iter().all(|p| fits(faction, p)))
         {
             violations.push(format!(
                 "The {label} ({}) must fit one faction. The options are {}.",

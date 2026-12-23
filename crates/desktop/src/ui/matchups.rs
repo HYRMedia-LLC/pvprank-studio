@@ -258,6 +258,12 @@ impl Grid<'_> {
                 .h(ROW)
                 .items_center()
                 .justify_center()
+                .radius(4.0)
+                // The arrow keys keep their column when they cross the diagonal.
+                .role("img")
+                .label(format!("{} against itself, no battle", rows[a].name))
+                .focusable(true)
+                .tab_index(-1)
                 .child(note(k, "–"));
         }
         let Some(matrix) = self.matrix else {
@@ -434,7 +440,8 @@ impl Grid<'_> {
     }
 
     fn view(&self) -> El {
-        let mut rows = vec![self.header()];
+        // The space keeps the focus ring of the first row below the header.
+        let mut rows = vec![self.header(), el().h(3.0)];
         rows.extend(self.rows.iter().enumerate().map(|(i, &a)| self.row(i, a)));
         rows.extend(self.core_row());
         let width = FIXED + self.name_width() + CELL * self.opponents.len() as f32;

@@ -1,7 +1,7 @@
 //! The team rules as a designer edits them, and what they do to the field of the cup.
 
 use super::conditions::{any, joined};
-use super::roster::{over, tidy};
+use super::roster::{self, over, tidy};
 use super::{
     Advanced, Draft, Filter, PointRule, PointValue, TeamRules, eligibility, eligible, points,
     snapshot,
@@ -173,8 +173,8 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
         cheapest.into_values().collect::<Vec<_>>()
     };
     for limit in &rules.limits {
-        let mut matching = (0..field.len()).filter(|i| limit.filter.matches(gm, &field[*i]));
-        let forms: Vec<_> = matching.by_ref().map(|i| (i, 0.0)).collect();
+        let matching = (0..field.len()).filter(|i| limit.filter.matches(gm, &field[*i]));
+        let forms: Vec<_> = matching.map(|i| (i, 0.0)).collect();
         survey.limits.push(forms.len());
         let found = distinct(&mut forms.into_iter()).len();
         let least = usize::from(limit.min.unwrap_or(0));
@@ -219,11 +219,7 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
         }
     }
     let fits = |types: &Vec<String>| {
-        let has = |p: &pvpoke_rust::pokemon::Pokemon<'_>| {
-            let mut own = p.data.types.iter();
-            own.any(|t| types.iter().any(|name| name == t.as_str()))
-        };
-        let forms = (0..field.len()).filter(|i| has(&field[*i]));
+        let forms = (0..field.len()).filter(|i| roster::fits(types, &field[*i]));
         distinct(&mut forms.map(|i| (i, 0.0))).len() >= size
     };
     if !rules.factions.is_empty() && !rules.factions.iter().any(fits) {

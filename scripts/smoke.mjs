@@ -99,7 +99,8 @@ function checkCreation() {
   ], 4, fresh)
   created.has("Harbor Cup", "Complete", "501", "Cup rules")
   assert(created.element("species-search") && !created.element("choose-water"))
-  const community = render("community", [click(0.5, "bundled-gymbreakers")], 2.5, fresh)
+  const gymbreakers = cli(["analyze", "-"], JSON.stringify(cli(["community", "gymbreakers"]))).report.rows.length
+  const community = render("community", [click(0.5, "bundled-gymbreakers"), awaitField(1, gymbreakers)], 2.5, fresh)
   community.has("Complete", "Cup rules", "Local draft")
   assert(!community.element("create-format"))
   const duplicate = render("duplicate", [click(1.5, "duplicate"), awaitField(2, 334)], 3)
@@ -370,6 +371,17 @@ function checkMatchups(base) {
   const rule = limited(`${a.id}, ${b.id}`).brokenRule
   assert.equal(rule, "Dark: at most 1.")
   render("board-broken", [...limit, ...ticks, click(5, "grid-tick-" + b.id)], 5.8).has("No team can have this core. " + rule)
+  // The next run has other forms, and ends while Matchups is closed.
+  const megas = { ...read("examples/willpower.json"), advanced: limits, megas: true }
+  const more = cli(["core", "-", "--names", a.id, "--top", "12"], JSON.stringify(megas)).partners.slice(0, 3)
+  const field = cli(["analyze", "-"], JSON.stringify(megas)).report.rows
+  const last = render("board-rerun", [...limit, click(4.2, "tabs/segment0"), click(4.6, "rules-done"), click(5, "megas"), click(5.4, "run"),
+    awaitField(5.8, field.length), click(6.2, "tabs/segment1"), { t: 6.6, type: "move", key: "grid-shields", wait_s: 90 }, click(7, "grid-tick-" + a.id)], 8)
+  assert(more.length > 0)
+  for (const { id } of more) assert(last.element("core-add-" + id), id)
+  // "Shadow" is a group of forms, and Return adds it.
+  render("team-shadow", [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "shadow"), press(3.4, "Enter")], 5)
+    .has("Shadow: at most 1", base.report.rows.filter(row => row.id.endsWith("_shadow")).length + " forms")
   const opened = render("board-details", [...board, click(2.3, `cell-0-${second.id}`), { t: 2.7, type: "move", key: "evidence", wait_s: 30 }], 3.6)
   opened.has("vs. #2 " + second.name, `${base.report.matrix[0][1]}  /  ${base.report.matrix[1][0]}`, "0 shields", "2 shields")
 }
