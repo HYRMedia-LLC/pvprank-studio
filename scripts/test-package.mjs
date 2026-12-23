@@ -26,7 +26,9 @@ assert.equal(format.levelCap, 51)
 const advanced = resolve("examples/roster.json")
 const check = JSON.parse(run(cliPath, ["check-roster", advanced,
   "--roster", "umbreon,malamar,murkrow,hypno,machamp,medicham", "--selected", "hypno,machamp,medicham"]))
-assert.deepEqual(check, { legal: true, points: 6, violations: [] })
+assert.deepEqual([check.legal, check.points, check.violations], [true, 6, []])
+assert.deepEqual(check.members.map(m => [m.id, m.points]),
+  [["umbreon", 2], ["malamar", 2], ["murkrow", 2], ["hypno", 0], ["machamp", 0], ["medicham", 0]])
 assert.equal(JSON.parse(run(cliPath, ["explain", advanced, "gardevoir"])).eligible, false)
 const id = JSON.parse(run(cliPath, ["save", advanced]))
 assert.deepEqual(JSON.parse(run(cliPath, ["export-project", id])).project.revisions[0].draft, JSON.parse(readFileSync(advanced)))
@@ -52,7 +54,7 @@ try {
   writeFileSync(script, JSON.stringify(start))
   run(app, [...args, "--script", script])
   const contents = JSON.parse(readFileSync(tree, "utf8"))
-  assert(contents.elements.some(e => e.key === "row-muk_alolan" && e.role === "button" && e.focusable))
+  assert(contents.elements.some(e => e.key === "row-muk_alolan" && e.role === "option" && e.focusable))
   assert(contents.elements.some(e => e.key === "edit-types"))
   const visible = new Set(contents.elements.map(e => e.text))
   for (const text of ["Willpower Cup", "334", "55,611", "Muk (Alolan)", "Complete", "Rule tools", "Updates"]) {
