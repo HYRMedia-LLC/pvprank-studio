@@ -524,6 +524,9 @@ impl Grid<'_> {
             );
         }
         let mut out = vec![center().children(head)];
+        let no_team = super::balance::no_team(k, app);
+        let warned = no_team.is_some();
+        out.extend(no_team);
         if self.core.is_empty() && closed {
             return self.panel(out);
         }
@@ -553,7 +556,7 @@ impl Grid<'_> {
             out.push(note(k, LIMITS));
             return self.panel(out);
         }
-        if let Some(rule) = app.board.rules.broken(&self.core) {
+        if let Some(rule) = app.board.rules.broken(&self.core).filter(|_| !warned) {
             let words = format!("No full team can have this core. {rule}");
             out.push(
                 note(k, words)

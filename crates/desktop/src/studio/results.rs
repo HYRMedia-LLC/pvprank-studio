@@ -3,6 +3,7 @@
 use rune::Tx;
 use std::sync::atomic::Ordering;
 use studio_formats::Draft;
+use studio_optimizer::Stop;
 
 use super::cup::compute;
 use super::*;
@@ -184,14 +185,32 @@ impl Studio {
             if !live() {
                 return;
             }
-            handle.update(move |s: &mut Studio, _| match result {
-                Ok(Some((report, search))) => {
-                    s.ranked(version, Arc::new(report), Some(Arc::new(search)))
+            handle.update(move |s: &mut Studio, tx| {
+                match result {
+                    Ok(Some((report, search))) => {
+                        s.searched(version, &draft, Arc::new(report), search)
+                    }
+                    Ok(None) => {}
+                    Err(e) => s.failed(version, e),
                 }
-                Ok(None) => {}
-                Err(e) => s.failed(version, e),
+                // The Stop search button had the focus, and it goes away.
+                if s.job.is_none() && tx.focus_within("stop-search") {
+                    let next = match s.tab {
+                        Tab::Balance => "test-balance",
+                        _ if s.suggestions.is_some() => "search-outcome",
+                        _ => "optimize",
+                    };
+                    tx.focus(next, tx.focus_visible());
+                }
             });
         });
+    }
+
+    /// Takes the result of the search that started with `draft`.
+    fn searched(&mut self, version: u64, draft: &Draft, report: Arc<Report>, search: Search) {
+        // Another team rule can make a legal team possible.
+        let old = search.stop == Stop::NoRoster && self.editor.draft.advanced != draft.advanced;
+        self.ranked(version, report, (!old).then(|| Arc::new(search)));
     }
 
     pub fn stop_search(&mut self) {
@@ -440,6 +459,36 @@ mod tests {
             s.open_team_item(Some(super::super::TeamItem::Limit(0)));
             s.add_team_choices(&[studio_formats::Filter::Type("water".into())]);
             assert!(s.suggestions.is_none() && s.run.is_some());
+        }
+    }
+
+    #[test]
+    fn a_late_message_about_the_team_does_not_describe_new_rules() {
+        let start = studio_formats::Draft {
+            advanced: serde_json::from_value(
+                serde_json::json!({"roster": {"budget": 5, "floor": 1}}),
+            )
+            .unwrap(),
+            ..Default::default()
+        };
+        let (report, search) =
+            studio_optimizer::optimize_with_report(&start, &Options::default()).unwrap();
+        assert_eq!(search.stop, Stop::NoRoster);
+        let report = Arc::new(report);
+        for edited in [false, true] {
+            let mut s = studio();
+            s.open_format(start.clone(), None);
+            s.job = None;
+            s.optimize();
+            let version = s.version;
+            if edited {
+                s.edit_team(|rules| rules.budget = None);
+            }
+            // The edit changes no result, so the search does not end.
+            assert_eq!((s.version, s.job), (version, Some(Job::Optimize)));
+            s.searched(version, &start, report.clone(), search.clone());
+            assert!(s.job.is_none() && s.run.is_some());
+            assert_eq!(s.suggestions.is_none(), edited);
         }
     }
 

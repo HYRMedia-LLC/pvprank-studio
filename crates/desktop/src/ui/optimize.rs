@@ -322,9 +322,9 @@ pub fn optimize(v: &V, run: &Run) -> El {
                 head.push(targets(k, balance.met));
             }
             out.push(center().children(head));
-            out.extend(no_team(k, app));
         }
     }
+    out.extend(no_team(k, app));
     let mut review = Vec::new();
     if let Some(p) = progress {
         review.push(
@@ -380,7 +380,7 @@ pub fn optimize(v: &V, run: &Run) -> El {
             format!("{} alternatives tested. ", count(s.tested))
         };
         review.push(
-            label(k, format!("{tested}{}", outcome(s)))
+            result_text(k, label(k, format!("{tested}{}", outcome(s))))
                 .role("status")
                 .key("search-outcome"),
         );
@@ -437,6 +437,8 @@ pub fn optimize(v: &V, run: &Run) -> El {
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec::default())
+            // The scroll area cuts a border at its edge.
+            .padding(1.0)
             .gap(10.0)
             .children(review),
     );
@@ -458,7 +460,10 @@ pub fn optimize(v: &V, run: &Run) -> El {
                     .variant(ButtonVariant::Submit)
                     .size(ControlSize::Large)
                     .disabled(app.job.is_some() || stale)
-                    .on(move |s, _| s.try_trial(i)),
+                    .on(move |s, tx| {
+                        s.try_trial(i);
+                        focus_on(tx, "balance-title");
+                    }),
             );
         }
         out.push(center().children(actions));

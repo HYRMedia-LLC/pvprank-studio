@@ -108,7 +108,8 @@ pub struct Trial {
 #[serde(rename_all = "camelCase")]
 pub enum Stop {
     TargetsMet,
-    /// The starting rules have too few species or forms for a legal roster.
+    /// No team can obey one of the starting rules, or the cup has too few Pokémon.
+    /// `Search::problem` tells why.
     NoRoster,
     NoImprovement,
     EditLimit,
@@ -128,6 +129,8 @@ pub struct Search {
     pub edit_limit: usize,
     pub tested: usize,
     pub stop: Stop,
+    /// Why the cup has no legal team.
+    pub problem: Option<String>,
     pub original_species: usize,
     pub original_forms: usize,
     /// Whether the first trial is worth its edits.
@@ -520,17 +523,18 @@ pub fn optimize_until(
         .into_iter()
         .collect();
     let max_edits = options.max_edits.clamp(1, MAX_EDITS);
+    let inside = eligible(draft)?;
     let mut search = Search {
         edit_limit: max_edits,
         tested: 0,
         stop: Stop::NoImprovement,
+        problem: problems(draft, &inside)?.into_iter().next(),
         original_species: original.len(),
         original_forms: base.rows.len(),
         improved: false,
         trials: vec![],
     };
-    let inside = eligible(draft)?;
-    if !problems(draft, &inside)?.is_empty() {
+    if search.problem.is_some() {
         search.stop = Stop::NoRoster;
         return Ok((base, search));
     }
@@ -833,6 +837,8 @@ mod tests {
         assert_ne!(optimize(&small_field(&five)).1.stop, Stop::NoRoster);
         let (_, small) = optimize(&unique(&five));
         assert_eq!(small.stop, Stop::NoRoster);
+        let few = "The team needs 6 species, but the cup has 5.";
+        assert_eq!(small.problem.as_deref(), Some(few));
         assert!(small.trials.is_empty());
         // Each ban leaves five species.
         let (_, stalled) = optimize(&unique(&ids));
@@ -840,7 +846,7 @@ mod tests {
         assert!(!stalled.improved && stalled.trials.is_empty());
 
         // The best result bans a form that a team rule needs.
-        let limit = |min| {
+        let limit = |filter, min, max| {
             let mut draft = small_field(&[
                 "poliwag",
                 "pikachu_5th_anniversary",
@@ -853,17 +859,31 @@ mod tests {
             draft.advanced.as_mut().unwrap().roster = Some(TeamRules {
                 limits: vec![Limit {
                     name: None,
-                    filter: Filter::Type("water".into()),
-                    min: Some(min),
-                    max: None,
+                    filter,
+                    min,
+                    max,
                 }],
                 ..Default::default()
             });
             optimize(&draft).1
         };
-        assert_eq!(limit(2).trials[0].id, "ban-poliwag");
-        assert!(limit(3).trials.iter().all(|t| !t.id.contains("poliwag")));
-        assert_eq!(limit(4).stop, Stop::NoRoster);
+        let water = || Filter::Type("water".into());
+        let least = |min| limit(water(), Some(min), None);
+        let keeps = |search: Search| search.trials.iter().all(|t| !t.id.contains("poliwag"));
+        assert_eq!(least(2).trials[0].id, "ban-poliwag");
+        assert!(keeps(least(3)));
+        assert_eq!(least(4).stop, Stop::NoRoster);
+        // A maximum for the other types needs Water Pokémon in the same way.
+        let most = |max| limit(Filter::Not(Box::new(water())), None, Some(max));
+        assert_eq!(most(4).trials[0].id, "ban-poliwag");
+        assert!(keeps(most(3)));
+        let none = most(2);
+        assert_eq!((none.stop, none.trials.len()), (Stop::NoRoster, 0));
+        assert!(
+            none.problem
+                .unwrap()
+                .contains("at most 2, so the team needs 4")
+        );
     }
 
     #[test]

@@ -1,7 +1,8 @@
 //! Whether some Pokémon can be a part of a legal team.
 
 use super::roster::{fits, over};
-use super::{Draft, eligibility, snapshot, team::Team};
+use super::team::{Team, too_few};
+use super::{Draft, eligibility, snapshot};
 use pvpoke_rust::damage::Type;
 use pvpoke_rust::pokemon::Pokemon;
 use std::cell::RefCell;
@@ -91,8 +92,8 @@ enum Test {
         order: Vec<usize>,
         budget: f64,
     },
-    /// The cup has enough species, or not.
-    Species(bool),
+    /// The members are different species.
+    Species,
     Types(Apart),
 }
 
@@ -108,6 +109,8 @@ struct Rule {
 /// The team rules of a draft for the forms of its cup.
 #[derive(Default)]
 pub struct Part {
+    /// Why the cup cannot fill a team, whatever its members are.
+    few: Option<String>,
     rules: Vec<Rule>,
 }
 
@@ -116,7 +119,10 @@ impl Part {
     pub fn new(draft: &Draft, ids: &[String]) -> Result<Self, String> {
         let teams = [Team::Six, Team::Three].map(|team| (team, team.rules(draft)));
         if teams.iter().all(|(_, rules)| *rules == Default::default()) {
-            return Ok(Self::default());
+            return Ok(Self {
+                few: too_few(Team::Six, ids.len(), false),
+                rules: vec![],
+            });
         }
         let gm = snapshot()?;
         let forms = ids
@@ -135,11 +141,16 @@ impl Part {
                 let marked = groups.iter().zip(marks).filter(|(_, mark)| **mark);
                 marked.map(|(group, _)| *group).collect::<HashSet<_>>()
             };
+            let say = |words: String| match team {
+                Team::Six => words,
+                Team::Three => format!("In battle: {words}"),
+            };
+            if part.few.is_none() {
+                let all = count(&vec![true; forms.len()]).len();
+                part.few = too_few(team, all, one).map(say);
+            }
             let mut add = |words: String, test| {
-                let words = match team {
-                    Team::Six => words,
-                    Team::Three => format!("In battle: {words}"),
-                };
+                let words = say(words);
                 let groups = groups.clone();
                 part.rules.push(Rule {
                     words,
@@ -149,8 +160,7 @@ impl Part {
                 });
             };
             if rules.unique_dex {
-                let enough = count(&vec![true; forms.len()]).len() >= size;
-                add("Use each species one time.".into(), Test::Species(enough));
+                add("Use each species one time.".into(), Test::Species);
             }
             if rules.no_shared_types {
                 let types = Apart::new(forms.iter().map(|p| p.data.types));
@@ -212,9 +222,12 @@ impl Part {
         Ok(part)
     }
 
-    /// A rule that no team with all of `members` can obey, in words. A member is a position in the
-    /// forms of the cup. Each rule is tested alone.
+    /// Why no team can have all of `members`, in words: the cup cannot fill a team, or the team
+    /// breaks a rule. A member is a position in the forms of the cup. Each rule is tested alone.
     pub fn broken(&self, members: &[usize]) -> Option<&str> {
+        if self.few.is_some() {
+            return self.few.as_deref();
+        }
         let mut rules = self.rules.iter();
         let rule = rules.find(|rule| rule.breaks(members));
         rule.map(|rule| rule.words.as_str())
@@ -257,7 +270,7 @@ impl Rule {
                 }
                 over(cost, *budget)
             }
-            Test::Species(enough) => !enough || used.len() < members.len(),
+            Test::Species => used.len() < members.len(),
             Test::Types(types) => !types.fits(members, self.size),
         }
     }

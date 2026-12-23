@@ -285,7 +285,7 @@ fn run(command: Operation) -> Result<(), String> {
             let (report, search) = optimize_with_report(&draft, &options)?;
             write(
                 &json!({"source":source,"draft":draft,"balance":report.balance,
-                "trials":search.trials,"stop":search.stop,"improved":search.improved,
+                "trials":search.trials,"stop":search.stop,"problem":search.problem,"improved":search.improved,
                 "tested":search.tested,"editLimit":search.edit_limit,
                 "originalSpecies":search.original_species,
                 "originalForms":search.original_forms}),

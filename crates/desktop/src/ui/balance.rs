@@ -323,13 +323,13 @@ pub(super) fn target_help(k: &Kit, open: bool) -> El {
     )
 }
 
-/// Tells which team rules the measures leave out, for a cup with team rules.
+/// Tells that the measures leave out the team rules, for a cup with team rules.
 pub(super) fn roster_note(k: &Kit, draft: &Draft) -> Option<El> {
     let advanced = draft.advanced.as_ref()?;
     (advanced.roster.is_some() || advanced.selected.is_some()).then(|| {
         note(
             k,
-            "The measures compare single Pokémon. They do not include the point budgets and the maximum limits of your team rules.",
+            "The measures compare single Pokémon. No team rule changes a measure.",
         )
         .key("roster-note")
     })
@@ -491,7 +491,7 @@ pub(super) fn test_button(k: &Kit, app: &Studio, key: &str, primary: bool) -> El
                 "Stop search"
             },
         )
-        .disabled(app.stopping)
+        // The button keeps the focus while the search stops.
         .on(|s, _| s.stop_search());
     }
     button(k, key, "Test changes")
@@ -506,7 +506,10 @@ pub(super) fn test_button(k: &Kit, app: &Studio, key: &str, primary: bool) -> El
             ControlSize::Regular
         })
         .disabled(app.job.is_some())
-        .on(|s, _| s.optimize())
+        .on(|s, tx| {
+            s.optimize();
+            focus_on(tx, "stop-search");
+        })
 }
 
 /// A Pokémon with a measure. A press shows more.
@@ -565,14 +568,18 @@ pub fn balance(v: &V, run: &Run) -> El {
     let shown = |id: &str| app.details && app.inspector.open && app.selected == id;
     let mut out = vec![
         center().children([
-            heading(
+            result_text(
                 k,
-                if applied.is_some() {
-                    "Draft comparison"
-                } else {
-                    "Balance"
-                },
-            ),
+                heading(
+                    k,
+                    if applied.is_some() {
+                        "Draft comparison"
+                    } else {
+                        "Balance"
+                    },
+                ),
+            )
+            .key("balance-title"),
             spacer(),
             targets(k, report.balance.met),
         ]),
@@ -616,19 +623,20 @@ pub fn balance(v: &V, run: &Run) -> El {
                     .disabled(app.saving || app.past.is_empty())
                     .on(|s, _| s.undo()),
                 spacer(),
-                button(
-                    k,
-                    "save-trial",
-                    if saved {
-                        "Saved locally"
-                    } else {
-                        "Save revision"
-                    },
-                )
-                .variant(ButtonVariant::Submit)
-                .size(ControlSize::Large)
-                .disabled(app.saving || saved)
-                .on(|s, _| s.save(false)),
+                if saved {
+                    result_text(k, label(k, "Saved locally"))
+                        .role("status")
+                        .key("trial-saved")
+                } else {
+                    button(k, "save-trial", "Save revision")
+                        .variant(ButtonVariant::Submit)
+                        .size(ControlSize::Large)
+                        .disabled(app.saving)
+                        .on(|s, tx| {
+                            s.save(false);
+                            tx.focus_when_shown("trial-saved", tx.focus_visible());
+                        })
+                },
             ]),
         );
     }

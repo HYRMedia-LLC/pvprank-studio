@@ -520,10 +520,17 @@ pub fn rules(v: &V) -> El {
                 },
             )
             .disabled(app.saving || unchanged)
-            .on(|s, _| s.save(false)),
+            .on(|s, tx| {
+                s.save(false);
+                focus_on(tx, "save-status");
+            }),
         ]),
     );
-    out.push(note(k, status).truncate().role("status"));
+    out.push(
+        result_text(k, note(k, status).truncate())
+            .role("status")
+            .key("save-status"),
+    );
     col()
         .w_full()
         .h_full()
