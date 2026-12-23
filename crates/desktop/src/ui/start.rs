@@ -8,7 +8,7 @@ use studio_formats::Draft;
 use studio_library::Revision;
 
 use super::*;
-use crate::draft::{named, project_roots};
+use crate::draft::project_roots;
 use crate::studio::{Appearance, Saved, Screen, Studio};
 
 pub const LEAGUES: [(&str, i32, &str); 4] = [
@@ -137,7 +137,9 @@ pub fn sidebar(v: &V) -> El {
                 .color(k.c.text_accent)
                 .fill(k.c.pressed)
                 .radius(4.0)
-                .padding(2.0),
+                .py(2.0)
+                .w(22.0)
+                .align(rune::Align::Center),
             note(k, league_name(draft.cp)),
             spacer(),
         ];
@@ -333,11 +335,11 @@ pub fn sidebar(v: &V) -> El {
 
 fn choose_league(v: &V) -> El {
     let (app, k) = (v.app, v.k);
-    let action = |key: &str, label: &str, press: fn(&mut Studio)| {
+    let action = |key: &str, label: &str, press: fn(&mut Studio, &mut Tx)| {
         button(k, key, label)
             .ghost()
             .size(ControlSize::Large)
-            .on(move |s, _| press(s))
+            .on(press)
     };
     let leagues = LEAGUES
         .iter()
@@ -376,9 +378,9 @@ fn choose_league(v: &V) -> El {
         col().w_full().gap(2.0).children(leagues),
         line(k),
         center().children([
-            action("open-format", "Open format", Studio::open_history),
+            action("open-format", "Open format", |s, _| s.open_history()),
             spacer(),
-            action("import-rules", "Import rules…", Studio::import_rules),
+            action("import-rules", "Import rules…", library::import_rules),
         ]),
     ])
 }
@@ -526,10 +528,7 @@ fn setup(v: &V) -> El {
                 .size(ControlSize::ExtraLarge)
                 .variant(ButtonVariant::Submit)
                 .disabled(!app.eligible.is_some_and(|n| n > 0))
-                .on({
-                    let draft = named(draft);
-                    move |s, _| s.open_format(draft.clone(), None)
-                }),
+                .on(|s, _| s.create_format()),
         ]),
     ])
 }

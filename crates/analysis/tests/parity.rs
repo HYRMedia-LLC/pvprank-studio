@@ -88,7 +88,7 @@ fn a_report_keeps_the_official_order_and_shows_the_other_forms() {
         }
         let (top, rest) = report.rows.split_at(ranked);
         for (row, entry) in top.iter().zip(&report.rankings.overall) {
-            assert_eq!((&row.id, row.score), (&entry.id, entry.score));
+            assert_eq!((&row.id, row.score), (&entry.id, Some(entry.score)));
         }
         assert!(rest.iter().all(|row| row.score.is_none()));
         assert_eq!(report.rows.len(), eligible(&draft).unwrap().len());
@@ -165,10 +165,10 @@ fn a_pvprank_format_with_the_rules_of_a_league_ranks_as_a_custom_format() {
         let first = analyze(draft).unwrap().rankings.overall.remove(0);
         (first.id, first.score)
     };
-    assert_eq!(first(&league), ("melmetal".into(), Some(94.0)));
+    assert_eq!(first(&league), ("melmetal".into(), 94.0));
     for import in [&imported, &older] {
         assert_eq!(official_cup(import), None);
         assert_eq!(eligible(import).unwrap(), eligible(&league).unwrap());
-        assert_eq!(first(import), ("mimikyu".into(), Some(98.0)));
+        assert_eq!(first(import), ("mimikyu".into(), 98.0));
     }
 }

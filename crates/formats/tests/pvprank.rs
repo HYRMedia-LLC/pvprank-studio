@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
-use studio_formats::{Draft, check_roster, eligible, explain, export_pvpoke, import_pvprank};
+use studio_formats::{
+    Draft, check_roster, eligible, explain, export_pvpoke, import_pvprank, prepare_pvprank,
+};
 
 const FORMAT: &str = include_str!("../../../examples/pvprank.json");
 
@@ -95,7 +97,7 @@ fn roster_uses_first_matching_price_floor_limits_and_distinct_dex_numbers() {
         .unwrap()
         .violations
         .join(" ");
-    for text in ["budget", "Ghost picks", "Pokédex"] {
+    for text in ["budget", "Ghost picks", "one species"] {
         assert!(errors.contains(text), "{errors}");
     }
 }
@@ -131,7 +133,7 @@ fn team_defaults_factions_and_type_overlap_survive_import() {
         .unwrap()
         .violations
         .join(" ");
-    assert!(errors.contains("Ice team") && errors.contains("shared types"));
+    assert!(errors.contains("Ice team") && errors.contains("share the"));
 }
 
 #[test]
@@ -208,9 +210,145 @@ fn publication_rejects_rule_loss_and_changed_exception_scope() {
     assert!(
         studio_formats::prepare_pvprank(&draft)
             .unwrap_err()
-            .contains("selected")
+            .contains("the selected three")
     );
     let roster: Draft =
         serde_json::from_str(include_str!("../../../examples/roster.json")).unwrap();
     assert!(studio_formats::prepare_pvprank(&roster).is_err());
+}
+
+#[test]
+fn publication_sends_filters_as_bans_when_the_field_stays_the_same() {
+    let mut draft: Draft = Draft {
+        advanced: serde_json::from_value(serde_json::json!({"eligibility": {"and": [
+            {"not": {"tag": "legendary"}}, {"generation": 1}
+        ]}}))
+        .unwrap(),
+        ..Draft::default()
+    };
+    let proposal = studio_formats::prepare_pvprank(&draft).unwrap();
+    assert_eq!(
+        proposal.draft.advanced.unwrap().eligibility,
+        draft.advanced.as_ref().unwrap().eligibility
+    );
+    assert!(proposal.notes[0].contains("bans"), "{:?}", proposal.notes);
+    let mut remote = eligible(&import(proposal.format)).unwrap();
+    let mut local = eligible(&draft).unwrap();
+    remote.sort();
+    local.sort();
+    assert_eq!(remote, local);
+    // A ban on Machamp would also cover Shadow Machamp.
+    draft.advanced =
+        serde_json::from_value(serde_json::json!({"eligibility": {"not": {"form": "machamp"}}}))
+            .unwrap();
+    let error = studio_formats::prepare_pvprank(&draft).unwrap_err();
+    assert!(error.contains("Shadow form"), "{error}");
+}
+
+#[test]
+fn a_rule_that_pvprank_cannot_hold_has_its_name_in_the_error() {
+    use studio_formats::{Draft, prepare_pvprank};
+    let draft = |advanced: serde_json::Value| -> Draft {
+        Draft {
+            advanced: Some(serde_json::from_value(advanced).unwrap()),
+            ..Draft::default()
+        }
+    };
+    let group = serde_json::json!({"uniqueDex": true, "limits": [
+        {"name": "Slow", "max": 1, "filter": {"move": "CHARM"}},
+    ]});
+    for (advanced, words) in [
+        (
+            serde_json::json!({"selected": {"uniqueDex": true}}),
+            "the selected three. Use each species one time.",
+        ),
+        (
+            serde_json::json!({"roster": group}),
+            "\"Pokémon with Charm\"",
+        ),
+        (
+            serde_json::json!({"roster": {"points": [{"cost": 2, "filter": {"type": "fairy"}}]}}),
+            "2 points: Fairy.",
+        ),
+    ] {
+        let error = prepare_pvprank(&draft(advanced)).unwrap_err();
+        assert!(error.contains(words), "{error}");
+    }
+}
+
+/// The Team rules pane writes one choice without a list, and a name is optional.
+#[test]
+fn publication_completes_the_team_rules_of_the_editor() {
+    use studio_formats::{Draft, prepare_pvprank};
+    let mega = "Mega or Primal: at most 1.";
+    let unique = "Use each species one time.";
+    for (roster, added) in [
+        (
+            serde_json::json!({"limits": [{"max": 1, "filter": {"type": "dark"}}]}),
+            vec![unique, mega],
+        ),
+        (
+            serde_json::json!({"uniqueDex": true, "limits": [
+                {"min": 1, "filter": {"type": "dark"}}, {"max": 0, "filter": {"tag": "mega"}},
+            ]}),
+            vec!["Dark: 1 to 6."],
+        ),
+        (
+            serde_json::json!({"uniqueDex": true, "budget": 10,
+                "points": [{"cost": 2, "filter": {"baseForm": "medicham"}}]}),
+            vec![mega],
+        ),
+        (
+            serde_json::json!({"uniqueDex": true, "limits": [{"min": 2, "max": 3, "filter": {"tag": "mega"}}]}),
+            vec!["Mega or Primal: at most 3."],
+        ),
+        // Only the shape is different, so the draft stays.
+        (
+            serde_json::json!({"uniqueDex": true, "limits": [
+                {"name": "Night", "max": 1, "filter": {"type": "dark"}}, {"max": 1, "filter": {"tag": "mega"}},
+            ]}),
+            vec![],
+        ),
+        (
+            serde_json::json!({"factions": [["dark"], ["psychic"]]}),
+            vec![unique, mega],
+        ),
+    ] {
+        let draft = Draft {
+            advanced: serde_json::from_value(serde_json::json!({ "roster": roster })).unwrap(),
+            ..Draft::default()
+        };
+        let proposal = prepare_pvprank(&draft).unwrap();
+        assert_eq!(proposal.added, added, "{roster}");
+        assert_eq!(proposal.draft == draft, added.is_empty(), "{roster}");
+        let again = prepare_pvprank(&proposal.draft).unwrap();
+        assert_eq!(again.draft, proposal.draft);
+        assert!(again.added.is_empty());
+    }
+}
+
+#[test]
+fn a_proposal_names_what_changes_on_pvprank() {
+    let notes = |mut draft: Value| {
+        for list in ["types", "excludedTypes", "bans", "exceptions", "moves"] {
+            draft
+                .as_object_mut()
+                .unwrap()
+                .entry(list)
+                .or_insert(json!([]));
+        }
+        draft["shields"] = json!(1);
+        draft["shadows"] = json!(true);
+        draft["megas"] = json!(draft["megas"] == json!(true));
+        let draft: Draft = serde_json::from_value(draft).unwrap();
+        prepare_pvprank(&draft).unwrap().notes.join(" ")
+    };
+    let league = notes(json!({"name": "Open Great", "cp": 1500}));
+    assert!(league.contains("PvPRank ranks this cup as a custom format"));
+    let cup = json!({"name": "Fire Cup", "cp": 1500, "types": ["fire"]});
+    assert_eq!(notes(cup), "");
+    // PvPRank permits one Mega in a team, so no team of this cup is legal there.
+    let megas = json!({"name": "Mega Cup", "cp": 1500, "megas": true,
+        "advanced": {"eligibility": {"tag": "mega"}}});
+    assert!(notes(megas).contains("No team can obey the rules of this cup on PvPRank."));
 }

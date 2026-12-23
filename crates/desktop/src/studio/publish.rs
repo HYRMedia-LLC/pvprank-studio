@@ -17,7 +17,7 @@ impl Studio {
             return false;
         };
         self.draft() == saved.draft
-            && run.draft == saved.draft
+            && run.draft.same_results(&saved.draft)
             && p.proposal.as_ref().is_some_and(|p| !p.changes)
             && p.staged.as_ref().is_none_or(|s| *s == saved.id)
     }
@@ -25,31 +25,47 @@ impl Studio {
     /// Asks what PvPRank accepts for the rules, and the last public link of the revision.
     pub(super) fn ask_proposal(&mut self) {
         let (draft, version, revision) = (self.draft(), self.version, self.current_revision());
+        let asked = draft.clone();
         let p = &mut self.publication;
         p.busy = true;
         p.error.clear();
         p.asking = Some(version);
         self.spawn(
             move || {
-                let accepted = studio_formats::prepare_pvprank(&draft)?.draft;
+                let accepted = match studio_formats::prepare_pvprank(&draft) {
+                    Ok(proposal) => proposal,
+                    Err(e) => return Ok(Err(e)),
+                };
                 let slug = match revision {
                     Some(id) => Revisions::open()?
                         .last_publication(&id)?
                         .map(|link| link.slug),
                     None => None,
                 };
-                Ok(Proposal {
-                    changes: accepted != draft,
-                    draft: accepted,
+                Ok(Ok(Proposal {
+                    changes: accepted.draft != draft,
+                    draft: accepted.draft,
+                    notes: accepted.notes,
+                    added: accepted.added,
                     slug,
-                })
+                }))
             },
-            move |s, proposal, _| s.proposed(version, proposal),
+            // A new name or team rule keeps the version.
+            move |s, proposal, _| {
+                if s.draft() == asked {
+                    s.proposed(version, proposal);
+                }
+            },
         );
     }
 
-    /// The answer to the proposal request of `version`. An answer for older rules or runs goes.
-    pub(super) fn proposed(&mut self, version: u64, proposal: Result<Proposal, String>) {
+    /// The answer to the proposal request of `version`: a proposal, or the rule that PvPRank
+    /// cannot hold. An answer for older rules or runs goes.
+    pub(super) fn proposed(
+        &mut self,
+        version: u64,
+        proposal: Result<Result<Proposal, String>, String>,
+    ) {
         let p = &mut self.publication;
         // A rule change ended the request, and another task may hold `busy` now.
         if p.asking != Some(version) {
@@ -61,7 +77,8 @@ impl Studio {
             return;
         }
         match proposal {
-            Ok(proposal) => p.proposal = Some(proposal),
+            Ok(Ok(proposal)) => p.proposal = Some(proposal),
+            Ok(Err(reason)) => p.blocked = Some(reason),
             Err(e) => self.publish_failed(e),
         }
     }
@@ -73,25 +90,27 @@ impl Studio {
         }
         p.confirming = false;
         p.proposal = None;
+        p.blocked = None;
         self.ask_proposal();
     }
 
-    /// Takes the roster changes that PvPRank asks for, and ranks the result.
+    /// Takes the roster changes that PvPRank asks for. The rankings stay the same.
     pub fn adopt(&mut self) {
         let p = &self.publication;
         let Some(proposal) = p.proposal.clone().filter(|p| p.changes) else {
             return;
         };
-        if p.busy || self.job.is_some() {
+        if p.busy {
             return;
         }
         self.change(edit(&proposal.draft), false);
+        // The rules can have other positions now.
+        self.open_team_item(None);
         self.publication.proposal = Some(Proposal {
             changes: false,
             slug: None,
-            ..proposal.clone()
+            ..proposal
         });
-        self.rank(proposal.draft);
     }
 
     /// Starts a PvPRank session and opens its Discord sign-in in the browser.

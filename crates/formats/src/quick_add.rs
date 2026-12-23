@@ -355,6 +355,33 @@ pub struct NameMatch {
     pub result: NameResult,
 }
 
+impl NameMatch {
+    /// The one form that the text means, or an error that names the choices.
+    pub fn form(&self) -> Result<String, String> {
+        let text = &self.text;
+        let choices = |ids: &[String]| {
+            let name = |id: &String| {
+                snapshot()
+                    .and_then(|gm| form(gm, id))
+                    .map_or_else(|_| id.clone(), |p| p.species_name.clone())
+            };
+            ids.iter().map(name).collect::<Vec<_>>().join(", ")
+        };
+        match &self.result {
+            NameResult::Form(id) => Ok(id.clone()),
+            NameResult::Forms(ids) => Err(format!(
+                "'{text}' has more than one form. Use one of these names: {}.",
+                choices(ids)
+            )),
+            NameResult::Similar(ids) => Err(format!(
+                "'{text}' has no exact match. The nearest names are {}.",
+                choices(ids)
+            )),
+            NameResult::Unknown => Err(format!("'{text}' has no match.")),
+        }
+    }
+}
+
 const MAX_SIMILAR: usize = 5;
 
 /// Words that describe a form of a species. They can come before or after its name.

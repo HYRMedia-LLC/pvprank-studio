@@ -32,8 +32,8 @@ fn nested_regional_rules_and_exact_exceptions_respect_availability() {
         ["gardevoir_shadow", "rattata_alolan"]
     );
     for (id, allowed, reason) in [
-        ("rattata_alolan", true, "alolan"),
-        ("rattata_alolan_shadow", false, "shadow"),
+        ("rattata_alolan", true, "permits"),
+        ("Alolan Rattata Shadow", false, "group: Shadow"),
         ("gardevoir", false, "ban"),
         ("gardevoir_shadow", true, "exception"),
         ("ditto", false, "unavailable"),
@@ -147,7 +147,7 @@ fn points_use_first_match_and_selected_rules_only_apply_to_the_pick() {
     assert_eq!(result.points, 6.0);
     assert!(result.violations[0].contains("budget"));
     let warning = export_pvpoke(&draft).unwrap_err();
-    assert!(warning.contains("roster") && warning.contains("selected"));
+    assert!(warning.contains("team rules, ") && warning.contains("selected three"));
 }
 
 #[test]
@@ -190,13 +190,13 @@ fn six_eligible_forms_can_break_faction_and_shared_type_rules() {
         result
             .violations
             .iter()
-            .any(|s| s.contains("umbreon and malamar share dark"))
+            .any(|s| s.contains("Umbreon and Malamar share the dark type"))
     );
     assert!(
         result
             .violations
             .iter()
-            .any(|s| s.contains("one faction") && s.contains("machamp"))
+            .any(|s| s.contains("one faction") && s.contains("Machamp"))
     );
 }
 
@@ -248,5 +248,76 @@ fn unknown_or_ambiguous_rules_fail_before_ranking() {
         json!({"roster":{"points":[{"filter":{"type":"dark"},"cost":-1}]}}),
     ] {
         assert!(serde_json::from_value::<studio_formats::Advanced>(invalid).is_err());
+    }
+}
+
+#[test]
+fn a_roster_check_reads_names_and_gives_the_cost_of_each_member() {
+    let draft = rules(
+        json!({"roster": {"uniqueDex": true, "budget": 7, "floor": 1,
+        "points": [{"filter": {"baseForm": "machamp"}, "cost": 3}]}}),
+    );
+    let names = [
+        "Umbreon",
+        "Malamar",
+        "murkrow",
+        "Hypno",
+        "Shadow Machamp",
+        "Medicham",
+    ];
+    let result = check_roster(&draft, &names.map(String::from), &[]).unwrap();
+    assert!(!result.legal);
+    assert_eq!(result.points, 8.0);
+    assert_eq!(result.members[4].id, "machamp_shadow");
+    assert_eq!(result.members[4].points, 3.0);
+    assert_eq!(
+        result.violations,
+        ["The roster costs 8 points. The budget is 7."]
+    );
+    let names = [
+        "Umbreon", "Malamar", "murkrow", "Hypno", "Machanp", "Medicham",
+    ];
+    let result = check_roster(&draft, &names.map(String::from), &[]).unwrap();
+    assert!(result.violations[0].contains("Machamp"), "{result:?}");
+}
+
+#[test]
+fn an_explanation_warns_about_a_form_that_a_player_cannot_have() {
+    let draft = Draft {
+        cp: 500,
+        types: vec![],
+        ..Draft::default()
+    };
+    let explanation = explain(&draft, "Kubfu").unwrap();
+    assert!(explanation.eligible);
+    assert!(
+        explanation.reasons.join(" ").contains("lowest level is 15"),
+        "{explanation:?}"
+    );
+}
+
+#[test]
+fn an_empty_or_a_double_entry_does_not_change_the_size_of_a_team() {
+    let draft = Draft::default();
+    let check = |roster: &str, selected: &str| {
+        let list = |text: &str| -> Vec<String> { text.split(',').map(String::from).collect() };
+        check_roster(&draft, &list(roster), &list(selected)).unwrap()
+    };
+    let six = "medicham,machamp,sableye,umbreon,drapion,malamar";
+    for (roster, selected, violations) in [
+        (six, "", 0),
+        ("medicham,machamp,sableye,umbreon,drapion,malamar,", "", 0),
+        ("medicham,machamp,sableye,umbreon,drapion,", "", 1),
+        (
+            "medicham,machamp,sableye,umbreon,drapion;mandibuzz,malamar",
+            "",
+            1,
+        ),
+        (six, "medicham,machamp,", 1),
+        (six, "medicham,machamp,sableye", 0),
+    ] {
+        let result = check(roster, selected);
+        assert_eq!(result.violations.len(), violations, "{roster}: {result:?}");
+        assert_eq!(result.legal, violations == 0);
     }
 }

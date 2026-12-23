@@ -2,6 +2,8 @@
 //! panes, and a handle that worker threads use to send their results back. Handlers call its
 //! methods directly; each feature module adds the methods for its part of the window.
 
+mod board;
+mod conditions;
 mod cup;
 mod exchange;
 mod menus;
@@ -9,13 +11,17 @@ mod publish;
 mod quick_add;
 mod results;
 mod software;
+mod team;
 
+pub use board::{Board, CORE, Matrix, Pick, Side, Sort};
+pub use conditions::Counts;
 pub use cup::advanced_json;
 use cup::caught;
-pub use exchange::{export_file, import_title};
+pub use exchange::export_file;
 pub use publish::{Comparison, compared};
 pub use quick_add::{ListedName, TOP_RANKS, is_list};
 pub use studio_formats::quick_add::SpeciesList;
+pub use team::{Amount, Range, TeamEditor, TeamItem, by_id};
 
 use rune::{AppHandle, Image, KeyEvent, TextEdit, Tx};
 use rune_kit::PaneState;
@@ -23,12 +29,13 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::AtomicU64;
-use studio_analysis::{Report, Role};
+use studio_analysis::{Balance, Report, Role};
 use studio_exchange::publication::State as Remote;
 use studio_exchange::{Community, Published};
 use studio_formats::{Draft, MoveOverride};
-use studio_library::Revision;
-use studio_optimizer::{Progress, Search};
+pub use studio_library::Saved;
+use studio_library::{Revision, Work};
+use studio_optimizer::{Options, Progress, Search};
 
 use crate::draft::{Editor, blank, edit, inputs};
 use crate::updates::Offer;
@@ -56,11 +63,11 @@ macro_rules! choices {
 }
 
 choices!(all Appearance { System => "System", Light => "Light", Dark => "Dark", Catppuccin => "Catppuccin" });
-choices!(all Tab { Rankings => "Rankings", Balance => "Balance", Optimize => "Optimize", Compare => "Compare", Meta => "Meta", Publish => "Publish" });
+choices!(all Tab { Rankings => "Rankings", Matchups => "Matchups", Balance => "Balance", Optimize => "Optimize", Compare => "Compare", Meta => "Meta", Publish => "Publish" });
 choices!(all MatchFilter { All => "All", Losses => "Losses", Wins => "Wins", Flips => "Flips" });
+choices!(all MatchSort { Rank => "By rank", Rating => "By rating" });
 choices!(Library { Local => "Local", Community => "Community", PvPRank => "PvPRank", Export => "Export", Import => "Import" });
 choices!(all ToolTab { Eligibility => "Eligibility", Roster => "Roster", Advanced => "Advanced" });
-choices!(all ImportKind { Project => "project", Pvpoke => "pvpoke", Pvprank => "pvprank" });
 choices!(ExportKind {
     Rankings => "rankings", Matrix => "matrix", Rulesheet => "rulesheet", Report => "report",
     Search => "search", Licenses => "licenses", Project => "project", Pvpoke => "pvpoke",
@@ -96,6 +103,8 @@ pub enum RuleSection {
     QuickAdd,
     Name,
     Gardevoir,
+    Conditions,
+    Team,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -128,12 +137,6 @@ pub enum UpdateStage {
     Installed,
     RestartFailed,
     Error,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Saved {
-    pub id: String,
-    pub draft: Draft,
 }
 
 #[derive(Clone)]
@@ -182,12 +185,23 @@ impl Default for Updates {
     }
 }
 
+/// The name that the designer types.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Naming {
+    Cup,
+    Rule(TeamItem),
+}
+
 /// What PvPRank accepts for the current rules.
 #[derive(Clone)]
 pub struct Proposal {
-    /// PvPRank needs roster changes first.
+    /// PvPRank needs other team rules first.
     pub changes: bool,
+    /// The team rules that PvPRank adds.
+    pub added: Vec<String>,
     pub draft: Draft,
+    /// What PvPRank holds in another way.
+    pub notes: Vec<String>,
     /// The public slug of the last publication of the revision.
     pub slug: Option<String>,
 }
@@ -202,6 +216,8 @@ pub struct Publication {
     pub remote: Remote,
     pub staged: Option<String>,
     pub proposal: Option<Proposal>,
+    /// Why PvPRank cannot hold the rules, when it cannot.
+    pub blocked: Option<String>,
 }
 
 impl Default for Publication {
@@ -215,6 +231,7 @@ impl Default for Publication {
             remote: Remote::Disconnected,
             staged: None,
             proposal: None,
+            blocked: None,
         }
     }
 }
@@ -222,6 +239,8 @@ impl Default for Publication {
 #[derive(Clone, Copy)]
 pub struct AppliedTrial {
     pub edits: usize,
+    pub forms: usize,
+    pub original_forms: usize,
     pub retained_species: usize,
     pub original_species: usize,
     pub species: usize,
@@ -337,6 +356,8 @@ pub struct Versions {
     install: AtomicU64,
     /// The count of appearance picks.
     theme_saves: AtomicU64,
+    /// The count of requests to keep the unsaved work.
+    works: AtomicU64,
 }
 
 pub struct Studio {
@@ -365,6 +386,10 @@ pub struct Studio {
     pub saved: Option<Saved>,
     pub saving: bool,
     pub save_error: String,
+    /// The designer types a name. All its letters are one undo step.
+    renaming: Option<Naming>,
+    /// The rules or the saved revision changed since Studio last kept the unsaved work.
+    unkept: bool,
     pub rule_section: Option<RuleSection>,
     pub type_filter: TypeFilter,
     pub pokemon: Vec<Pokemon>,
@@ -375,6 +400,14 @@ pub struct Studio {
     pub listed: Vec<ListedName>,
     /// Shows every ban or exception of a long list.
     pub all_species: bool,
+    pub team: TeamEditor,
+    pub board: Board,
+    /// The open group of conditions.
+    pub condition_group: Option<usize>,
+    pub condition_search: TextEdit,
+    pub condition_counts: Option<Counts>,
+    /// The request of the last count.
+    counting: Option<conditions::Key>,
     pub editing_moves: Option<MoveOverride>,
 
     // Runs and their results. `version` counts rule changes and runs; a result for an older
@@ -382,6 +415,10 @@ pub struct Studio {
     pub version: u64,
     pub job: Option<Job>,
     pub error: String,
+    /// What the designer must know about the open rules, until the next rule change.
+    pub notice: String,
+    /// The notice tells that a format with unsaved changes closed. It offers Undo.
+    pub notice_undo: bool,
     pub run: Option<Run>,
     pub previous: Option<Run>,
     pub pinned: Option<Run>,
@@ -390,6 +427,8 @@ pub struct Studio {
     pub role: Role,
     pub page: usize,
     pub search: TextEdit,
+    /// The type that the ranking list shows. `None` shows all types.
+    pub list_type: Option<String>,
     pub round: usize,
     pub suggestions: Option<Arc<Search>>,
     pub progress: Option<Progress>,
@@ -398,13 +437,23 @@ pub struct Studio {
     pub trial_index: Option<usize>,
     pub show_targets: bool,
     pub applied_trial: Option<AppliedTrial>,
+    /// What the next search can do.
+    pub search_options: Options,
+    pub never_ban: TextEdit,
+    pub never_ban_error: String,
+    /// The balance of the current run at 0, 1 and 2 shields.
+    pub shield_balances: Option<[Balance; 3]>,
+    pub comparing_shields: bool,
 
     // The inspector.
     pub details: bool,
     pub selected: String,
+    /// The details show the baseline run, for a form that left the cup.
+    pub before: bool,
     pub opponent: String,
     pub opponent_search: TextEdit,
     pub match_filter: MatchFilter,
+    pub match_sort: MatchSort,
     pub match_page: usize,
 
     // Formats and history, import and export.
@@ -420,7 +469,11 @@ pub struct Studio {
     pub format_preview: Option<FormatPreview>,
     pub exchanging: bool,
     pub exchange: String,
-    pub search_preview: TextEdit,
+    /// The text in the import sheet.
+    pub import_text: TextEdit,
+    /// The GO search on the Export tab, and its text in the read-only field.
+    pub go_search: Option<studio_exchange::Search>,
+    pub search_query: TextEdit,
     pub deletion: Option<Deletion>,
 
     // Rule tools.
@@ -469,6 +522,10 @@ impl Studio {
         s.browse_community();
         s.load_pokemon();
         s.load_theme();
+        match studio_library::kept_work() {
+            Ok(work) => s.restore(work),
+            Err(e) => s.library_error = e,
+        }
         s
     }
 
@@ -503,6 +560,8 @@ impl Studio {
             saved: None,
             saving: false,
             save_error: String::new(),
+            renaming: None,
+            unkept: false,
             rule_section: None,
             type_filter: TypeFilter::Types,
             pokemon: vec![],
@@ -511,16 +570,25 @@ impl Studio {
             species_index: 0,
             listed: vec![],
             all_species: false,
+            team: TeamEditor::default(),
+            board: Board::default(),
+            condition_group: Some(0),
+            condition_search: TextEdit::default(),
+            condition_counts: None,
+            counting: None,
             editing_moves: None,
             version: 0,
             job: None,
             error: String::new(),
+            notice: String::new(),
+            notice_undo: false,
             run: None,
             previous: None,
             pinned: None,
             tab: Tab::Rankings,
             page: 0,
             search: TextEdit::default(),
+            list_type: None,
             role: Role::Overall,
             round: 1,
             suggestions: None,
@@ -529,11 +597,18 @@ impl Studio {
             trial_index: Some(0),
             show_targets: false,
             applied_trial: None,
+            search_options: Options::default(),
+            never_ban: TextEdit::default(),
+            never_ban_error: String::new(),
+            shield_balances: None,
+            comparing_shields: false,
             details: false,
             selected: String::new(),
+            before: false,
             opponent: String::new(),
             opponent_search: TextEdit::default(),
             match_filter: MatchFilter::All,
+            match_sort: MatchSort::Rank,
             match_page: 0,
             library: None,
             revisions: None,
@@ -547,10 +622,12 @@ impl Studio {
             format_preview: None,
             exchanging: false,
             exchange: String::new(),
-            search_preview: TextEdit::default(),
+            import_text: TextEdit::default(),
+            go_search: None,
+            search_query: TextEdit::default(),
             deletion: None,
             tool: None,
-            form_id: TextEdit::new("gardevoir"),
+            form_id: TextEdit::default(),
             roster_ids: TextEdit::default(),
             selected_ids: TextEdit::default(),
             level_cap: TextEdit::new("50"),
@@ -709,10 +786,16 @@ impl Studio {
             let offer = self.updates.offer.clone().filter(|_| installing);
             self.start_install(self.installs, offer);
         }
+        self.follow_conditions();
+        self.follow_team();
+        self.follow_board();
         let ready = self.images.values().filter(|i| i.is_ready()).count();
         if ready != self.images_ready {
             self.images_ready = ready;
             changed = true;
+        }
+        if std::mem::take(&mut self.unkept) {
+            self.keep_work();
         }
         menus::refresh(self);
         changed
@@ -749,17 +832,13 @@ impl Studio {
             self.open_rule_section(None, tx);
             return true;
         }
-        let shown = self
-            .run
-            .as_ref()
-            .is_some_and(|run| run.report.rows.iter().any(|r| r.id == self.selected));
-        if !self.details || !shown {
+        if !self.details {
             return false;
         }
         if self.opponent.is_empty() {
             self.details = false;
         } else {
-            self.show_match(self.selected.clone(), String::new());
+            self.opponent.clear();
         }
         true
     }
@@ -975,11 +1054,13 @@ mod tests {
     fn a_late_proposal_for_old_rules_is_ignored() {
         let mut s = studio();
         let proposal = |name: &str| Proposal {
+            added: vec![],
             changes: false,
             draft: Draft {
                 name: name.into(),
                 ..Draft::default()
             },
+            notes: vec![],
             slug: None,
         };
         let asked = s.version;
@@ -990,7 +1071,7 @@ mod tests {
         assert!(!s.publication.busy);
         s.publication.busy = true;
         s.proposed(asked, Err("old rules".into()));
-        s.proposed(asked, Ok(proposal("old")));
+        s.proposed(asked, Ok(Ok(proposal("old"))));
         assert!(s.publication.busy);
         assert!(s.publication.error.is_empty());
         assert!(s.publication.proposal.is_none());
@@ -998,7 +1079,7 @@ mod tests {
         s.publication.busy = false;
         s.prepare();
         let current = s.version;
-        s.proposed(current, Ok(proposal("new")));
+        s.proposed(current, Ok(Ok(proposal("new"))));
         assert!(!s.publication.busy);
         assert_eq!(s.publication.proposal.unwrap().draft.name, "new");
     }

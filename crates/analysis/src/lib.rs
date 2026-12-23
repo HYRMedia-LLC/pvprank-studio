@@ -1,5 +1,6 @@
 mod battles;
 mod forecast;
+pub mod matchups;
 mod metrics;
 mod official;
 mod targets;
@@ -18,7 +19,7 @@ use pvpoke_rust::{
 };
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
-use studio_formats::{Draft, setup, snapshot};
+use studio_formats::{Draft, engine_error, form_name, setup, snapshot};
 
 pub const METHOD: &str = "quick-v3";
 /// Methods of saved revisions that this build can open. A revision keeps only rules, so an older
@@ -44,6 +45,10 @@ pub struct Entry {
     pub moves: Vec<String>,
     pub fast_options: Vec<String>,
     pub charged_options: Vec<String>,
+    /// The options that need an Elite TM, or that only an event gave.
+    pub elite_moves: Vec<String>,
+    /// The options that PvPoke lists as legacy. No TM teaches them.
+    pub legacy_moves: Vec<String>,
     /// The official Overall score. A form without a score has no official rank.
     pub score: Option<f64>,
     pub wins: usize,
@@ -69,19 +74,48 @@ pub struct Report {
     pub hard_cycles: u64,
     pub cycle_exposure: Option<f64>,
     pub threats: Vec<Threat>,
+    pub variety: Variety,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub matrix: Vec<Vec<i32>>,
+}
+
+/// How varied the measured forms are. This is a count, not a target.
+#[derive(Debug, Serialize)]
+pub struct Variety {
+    /// Each Pokédex number counts once.
+    pub species: usize,
+    /// The most common type first. A form with two types counts for both.
+    pub types: Vec<TypeCount>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct TypeCount {
+    pub name: String,
+    pub forms: usize,
+}
+
+fn variety(gm: &GameMaster, measured: &[Threat]) -> Variety {
+    let forms = || measured.iter().filter_map(|t| gm.pokemon_by_id(&t.id));
+    let mut types: Vec<_> = Type::ALL
+        .iter()
+        .filter(|t| **t != Type::None)
+        .map(|t| TypeCount {
+            name: t.as_str().to_owned(),
+            forms: forms().filter(|p| p.types.contains(t)).count(),
+        })
+        .filter(|t| t.forms > 0)
+        .collect();
+    types.sort_by_key(|t| std::cmp::Reverse(t.forms));
+    Variety {
+        species: forms().map(|p| p.dex).collect::<HashSet<_>>().len(),
+        types,
+    }
 }
 
 impl Report {
     /// The official Overall rank of the form in row `index`.
     pub fn rank(&self, index: usize) -> Option<usize> {
         (index < self.rankings.overall.len()).then_some(index + 1)
-    }
-
-    /// The eligible forms without an official rank.
-    pub fn unranked(&self) -> &[Entry] {
-        &self.rows[self.rankings.overall.len()..]
     }
 }
 
@@ -122,7 +156,8 @@ struct Battle {
 }
 
 fn battle(gm: &GameMaster, config: &Config) -> Result<Battle, String> {
-    let result = ranker::run(gm, config, RunOptions { matrix: true }).map_err(|e| e.to_string())?;
+    let result =
+        ranker::run(gm, config, RunOptions { matrix: true }).map_err(|e| engine_error(&e))?;
     let scenario = result
         .scenarios
         .into_iter()
@@ -153,7 +188,7 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
         .overall
         .iter()
         .enumerate()
-        .map(|(i, entry)| (entry.id.as_str(), (i, entry.score)))
+        .map(|(i, entry)| (entry.id.as_str(), (i, Some(entry.score))))
         .collect();
     let rank = |id: &String| scores.get(id.as_str()).map(|(rank, _)| *rank);
     let mut order: Vec<_> = (0..battles.ids.len()).collect();
@@ -183,11 +218,13 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
                 .collect();
             Ok(Entry {
                 score: scores.get(id.as_str()).and_then(|(_, score)| *score),
-                name: form.species_name.clone(),
+                name: form_name(&id),
                 types,
                 moves: battles.moves[*i].clone(),
                 fast_options: form.fast_moves.clone(),
                 charged_options: form.charged_moves.clone(),
+                elite_moves: form.elite_moves.clone(),
+                legacy_moves: form.legacy_moves.clone(),
                 wins: counts.wins,
                 hard_wins: counts.hard_wins,
                 hard_losses: counts.hard_losses,
@@ -202,6 +239,7 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
         forecast: forecast::forecast(&matrix),
         matrix,
         measured: summary.measured,
+        variety: variety(gm, &summary.threats),
         hard_pairs: summary.hard_pairs,
         pairs: summary.pairs,
         threats: summary.threats,
@@ -210,6 +248,20 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
         hard_cycles: summary.hard_cycles,
         cycle_exposure: summary.cycle_exposure,
     })
+}
+
+/// The balance that `analyze` gives at 0, 1 and 2 shields per side.
+pub fn shield_balances(draft: &Draft) -> Result<[Balance; 3], String> {
+    let gm = snapshot()?;
+    let at = |shields| {
+        let draft = Draft {
+            shields,
+            ..draft.clone()
+        };
+        let battles = battle(gm, &setup(gm, &draft)?)?;
+        Ok::<_, String>(metrics::metrics(&battles.ids, &battles.matrix).balance())
+    };
+    Ok([at(0)?, at(1)?, at(2)?])
 }
 
 #[derive(Serialize)]

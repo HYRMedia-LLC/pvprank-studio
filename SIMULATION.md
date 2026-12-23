@@ -43,10 +43,13 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
 - **League and official cup.** The rules match an open league, a Mega league or a bundled cup.
   Studio starts from the PvPoke ranking and moveset overrides of that cup in [data/official](data/official).
 - **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no moveset overrides,
-  so one ban in an open league can change many ranks. **Compare** shows a warning in this case.
+  so one ban in an open league can change many ranks. **Rankings** and **Compare** show a warning in this case.
   A format that you import from PvPRank always uses this method, also when its rules are the same as a league.
 - **Forms without a rank.** The method omits a form with a low score in the open league. Studio lists the form last, without a rank.
+- **Lists without a score.** In a very small cup, one role can have no scores. The method then gives the Overall score 0 to each form,
+  in the order of the names. Studio shows no rank and no score for this list, and names the lists that have scores.
 - **Shields.** The rankings always include all shield counts. **Matchup shields** changes only the matchups, the balance and the forecast.
+  **Compare** keeps the same baseline when only this setting changes.
 - **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list in [leagues.json](data/official/leagues.json).
   This list does not depend on the draft. At CP 500, PvPRank publishes only Little Cup, so Studio uses that list.
 - **Little Cup.** PvPRank marks its Little Cup list as stale. The list comes from older data, and public data cannot reproduce it.

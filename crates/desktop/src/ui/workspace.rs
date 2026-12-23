@@ -2,7 +2,7 @@
 
 use rune::{Cx, El, col, el, spacer};
 use rune_kit::shell::SplitView;
-use rune_kit::{ButtonVariant, ControlSize, Kit, SegmentedControl};
+use rune_kit::{ButtonVariant, ControlSize, Kit};
 use std::cell::RefCell;
 
 use super::*;
@@ -13,6 +13,7 @@ use crate::studio::{Job, Run, Screen, Studio, Tab};
 fn panel(v: &V, run: &Run) -> El {
     match v.app.tab {
         Tab::Rankings => rankings::rankings(v, run),
+        Tab::Matchups => matchups::matchups(v, run),
         Tab::Balance => balance::balance(v, run),
         Tab::Optimize => optimize::optimize(v, run),
         Tab::Compare => rankings::compare(v, run),
@@ -21,13 +22,58 @@ fn panel(v: &V, run: &Run) -> El {
     }
 }
 
+/// The tabs of the workspace. The kit gives each segment the same width, which cuts the labels of
+/// seven tabs in a small window. Here each tab is as wide as its label.
+fn tabs(v: &V) -> El {
+    let k = v.k;
+    let tab = |(i, tab): (usize, &Tab)| {
+        let on = v.app.tab == *tab;
+        let name = tab.label();
+        let color = if on { k.c.text_base } else { k.c.text_muted };
+        let segment = row()
+            .key(format!("segment{i}"))
+            .role("tab")
+            .label(name)
+            .focusable(true)
+            .focus_selected(on)
+            .position_in_set(i + 1, Tab::ALL.len())
+            .h(24.0)
+            .px(8.0)
+            .items_center()
+            .radius(6.0)
+            .on_press_tx(move |s: &mut Studio, _: &mut Tx| s.pick_tab(Tab::ALL[i]))
+            .child(rune::text(name).font(k.ty.ui).color(color));
+        if on {
+            segment.fill(k.c.bg_base).box_shadow(rune::Shadow {
+                spread: 0.5,
+                color: k.c.border_strong,
+                ..Default::default()
+            })
+        } else {
+            k.interactive(segment)
+        }
+    };
+    row()
+        .key("tabs")
+        .role("tablist")
+        .label("Workspace")
+        .focus_group()
+        .w_full()
+        .items_center()
+        .justify_between()
+        .padding(2.0)
+        .radius(8.0)
+        .fill(k.c.layer_01)
+        .children(Tab::ALL.iter().enumerate().map(tab))
+}
+
 fn workspace(v: &V) -> El {
     let (app, k) = (v.app, v.k);
     let draft = inputs(&app.editor);
     let run = app.run.as_ref();
     let job = app.job;
     let report = run.map(|r| &r.report);
-    let stale = run.filter(|r| draft != r.draft);
+    let stale = run.filter(|r| !draft.same_results(&r.draft));
     let status = match job {
         Some(Job::Analyze) => "Running local battles…",
         Some(Job::Optimize) => "Testing rule changes…",
@@ -49,7 +95,16 @@ fn workspace(v: &V) -> El {
     };
     let mut header = vec![col().gap(5.0).grow(1.0).shrink().children([
         heading_at(k, name, 24.0).truncate().key("title"),
-        note_at(k, scenario(&draft), 13.0).truncate(),
+        row().wrap().gap(8.0).children([
+            note_at(k, scenario(&draft), 13.0),
+            if app.unsaved_changes() {
+                note_at(k, "Unsaved changes", 13.0)
+                    .color(k.c.warning.fg)
+                    .key("unsaved")
+            } else {
+                el()
+            },
+        ]),
     ])];
     if let Some(saved) = &app.saved {
         header.push(
@@ -107,15 +162,38 @@ fn workspace(v: &V) -> El {
                 .on(|s, _| s.save(true)),
         );
     }
-    if let Some(run) = stale {
+    if !app.notice.is_empty() {
+        let mut notice = vec![
+            note(k, app.notice.clone())
+                .role("status")
+                .grow(1.0)
+                .shrink(),
+        ];
+        if app.notice_undo {
+            notice.push(
+                button(k, "notice-undo", "Undo")
+                    .disabled(app.saving)
+                    .on(|s, _| s.undo()),
+            );
+        }
+        notice.push(
+            button(k, "dismiss-notice", "Dismiss")
+                .ghost()
+                .on(|s, _| s.dismiss_notice()),
+        );
+        body.push(center().key("notice").children(notice));
+    }
+    if stale.is_some() {
+        // After an error, a new run of the same rules cannot help.
+        let next = if app.error.is_empty() {
+            " Select Run rankings."
+        } else {
+            ""
+        };
         body.push(
             note(
                 k,
-                format!(
-                    "Out of date  ·  Showing {}  ·  {}",
-                    run.draft.name,
-                    scenario(&run.draft)
-                ),
+                format!("Out of date  ·  The rules changed after this run.{next}"),
             )
             .color(k.c.warning.fg)
             .font(sized(k.ty.small, 12.0, Some(MEDIUM))),
@@ -123,17 +201,7 @@ fn workspace(v: &V) -> El {
     }
     match run {
         Some(run) => {
-            let labels: Vec<&str> = Tab::ALL.iter().map(|t| t.label()).collect();
-            let selected = Tab::ALL.iter().position(|t| *t == app.tab);
-            body.push(keyed(
-                SegmentedControl::new(&labels, selected)
-                    .as_tabs()
-                    .label("Workspace")
-                    .fit()
-                    .on_pick(|s: &mut Studio, i, _| s.pick_tab(Tab::ALL[i]))
-                    .build(k),
-                "tabs",
-            ));
+            body.push(tabs(v));
             body.push(panel(v, run));
         }
         None => body.push(

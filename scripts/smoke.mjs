@@ -30,9 +30,12 @@ const rerun = t => [
   click(t, "next"), { t: t + 0.2, type: "move", key: "rankings-1-Overall-true", wait_s: 30 },
   click(t + 0.4, "run"), { t: t + 0.6, type: "move", key: "rankings-0-Overall-true", wait_s: 90 }
 ]
+const press = (t, name) => ({ t, type: "key", name })
 const type = (t, text) => ({ t, type: "type", text, every: 0.02 })
 
-function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false } = {}) {
+function render(name, events, at, { size = "1360x880", scale = 1, theme = "light", fresh = false, keep = false } = {}) {
+  // Each run starts without the unsaved work of the run before it.
+  if (!keep) rmSync(join(home, "unsaved.json"), { force: true })
   const path = join(home, name)
   const launch = []
   if (!fresh) {
@@ -62,7 +65,9 @@ function render(name, events, at, { size = "1360x880", scale = 1, theme = "light
     element,
     textColor: text => tree.elements.find(e => e.text === text).color,
     has: (...values) => values.forEach(v => assert(strings.has(v), name + " lacks " + JSON.stringify(v))),
+    shows: value => strings.has(value),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean),
+    cell: (row, id) => tree.elements.filter(e => e.path.includes(`/cell-${row}-${id}/`)).map(e => e.text).filter(Boolean),
     boxFill: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.key === "control").fill,
     field: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.text)?.text
   }
@@ -94,7 +99,8 @@ function checkCreation() {
   ], 4, fresh)
   created.has("Harbor Cup", "Complete", "501", "Cup rules")
   assert(created.element("species-search") && !created.element("choose-water"))
-  const community = render("community", [click(0.5, "bundled-gymbreakers")], 2.5, fresh)
+  const gymbreakers = cli(["analyze", "-"], JSON.stringify(cli(["community", "gymbreakers"]))).report.rows.length
+  const community = render("community", [click(0.5, "bundled-gymbreakers"), awaitField(1, gymbreakers)], 2.5, fresh)
   community.has("Complete", "Cup rules", "Local draft")
   assert(!community.element("create-format"))
   const duplicate = render("duplicate", [click(1.5, "duplicate"), awaitField(2, 334)], 3)
@@ -163,7 +169,9 @@ function checkQuickAdd() {
   const groups = cli(["quick-add", willpower, "--group", "legendary,mythical", "--names", "Shadow Machamp"])
   assert.equal(groups.bans.length, 110)
   assert.equal(groups.bans.at(-1), "machamp_shadow")
-  assert.throws(() => cli(["quick-add", willpower, "--names", "Lugia, Giratina"]), /giratina_altered or giratina_origin/)
+  assert.throws(() => cli(["quick-add", willpower, "--names", "Lugia, Giratina"]), /Giratina \(Altered\), Giratina \(Origin\)/)
+  const unknown = JSON.stringify({ ...JSON.parse(readFileSync(willpower)), bans: ["nosuch"] })
+  assert.throws(() => cli(["quick-add", "-", "--top", "1"], unknown), /Unknown form 'nosuch'/)
   assert.equal(cli(["history"]).length, 0)
 }
 
@@ -188,7 +196,7 @@ function checkAppearance() {
   assert.equal(light.textColor("Choose a league"), fixedLight.textColor("Choose a league"))
 }
 
-function checkTargets(before) {
+function checkTargets(before, base) {
   // Undo removes the type that makes the Gardevoir editor available.
   // Redo restores the row without reopening the editor.
   const redone = render("redo-types", [
@@ -211,16 +219,20 @@ function checkTargets(before) {
   assert.equal(compact.element("sidebar-toggle").expanded, false)
   const first = before.element("row-muk_alolan")
   const [x, y, width, height] = first.rect
-  assert(first.focusable && first.role === "button" && height >= 44)
+  assert(first.focusable && first.role === "option" && height >= 32)
   const scrolled = render("scroll", [
     { t: 1.5, type: "wheel", x: x + width / 2, y: y + height / 2, dy: -3 * height },
     edge(2.3, first)
   ], 3.1)
   scrolled.has("#4", "Murkrow", "Matchups")
   const keyboard = render("keyboard", [
-    click(1.5, "row-annihilape"), { t: 2.3, type: "key", name: "Tab" }, { t: 2.6, type: "key", name: "Enter" }
+    click(1.5, "row-annihilape"), press(2.3, "ArrowDown"), press(2.6, "Enter")
   ], 3.2)
   keyboard.has("#3", "Annihilape (Shadow)", "Matchups")
+  assert(keyboard.element("row-annihilape_shadow").itemSelected)
+  assert(!keyboard.element("row-annihilape").itemSelected)
+  const last = render("keyboard-end", [click(1.5, "row-annihilape"), press(2.3, "End")], 3)
+  assert(last.element("row-" + base.report.rows[47].id).focused)
   const restored = render("restored", [
     click(1.5, "row-muk_alolan"), click(2.3, "hide-details"),
     click(3.1, "edit-types"), { t: 3.6, type: "key", name: "Escape" }
@@ -231,22 +243,22 @@ function checkTargets(before) {
 }
 
 function checkComparison() {
-  const first = render("first-unpin", [click(1.5, "tabs/segment3"), click(2, "pin"), click(2.5, "pin")], 3.1)
+  const first = render("first-unpin", [click(1.5, "tabs/segment4"), click(2, "pin"), click(2.5, "pin")], 3.1)
   first.has("Rank changes", "Pin current run")
   assert(!first.element("row-murkrow_shadow"))
 
   render("new-baseline", [
-    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, "new-format"),
+    click(1.4, "tabs/segment4"), click(1.8, "pin"), click(2.2, "new-format"),
     click(2.6, "league-1500"), click(3, "choose-electric"), click(3.2, "choose-grass"), click(3.4, "choose-water"),
-    click(3.9, "create-format"), awaitField(4.3, 501), click(5.5, "tabs/segment3")
+    click(3.9, "create-format"), awaitField(4.3, 501), click(5.5, "tabs/segment4")
   ], 6).has("Pin current run", "Change a rule and run again. Studio compares the next run with this one. Pin a run to keep it as the baseline.")
 
   const pinned = [
     click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
-    click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment3"), click(4.4, "pin")
+    click(2.6, "run"), awaitField(3, 336), click(4, "tabs/segment4"), click(4.4, "pin")
   ]
   const restored = render("unpin", [
-    ...pinned, click(4.8, "row-gardevoir_shadow"), awaitInspector(4.9), click(5.3, "match-filter/segment3"), click(5.7, "pin")
+    ...pinned.slice(0, -1), click(4.4, "row-gardevoir_shadow"), awaitInspector(4.5), click(4.9, "pin"), click(5.3, "match-filter/segment3"), click(5.7, "pin")
   ], 6.2)
   restored.has("Previous  ·  Willpower Cup", "335 of 335")
   for (const id of ["gardevoir_shadow", "gardevoir"]) assert.equal(restored.row(id).at(-1), "New")
@@ -262,6 +274,124 @@ function checkComparison() {
   ], 10)
   recent.has("Complete", "Previous  ·  Willpower Cup")
   assert.deepEqual(recent.row("gardevoir_shadow").slice(-3), ["155", "20", "↑ 135"])
+}
+
+const record = (row, forms) => `${row.wins} of ${forms - 1} wins at 1 shield  ·  ${row.hardLosses} hard losses`
+
+// A ban shows in words. A form that left opens its details from the baseline.
+function checkBan() {
+  const banned = [
+    click(1.5, "species-search"), type(1.7, "annihilape"), click(2.4, "species-add-annihilape"), click(2.8, "run"), awaitField(3.1, 332)
+  ]
+  const left = render("left", [
+    ...banned, click(4, "shields/segment0"), click(4.3, "run"),
+    { t: 4.6, type: "move", key: "run", wait_s: 30 }, click(6, "tabs/segment4"), click(6.6, "row-annihilape")
+  ], 7.4)
+  left.has("Banned: Annihilape and its Shadow", "229 of 333 wins at 1 shield  ·  26 hard losses",
+    "The matchup shields changed from 1 to 0 per side. This changes matchups, but not ranks.")
+  assert.deepEqual(left.row("annihilape").slice(-3), ["2", "·", "Left"])
+  const open = render("open-form-left", [...banned.slice(0, 3), click(2.6, "row-annihilape"), click(3, "run"), awaitField(3.3, 332)], 4.2)
+  open.has("Annihilape", "This form is not in the cup of the last run.", "Show details before the change")
+}
+
+function checkSearch(report) {
+  render("search-order", [click(1.5, "search"), { t: 1.8, type: "paste", text: "shadow muk poison" }], 2.6)
+    .has("Pokémon  ·  1", "Muk (Alolan) (Shadow)")
+  const punch = report.rows.filter(row => row.moves.includes("ICE_PUNCH")).length
+  render("search-attack", [click(1.5, "search"), { t: 1.8, type: "paste", text: "ice punch" }], 2.6)
+    .has("Pokémon  ·  " + punch, "uses Ice Punch")
+  const dark = report.rows.filter(row => row.types.includes("dark")).length
+  render("type-filter", [click(1.5, "type-filter-trigger"), click(2, "option2")], 2.8)
+    .has("Dark  ·  " + dark, "Pokémon  ·  " + dark)
+}
+
+// The conditions and the team rules are sentences. The number on a choice is the change in the forms.
+function checkRules(report) {
+  const open = click(1.5, "edit-conditions")
+  const field = conditions => {
+    const draft = read("examples/willpower.json")
+    return cli(["analyze", "-"], JSON.stringify({ ...draft, advanced: { eligibility: conditions } })).report.rows.length
+  }
+  const left = field({ not: { tag: "legendary" } })
+  const view = render("conditions", [open, click(2.2, "no-legendary"), { t: 2.6, type: "move", key: "condition-remove-0", wait_s: 30 }], 3.4)
+  view.has("Conditions", String(left), "of 334 forms stay")
+  const ran = render("conditions-run", [open, click(2.2, "no-legendary"), click(2.8, "rules-done"), click(3.2, "run"), awaitField(3.6, left)], 4.4)
+  ran.has("Complete", String(left))
+  // The section shows the effect of each choice also when the cup had conditions before it opened.
+  const again = render("conditions-again", [
+    open, click(2.2, "no-legendary"), click(2.8, "rules-done"), click(3.2, "shadows"), click(4.2, "edit-conditions")
+  ], 6)
+  again.has("Only", "No")
+  assert(!again.shows("…"))
+  render("conditions-removed", [
+    open, click(2.2, "no-legendary"), click(2.8, "condition-remove-0")
+  ], 3.6).has("334")
+
+  // Ten Galarian forms get no Overall score, and Studio does not show a rank for them.
+  const small = render("small-cup", [
+    open, click(2, "condition-search"), type(2.2, "galarian"), click(3, "only-galarian"), click(3.6, "run"), awaitField(4, 14)
+  ], 5)
+  small.has("Complete", "14 eligible forms have no rank")
+  assert(small.element("no-ranking").text.includes("These lists have scores: Leads"))
+  // Three forms can meet each balance target, but they cannot make a roster of six.
+  const team = render("no-team", [
+    open, click(2, "condition-search"), type(2.2, "paldean"), click(3, "only-paldean"), click(3.6, "run"), awaitField(4, 3),
+    click(4.4, "tabs/segment2")
+  ], 5.4)
+  assert.equal(team.element("no-team").text, "This cup has no legal team. The team needs 6 Pokémon, but the cup has 3. Change the rules first.")
+  const separate = render("no-separate-types", [click(1.5, "edit-team"), click(2, "no-shared-types")], 3.4)
+  assert.equal(separate.element("team-problem-0").text, "⚠  The cup does not have 6 Pokémon without a shared type.")
+  const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter")]
+  const steel = report.rows.filter(row => row.types.includes("steel")).length
+  render("team-limit", limit, 5).has("Steel: at most 1", steel + " forms")
+  // PvPRank takes one type without a name. Studio offers the rules that PvPRank adds.
+  render("publish-team", [...limit, click(3.8, "tabs/segment6"), { t: 4.2, type: "move", key: "adopt", wait_s: 30 }], 5)
+    .has("Steel: at most 1.", "Mega or Primal: at most 1.", "Apply team rules")
+  const level = render("level-cap", [click(1.5, "level-trigger"), click(2, "option0")], 2.8)
+  level.has("Level 40")
+}
+
+function checkMatchups(base) {
+  const board = [click(1.5, "tabs/segment1"), { t: 1.9, type: "move", key: "grid-shields", wait_s: 90 }]
+  const [first, second] = base.report.rows
+  const grid = render("board", board, 2.6)
+  assert(grid.cell(0, second.id).some(text => text.endsWith(String(base.report.matrix[0][1]))))
+  const core = render("board-core", [...board, click(2.3, "grid-tick-" + first.id), click(2.6, "grid-tick-" + second.id)], 3.4)
+  core.has("Best of 2", "Each number is one battle between two Pokémon. It is not a team win rate.")
+  const { open, opponents } = cli(["core", "examples/willpower.json", "--names", `${first.id}, ${second.id}`, "--top", "12"])
+  assert(open.length > 0)
+  core.has(`${open.length} of ${opponents.length} open`)
+  const nameOf = id => base.report.rows.find(row => row.id === id).name
+  assert.equal(core.element("core-open").text, open.map(nameOf).join(", "))
+  // The advice obeys the team rules, and names the rule that a core breaks.
+  const [a, b] = base.report.rows.filter(row => row.types.includes("dark"))
+  const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "dark"), press(3.2, "Enter"), click(3.8, "tabs/segment1")]
+  const ticks = [{ t: 4.2, type: "move", key: "grid-shields", wait_s: 90 }, click(4.6, "grid-tick-" + a.id)]
+  const limits = { roster: { limits: [{ filter: { type: "dark" }, max: 1 }] } }
+  const limited = names => cli(["core", "-", "--names", names, "--top", "12"], JSON.stringify({ ...read("examples/willpower.json"), advanced: limits }))
+  const advice = render("board-rules", [...limit, ...ticks], 5.6)
+  const { partners, brokenRule } = limited(a.id)
+  assert.equal(brokenRule, null)
+  for (const { id } of partners.slice(0, 3)) {
+    assert(!base.report.rows.find(row => row.id === id).types.includes("dark"))
+    assert(advice.element("core-add-" + id), id)
+  }
+  const rule = limited(`${a.id}, ${b.id}`).brokenRule
+  assert.equal(rule, "Dark: at most 1.")
+  render("board-broken", [...limit, ...ticks, click(5, "grid-tick-" + b.id)], 5.8).has("No full team can have this core. " + rule)
+  // The next run has other forms, and ends while Matchups is closed.
+  const megas = { ...read("examples/willpower.json"), advanced: limits, megas: true }
+  const more = cli(["core", "-", "--names", a.id, "--top", "12"], JSON.stringify(megas)).partners.slice(0, 3)
+  const field = cli(["analyze", "-"], JSON.stringify(megas)).report.rows
+  const last = render("board-rerun", [...limit, click(4.2, "tabs/segment0"), click(4.6, "rules-done"), click(5, "megas"), click(5.4, "run"),
+    awaitField(5.8, field.length), click(6.2, "tabs/segment1"), { t: 6.6, type: "move", key: "grid-shields", wait_s: 90 }, click(7, "grid-tick-" + a.id)], 8)
+  assert(more.length > 0)
+  for (const { id } of more) assert(last.element("core-add-" + id), id)
+  // "Shadow" is a group of forms, and Return adds it.
+  render("team-shadow", [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "shadow"), press(3.4, "Enter")], 5)
+    .has("Shadow: at most 1", base.report.rows.filter(row => row.id.endsWith("_shadow")).length + " forms")
+  const opened = render("board-details", [...board, click(2.3, `cell-0-${second.id}`), { t: 2.7, type: "move", key: "evidence", wait_s: 30 }], 3.6)
+  opened.has("vs. #2 " + second.name, `${base.report.matrix[0][1]}  /  ${base.report.matrix[1][0]}`, "0 shields", "2 shields")
 }
 
 function checkRow(view, row, rank) {
@@ -301,7 +431,8 @@ try {
   assert.deepEqual(cli(["analyze", original, "--matrix"]), base)
   assert.deepEqual(cli(["analyze", revised, "--matrix"]), charm)
   const settings = cli(["export-pvpoke", revised])
-  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), read(revised))
+  // PvPoke always applies its stat product floor, so the import turns it on.
+  assert.deepEqual(cli(["import-pvpoke", "-"], JSON.stringify(settings)), { ...read(revised), advanced: { statProductFloor: true } })
   const comparison = cli(["compare", original, revised])
   assert.equal(comparison.changes.find(c => c.id === "gardevoir_shadow").newRank, 20)
 
@@ -315,14 +446,18 @@ try {
   const leads = render("leads", [click(1.5, "role/segment1"), click(2, "row-" + lead.id)], 2.8)
   assert.equal(leads.row(lead.id)[0], "3")
   const leadRow = base.report.rows.find(row => row.id === lead.id)
-  leads.has("#3", `Leads ${lead.score.toFixed(1)}  ·  ${leadRow.wins} wins  ·  ${leadRow.hardLosses} hard losses`)
+  leads.has("#3", lead.score.toFixed(1), leadRow.score.toFixed(1), record(leadRow, 334))
   if (proof) checkRankings(render("dark", [], 2.5, { theme: "dark" }), base.report)
-  checkTargets(before)
+  checkTargets(before, base)
   const updates = render("updates", [click(1.6, "updates"), click(2.2, "update-previews")], 2.8, { size: "1080x740", theme: "dark" })
   updates.has("Software updates", "Running version  ·  PvPRank Studio " + read("package.json").version,
     "Include prereleases", "Check for updates", "All releases", "Check GitHub Releases for a newer version.")
   assert(!updates.element("install-update"))
   checkComparison()
+  checkBan()
+  checkSearch(base.report)
+  checkRules(base.report)
+  checkMatchups(base)
   const format = resolve("examples/pvprank.json")
   const nightfall = cli(["import-pvprank", format])
   assert.deepEqual(cli(["import-pvprank", "-"], readFileSync(format)), nightfall)
@@ -346,13 +481,25 @@ try {
     assert.deepEqual(panel.element("library-tabs").rect, tabs)
     assert.deepEqual(panel.element("library-dialog").rect, local.element("library-dialog").rect)
   }
-  preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "League stat product minimum applies",
-    "Ghost picks   1 to 3  ·  Ghost", "Team budget   8 points  ·  Default cost 1", "Cost 2.5   Machamp")
+  preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "Pokémon with a low stat product for the league cannot enter.",
+    "Ghost picks: 1 to 3. Ghost.", "The team can cost 8 points.", "2.5 points: Machamp and its Shadow.", "Each other Pokémon costs 1 point.")
   const copyView = render("local-copy", [
-    click(0.4, "import-rules"), click(0.9, "from-pvprank"), { t: 1.3, type: "file-dialog", path: format },
+    click(0.4, "import-rules"), click(0.9, "import-file"), { t: 1.3, type: "file-dialog", path: format },
     click(2.2, "open-pvprank"), awaitField(2.8, 160)
   ], 4, { fresh: true })
-  copyView.has("Nightfall Cup", "160", "12,720", "Complete")
+  copyView.has("Nightfall Cup", "160", "12,720", "Complete", "Unsaved changes")
+  const pasted = render("paste-rules", [
+    click(0.4, "import-rules"), { t: 0.9, type: "paste", text: JSON.stringify(cli(["export-pvpoke", "examples/charm.json"])) },
+    click(1.3, "import-pasted"), { t: 1.7, type: "move", key: "run", wait_s: 30 }
+  ], 2.2, { fresh: true })
+  pasted.has("Willpower Cup with Charm")
+  // The next start opens the pasted cup. Another format keeps it one Undo away.
+  render("restored", [], 1, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm", "Studio restored your unsaved changes.", "Unsaved changes")
+  render("left-unsaved", [click(0.5, "start-willpower"), { t: 0.9, type: "move", key: "notice-undo", wait_s: 30 }], 1.4, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm has unsaved changes. Undo opens it again.")
+  render("undo-notice", [click(0.5, "notice-undo")], 1.2, { fresh: true, keep: true })
+    .has("Willpower Cup with Charm")
   const scores = join(home, "scores.json")
   writeFileSync(scores, '[{"rank":1}]')
   const failedImport = render("scores", [...choosePvprank, { t: 2.7, type: "file-dialog", path: scores }], 3.5)
@@ -361,9 +508,10 @@ try {
   assert(failedImport.element("import-pvprank"))
   assert.equal(cli(["history"]).length, 0)
   const evidence = render("matchup", [
-    edge(1.5, before.element("row-murkrow_shadow"), true), click(2.4, "match-raichu_alolan")
-  ], 3)
-  evidence.has("162  /  837", "vs. Raichu (Alolan)")
+    edge(1.5, before.element("row-murkrow_shadow"), true),
+    click(2.4, "opponent-search"), { t: 2.6, type: "paste", text: "alolan raichu" }, click(3, "match-raichu_alolan")
+  ], 3.6)
+  evidence.has("162  /  837", `vs. #${rankOf(base.report, "raichu_alolan") + 1} Raichu (Alolan)`)
   assert.throws(() => checkRankings(before, { ...base.report, rows: base.report.rows.slice(1) }), /lacks/)
   const allowBoth = [
     click(1.8, "edit-gardevoir"), click(2, "gardevoir/segment2"), click(2.3, "fast/segment2"),
@@ -375,7 +523,7 @@ try {
   ], 5.9)
   for (const i of [shadow, rankOf(charm.report, "gardevoir")]) checkRow(changed, charm.report.rows[i], i)
   const row = charm.report.rows[shadow]
-  changed.has(`Overall ${row.score.toFixed(1)}  ·  ${row.wins} wins  ·  ${row.hardLosses} hard losses`)
+  changed.has(row.score.toFixed(1), record(row, 336), "Elite TM")
   changed.has("Recent  1", "Gardevoir (Shadow)", "#20", "Charm", "Triple Axel", "Synchronoise", "New")
   if (proof) {
     const win = [...allowBoth, click(4, "search"), type(4.1, "gardevoir"), click(4.6, "row-gardevoir_shadow"),
@@ -385,8 +533,8 @@ try {
     // Murkrow (Shadow) is also in the list of flips before the search. Paste the search as one change.
     // The clear button then shows that Studio applied the complete search.
     render("flip", [
-      ...win, click(6.4, "hide-details"), click(6.5, "search/action"), click(6.7, "tabs/segment3"), click(7, "fast/segment1"),
-      ...rerun(7.2), click(8, "tabs/segment3"), click(8.3, "row-gardevoir_shadow"), awaitInspector(8.4),
+      ...win, click(6.4, "hide-details"), click(6.5, "search/action"), click(6.7, "tabs/segment4"), click(7, "fast/segment1"),
+      ...rerun(7.2), click(8, "tabs/segment4"), click(8.3, "row-gardevoir_shadow"), awaitInspector(8.4),
       click(8.8, "match-filter/segment3"), click(9.1, "opponent-search"), { t: 9.4, type: "paste", text: "murkrow" },
       { t: 9.6, type: "move", key: "opponent-search/action", wait_s: 30 }, click(9.9, "match-murkrow_shadow"),
       { t: 10.2, type: "move", key: "evidence", wait_s: 30 }
@@ -410,13 +558,13 @@ try {
   older.has("Recent  1", "334", "Latest #" + latest.id)
   assert.equal(older.element(projectKey).fill, recent.element(projectKey).fill)
   const compareSaved = [
-    click(1.4, "tabs/segment3"), click(1.8, "pin"), click(2.2, projectKey),
-    awaitField(2.6, 336), click(3.2, "tabs/segment3")
+    click(1.4, "tabs/segment4"), click(1.8, "pin"), click(2.2, projectKey),
+    awaitField(2.6, 336), click(3.2, "tabs/segment4")
   ]
   render("pin-saved", compareSaved, 4).has("Pinned  ·  Willpower Cup", "Current  ·  Willpower Cup", "New")
   render("unpin-saved", [...compareSaved, click(3.7, "pin")], 4.3).has("Previous  ·  Willpower Cup", "New")
   const reopened = render("reopened", [
-    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), awaitField(3, 336), click(4.3, "tabs/segment1")
+    click(1.6, "history"), click(2.1, "revision-0"), click(2.6, "run"), awaitField(3, 336), click(4.3, "tabs/segment2")
   ], 5.2)
   reopened.has("Complete", "Highest pressure", "Counter cycles",
     charm.report.cycleCount.toLocaleString("en-US"), (100 * charm.report.cycleExposure).toFixed(2) + "%")
@@ -432,18 +580,23 @@ try {
   assert.deepEqual(JSON.parse(run(bin("pvprank-studio"), ["history", imported.id], { env: clean })), read(advanced))
   assert.throws(() => cli(["import-project", "-"], archive.replace("Willpower Six", "Changed cup")), /checksum|digest/i)
   assert.equal(cli(["history"]).length, 3)
-  assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /advanced rules/)
+  assert.match(run(bin("pvprank-studio"), ["export", "search", advanced]), /team rules/)
+  render("search", [
+    click(1.6, "history"), click(2, "library-tabs/segment3"), click(2.4, "show-search"), click(2.9, "copy-search")
+  ], 3.4).has("Copied the search. Paste it in the search field of Pokémon GO.")
   assert.match(run(bin("pvprank-studio"), ["export", "rulesheet", advanced]), /Level limit 40/)
   assert.equal(cli(["community", "mountain"]).name, "Mountain Cup")
-  const eligibility = render("explanation", [click(1.6, "rule-tools"), click(2, "explain")], 2.8)
-  eligibility.has("Gardevoir (gardevoir)  ·  Excluded", "The ban on gardevoir covers gardevoir.")
+  const eligibility = render("explanation", [
+    click(1.6, "rule-tools"), click(2, "form-id"), type(2.2, "Shadow Gardevoir"), click(2.8, "explain")
+  ], 3.6)
+  eligibility.has("Gardevoir (Shadow) (gardevoir_shadow)  ·  Excluded", "The ban on Gardevoir covers this form.")
   const roster = [
     click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.3, "example-rules"),
     click(2.6, "apply-rules"), click(3.2, "tools-tabs/segment1"), click(3.5, "example-roster"), click(3.8, "check-roster")
   ]
   render("roster", roster, 4.5).has("Illegal roster  ·  Points 8",
-    "Roster (muk_alolan, annihilape, annihilape_shadow, murkrow, sableye_shadow, murkrow_shadow) costs 8 points. The budget is 6.",
-    'Roster (annihilape_shadow, sableye_shadow, murkrow_shadow) has 3 matches for {"tag":"shadow"}. The limit is 0 to 1.',
+    "The roster costs 8 points. The budget is 6.",
+    'The roster must include at most 1 Pokémon in the group "Shadow". Found 3 (Annihilape (Shadow), Sableye (Shadow), Murkrow (Shadow)).',
     "The selected team must include at least 1 Psychic-type Pokémon. No matches among Muk (Alolan), Annihilape, Annihilape (Shadow).")
   // Return breaks the line in a text area. Only Cmd+Return (Ctrl+Return off macOS) adds no line.
   const mac = process.platform === "darwin"
@@ -457,13 +610,13 @@ try {
   assert.equal(lines.field("advanced-json"), mac ? "{}\nAB\nC\nD" : "{}\nAB\nC")
   if (proof) render("legal", [
     ...roster, click(4.4, "roster-ids"), { t: 4.65, type: "key", name: "a", cmd: true },
-    type(4.9, "muk_alolan,annihilape,annihilape_shadow,murkrow,metang,medicham"),
+    type(4.9, "Alolan Muk, Annihilape, Shadow Annihilape, Murkrow, Metang, Medicham"),
     click(6.6, "selected-ids"), { t: 6.85, type: "key", name: "a", cmd: true },
-    type(7.1, "muk_alolan,annihilape,metang"), click(8, "check-roster")
+    type(7.1, "Alolan Muk, Annihilape, Metang"), click(8, "check-roster")
   ], 8.8).has("Legal roster  ·  Points 4")
   const copy = join(home, "roundtrip.json")
   const document = render("project", [
-    click(1.6, "history"), click(2, "import-project"), { t: 2.5, type: "file-dialog", path: projectPath },
+    click(1.6, "history"), click(2, "import"), click(2.3, "import-file"), { t: 2.7, type: "file-dialog", path: projectPath },
     click(3.5, "history"), click(4, "library-tabs/segment3"), click(4.4, "export-project"),
     { t: 5.2, type: "file-dialog", path: copy }
   ], 6.4)
@@ -477,8 +630,9 @@ try {
   document.has("Recent  2")
   assert.equal(document.element(projectKey).label, "Willpower Six")
   assert.equal(document.element("recent-" + exported.revisions[0].id).label, "Willpower Six")
-  const forecast = render("meta", [click(1.6, "tabs/segment4"), click(2, "last")], 2.6)
+  const forecast = render("meta", [click(1.6, "tabs/segment5")], 2.2)
   forecast.has("Unresolved after 50 rounds", "Round 50 of 50")
+  assert.match(forecast.element("meta-state").text, /Do not read it as the final meta/)
   const estimate = cli(["optimize", original])
   assert.deepEqual(estimate.balance, base.report.balance)
   assert.equal(estimate.stop, "editLimit")
@@ -502,9 +656,9 @@ try {
   assert.equal(balanced.balance.met, 3)
   assert.deepEqual(balanced.trials, [])
   const experiments = render("experiments", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"), awaitSearch(2.6, "search-outcome"),
+    click(1.6, "tabs/segment3"), click(2.1, "optimize"), awaitSearch(2.6, "search-outcome"),
     click(2.9, "trial-next"), { t: 3, type: "move", key: "try-1", wait_s: 30 }, click(3.1, "trial-prev"), click(3.5, "try-0"),
-    awaitField(4, trial.rows.length)
+    awaitField(4, trial.rows.length), click(4.4, "target-help")
   ], 5)
   experiments.has("Complete", "Undo", "Balance", "Previous", "Peak pressure",
     `${trial.balance.met} of 3 targets met`, "Good",
@@ -513,8 +667,28 @@ try {
     "Excellent ≤ 3%    ·    Good ≤ 4%    ·    Needs review > 5%",
     (100 * trial.cycleExposure).toFixed(2) + "%",
     `Experimental  ·  Strongest 200 of ${trial.rows.length} forms  ·  Lower is better.`)
+  const cost = (search, t) => `${search.originalForms} to ${t.forms} forms  ·  ${t.retainedSpecies} of ${search.originalSpecies} species stay`
+  assert.equal(experiments.element("trial-cost").text, cost(estimate, estimate.trials[0]))
+  // The search obeys the same options in both clients.
+  const limited = cli(["optimize", original, "--max-edits", "3", "--keep-shadows", "--never-ban", "Hoopa"])
+  assert.equal(limited.editLimit, 3)
+  assert(limited.trials.every(t => t.draft.shadows && t.edits <= 3 && !t.draft.bans.includes("hoopa")))
+  const options = render("search-options", [
+    click(1.6, "tabs/segment3"), click(2, "keep-shadows"), click(2.3, "never-ban"), type(2.5, "hoopa"),
+    click(3, "never-ban-add"), click(3.3, "max-edits-trigger"), click(3.7, "option2"), click(4.2, "optimize"), awaitSearch(4.6, "search-outcome")
+  ], 5.2)
+  assert(options.element("search-outcome").text.startsWith(`${limited.tested.toLocaleString("en-US")} alternatives tested.`))
+  const shields = cli(["shields", original]).balances
+  assert.deepEqual(shields[1], base.report.balance)
+  const threat = base.report.threats[0].id
+  const at = rankOf(base.report, threat)
+  const losses = base.report.matrix[at].filter((rating, i) => i !== at && rating < base.report.matrix[i][at]).length
+  render("shields", [
+    click(1.6, "tabs/segment2"), click(2, "compare-shields"), { t: 2.4, type: "move", key: "shield-counts", wait_s: 90 },
+    { t: 2.6, type: "wheel", key: "shield-counts", dy: -200 }, click(3.2, "threat-" + threat)
+  ], 4.2).has("0 shields", "2 shields", (100 * shields[2].cycleExposure.value).toFixed(2) + "%", `${losses} of 333`)
   const stopped = render("stopped", [
-    click(1.6, "tabs/segment2"), click(2.1, "optimize"),
+    click(1.6, "tabs/segment3"), click(2.1, "optimize"),
     // The Willpower search takes about two seconds. Stop it as soon as the first progress shows.
     { t: 2.6, type: "move", key: "search-progress", wait_s: 30 }, click(2.7, "stop-search"),
     { t: 3.3, type: "move", key: "optimize", wait_s: 30 }
@@ -525,21 +699,26 @@ try {
   const edited = { ...base.draft, shadows: false }
   const after = cli(["analyze", "-"], JSON.stringify(edited)).report
   const tested = render("test-edited", [
-    click(1.6, "shadows"), click(2, "tabs/segment1"), click(2.5, "test-balance"),
+    click(1.6, "shadows"), click(2, "tabs/segment2"), click(2.5, "test-balance"),
     awaitSearch(3, "search-outcome"), awaitField(3.5, after.rows.length), { t: 4, type: "move", key: "try-0", wait_s: 30 },
-    click(4.2, "search-details")
-  ], 5, { size: "1080x740", theme: "dark" })
-  tested.has("Complete", "Rule experiments", (100 * after.cycleExposure).toFixed(2) + "%",
-    "Good  ·  Goal ≤ 50%")
+    { t: 4.2, type: "wheel", key: "trial-cost", dy: -2000 }, click(4.8, "target-help")
+  ], 5.6, { size: "1080x740", theme: "dark" })
+  tested.has("Complete", "Effect of each edit", "Alternatives", (100 * after.cycleExposure).toFixed(2) + "%", "Good")
   assert.match(tested.element("search-outcome").text, /No result with up to 10 edits meets all three targets/)
   const previewRules = cli(["prepare-pvprank", original])
   assert.deepEqual(Object.keys(previewRules.format).sort(), ["name", "rules"])
   assert.deepEqual(cli(["prepare-pvprank", "-"], JSON.stringify(nightfall)).draft, nightfall)
-  const publish = render("publish", [click(1.6, "tabs/segment5")], 2.6, { size: "1080x740" })
-  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply roster rules & rank", "One form per Pokédex number")
+  const publish = render("publish", [click(1.6, "tabs/segment6")], 2.6, { size: "1080x740" })
+  publish.has("Publish to PvPRank", "Sign in with Discord", "Apply team rules", "Use each species one time.", "Mega or Primal: at most 1.")
   assert(!publish.element("pvprank-publish"))
+  const blocked = render("publish-blocked", [
+    click(0.6, projectKey), { t: 1, type: "move", key: "tabs/segment6", wait_s: 90 }, click(1.4, "tabs/segment6"),
+    { t: 1.8, type: "move", key: "blocked-rulesheet", wait_s: 90 }
+  ], 2.3, { fresh: true })
+  blocked.has("PvPRank cannot hold this cup", "PvPRank cannot hold rules for the selected three. Psychic: at least 1.")
+  assert(!blocked.element("connect-discord"))
   const prepared = render("prepare", [
-    click(1.6, "tabs/segment5"), click(2.2, "adopt"), click(3.6, "save-for-publish")
+    click(1.6, "tabs/segment6"), click(2.2, "adopt"), click(3.6, "save-for-publish")
   ], 4.6, { theme: "dark" })
   prepared.has("Complete", "Sign in with Discord")
   assert(!prepared.element("adopt"))
@@ -551,8 +730,8 @@ try {
   const full = render("open", [
     click(1.6, "history"), click(2, "new"), click(2.4, "league-1500"), click(2.8, "create-format"), awaitField(3, 1510),
     click(5.1, "search"), { t: 5.5, type: "type", text: "murkrow", every: 0.15 },
-    click(7.3, "row-murkrow_shadow"), click(8, "match-bastiodon_shadow"), click(8.6, "search/action")
-  ], 9.3)
+    click(7.3, "row-murkrow_shadow"), click(7.8, "opponent-search"), { t: 8, type: "paste", text: "bastiodon shadow" }, click(8.4, "match-bastiodon_shadow"), click(9, "search/action")
+  ], 9.7)
   checkRankings(full, unrestricted)
   full.has("75  /  924")
   // Delete the imported copy from the sidebar entry. The original project must remain.

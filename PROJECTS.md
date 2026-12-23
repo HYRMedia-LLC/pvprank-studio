@@ -6,7 +6,7 @@ Use **Formats & history** → **PvPRank**. Only **Browse public formats**, **Ref
 Use a direct public format link without a query, or enter its slug. The preview shows the eligible count for the local game data.
 Select **Back** to keep the current draft. **Open local copy** starts an unsaved draft. You can undo this change.
 
-For offline use, import a UTF-8 JSON file of up to 4 MiB. Use a [format](examples/pvprank.json) with a name and rules,
+For offline use, import a UTF-8 JSON file of up to 4 MiB, or paste its text in **Import rules**. Use a [format](examples/pvprank.json) with a name and rules,
 a set with `formatName` and `rules`, or the rules object alone. Studio reads the name and rules.
 It omits descriptions, remote IDs, results, and account data. It stops if a rule or form is unknown.
 
@@ -23,7 +23,7 @@ A team limit can change the Mega count. Use **Rule tools** → **Advanced** to i
 4. Change the rules. Select **Run rankings** and **Save revision**.
 5. To make another branch, open the first revision. Change a rule and save again.
 6. Open **Formats & history**. Select **Export**, then **Studio project**.
-7. On the other computer, select **Formats & history**, then **Import project**.
+7. On the other computer, select **Formats & history**, then **Import rules** and **Choose a file**.
 
 Studio assigns new IDs on import. It keeps the selected revision, parent links, dates, and rules.
 The JSON file includes all branches of one project, the game data, its source, and its license.
@@ -42,7 +42,7 @@ It cannot identify the author. An invalid import leaves the library unchanged.
    The Gardevoir ban excludes the regular and Shadow forms.
 2. Select **Advanced**. Set the level limit. Select **Load example** and **Apply rules**.
    The example excludes Legendary Pokémon. It limits the roster to one Shadow form.
-3. Select **Roster**. Enter six form IDs and three selected IDs. Separate the IDs with commas.
+3. Select **Roster**. Enter six names or form IDs, and three of them for one battle. Separate them with commas.
    You can also use the six highest ranks from the last run.
 4. Select **Check roster**. Read the point total and each violation.
    An empty selection checks only the six registered forms.
@@ -90,8 +90,8 @@ For the CLI, use `quick-add FILE` with `--names`, `--group`, `--species`, `--fam
 | Studio project | Saved revisions, branches, rules, and a copy of the game data |
 | PvPoke JSON | Compatible Custom Rankings settings. Studio stops if the export would omit a rule. |
 | Rankings CSV and Matrix CSV | One row per form in the order of the Overall ranking. A form without a rank comes last. Attacker rows and opponent columns identify the direction of each battle. |
-| Rulesheet and Balance report | Markdown with the full rules, revision or unsaved state, snapshot, and engine. The report includes one-on-one results. |
-| GO search | Copy only the first line. It filters CP and Pokédex numbers. Check each form and roster in Studio. |
+| Rulesheet and Balance report | Markdown with each rule in words, then the revision or unsaved state, snapshot, engine, and exact rules. The report includes one-on-one results. |
+| GO search | **Copy search** copies the search. It filters CP and Pokédex numbers, and hides Shadow Pokémon if the cup has none. Check each form and roster in Studio. |
 | Save licenses | Studio and PvPoke notices and the game data source |
 
 For the CLI, use `community mountain` to get a draft. Use `save FILE` to get a revision ID.

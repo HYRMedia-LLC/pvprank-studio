@@ -10,10 +10,10 @@ This document specifies the 1.0 design. The [roadmap](ROADMAP.md) identifies the
 | `site/` | Public guides, download links, and the Willpower Cup example | Effect UI HTML renderer, the desktop type colors, and verified local results |
 | `crates/desktop` | The window, its state and views, files, keychain, menus, updates, and background jobs | Rune, Rune Kit, application services |
 | `crates/cli` | Command arguments, progress on stderr, and machine-readable results on stdout | Application services |
-| `crates/formats` | Rule validation, eligibility reasons, roster limits, and import fidelity | Public game data and the engine |
-| `crates/analysis` | Scenario plans, field models, results, diagnostics, and score explanations | Formats and the engine |
+| `crates/formats` | Rule validation, conditions, eligibility reasons, team rules, the rules in words, and import fidelity | Public game data and the engine |
+| `crates/analysis` | Scenario plans, field models, results, group and core matchups, diagnostics, and score explanations | Formats and the engine |
 | `crates/optimizer` | Search, rule changes, objective comparisons, and candidate evidence | Formats and analysis |
-| `crates/library` | SQLite transactions, project history, immutable snapshots, and cache eviction | Versioned records |
+| `crates/library` | SQLite transactions, project history, unsaved work, immutable snapshots, and cache eviction | Versioned records |
 | `crates/exchange` | Community formats, CSV, Markdown, search previews, and license notices | Formats and analysis |
 | Integration adapters | PvPRank publication, usage data, optional AI, and extension permissions | Public service contracts |
 | [pvpoke-rust](https://github.com/HYRMedia-LLC/pvpoke-rust) | Combat mechanics, action selection, full team battle state, and scenario rankings | Its own public dependencies |

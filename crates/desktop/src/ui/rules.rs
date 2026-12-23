@@ -21,6 +21,8 @@ fn section_title(section: RuleSection) -> &'static str {
         RuleSection::Types => "Type filters",
         RuleSection::QuickAdd => "Quick add",
         RuleSection::Gardevoir => "Gardevoir example",
+        RuleSection::Conditions => "Conditions",
+        RuleSection::Team => "Team rules",
         RuleSection::Name => "",
     }
 }
@@ -34,6 +36,43 @@ pub fn panel(k: &Kit) -> El {
         .padding(12.0)
         .radius(12.0)
         .border(1.0, k.c.border_muted)
+}
+
+/// A row of the overview that shows the rules of a section and opens it.
+pub fn rule_row(
+    k: &Kit,
+    key: &'static str,
+    title: &str,
+    section: RuleSection,
+    rules: &[String],
+    count: Option<El>,
+) -> El {
+    let mut head = vec![note(k, title), spacer()];
+    if rules.is_empty() {
+        head.push(note(k, "None"));
+    }
+    head.extend(count);
+    head.push(note_at(k, "›", 17.0));
+    let mut body = vec![center().h(24.0).children(head)];
+    let texts = rules.iter().enumerate();
+    body.extend(texts.map(|(i, text)| label(k, text.clone()).key(format!("rule-{i}"))));
+    let spoken = match rules {
+        [] => format!("{title}, none"),
+        rules => format!("{title}, {}", rules.join(", ")),
+    };
+    table_row(
+        k,
+        false,
+        true,
+        open(Some(section)),
+        None,
+        vec![group().gap(4.0).children(body)],
+    )
+    .key(key)
+    .w_full()
+    .radius(6.0)
+    .cursor(rune::Cursor::Pointer)
+    .label(spoken)
 }
 
 fn switch(k: &Kit, key: &str, label: &str, checked: bool, next: Editor) -> El {
@@ -288,20 +327,29 @@ fn overview(v: &V, example: bool) -> El {
         spacer(),
         keyed(build_select(v, cp), "cp").label("CP limit"),
     ]));
-    if d.advanced.is_some() || d.level_cap != 50 {
-        rules.push(note(
-            k,
-            format!(
-                "Level {}{}",
-                d.level_cap,
-                if d.advanced.is_some() {
-                    "  ·  Advanced rules"
-                } else {
-                    ""
-                }
-            ),
-        ));
+    let mut levels = vec![40, 41, 50, 51];
+    if !levels.contains(&d.level_cap) {
+        levels.insert(0, d.level_cap);
     }
+    let labels: Vec<String> = levels
+        .iter()
+        .map(|level| format!("Level {level}"))
+        .collect();
+    let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+    let current = format!("Level {}", d.level_cap);
+    let base = editor.clone();
+    let level = select(v, "level", &labels, Some(&current), move |s, chosen, _| {
+        if let Some(Ok(level)) = chosen.strip_prefix("Level ").map(str::parse) {
+            let mut next = base.clone();
+            next.draft.level_cap = level;
+            s.edit_rules(next);
+        }
+    });
+    rules.push(center().children([
+        note(k, "Level cap"),
+        spacer(),
+        keyed(build_select(v, level), "level").label("Level cap"),
+    ]));
     let mut types_head = vec![note(k, "Types"), spacer()];
     if !type_labels {
         types_head.push(note(k, type_summary(editor)).truncate().shrink());
@@ -330,6 +378,8 @@ fn overview(v: &V, example: bool) -> El {
         .cursor(rune::Cursor::Pointer)
         .label(format!("Type filters, {}", type_summary(editor))),
     );
+    rules.push(conditions::overview(v));
+    rules.push(team::overview(v));
     rules.push(
         row().w_full().items_center().h(28.0).children([
             switch(
@@ -421,6 +471,8 @@ pub fn rules(v: &V) -> El {
         Some(RuleSection::Types) => type_editor(v),
         Some(RuleSection::QuickAdd) => quick_add(v),
         Some(RuleSection::Gardevoir) => gardevoir_editor(v),
+        Some(RuleSection::Conditions) => conditions::conditions(v),
+        Some(RuleSection::Team) => team::team_rules(v),
         _ => overview(v, example),
     };
     out.push(
@@ -430,6 +482,7 @@ pub fn rules(v: &V) -> El {
             .grow(1.0)
             .min_h(0.0)
             .scroll(ScrollSpec::default())
+            .padding(1.0)
             .child(body),
     );
     out.push(

@@ -117,7 +117,7 @@ impl Session {
                 let (id, draft) = saved.ok_or("Save the current revision first.")?;
                 let proposal = prepare_pvprank(draft)?;
                 if proposal.draft != *draft {
-                    return Err("Apply the PvPRank roster rules first.".into());
+                    return Err("Select Apply team rules first.".into());
                 }
                 if self.revision.as_deref().is_some_and(|bound| bound != id) {
                     return Err("Connect again for a different revision.".into());

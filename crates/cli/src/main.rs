@@ -10,16 +10,18 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
+use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze, matchups};
 use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
-use studio_formats::{Draft, export_pvpoke, import_pvpoke, league};
+use studio_formats::{Draft, Part, eligible, export_pvpoke, import_pvpoke, league};
 use studio_library::{Library, MAX_PROJECT_BYTES};
+use studio_optimizer::{MAX_EDITS, Options, forms_to_keep, optimize_with_report};
 
 #[derive(Parser)]
 #[command(
     name = "pvprank-studio",
     version,
-    about = "Test custom Pokémon GO PvP formats locally. Use - to read JSON from stdin."
+    about = "Test custom Pokémon GO PvP formats locally. Use - to read JSON from stdin.",
+    after_help = "Exit codes\n  0  The command wrote its result. Read `legal` in the result of check-roster.\n  1  The command failed. The reason is on stderr.\n  2  The arguments are wrong."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -30,39 +32,88 @@ struct Cli {
 enum Operation {
     /// Give the official rankings and the balance of a draft. Include the raw matrix with --matrix.
     Analyze {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
+        /// Include the battle rating of each pair.
         #[arg(long)]
         matrix: bool,
     },
     /// Compare the same diagnostics across two drafts.
-    Compare { original: PathBuf, revised: PathBuf },
+    Compare {
+        /// The first Studio draft.
+        original: PathBuf,
+        /// The Studio draft to compare with it.
+        revised: PathBuf,
+    },
     /// Search for rule edits that meet all three experimental balance targets.
-    Optimize { file: PathBuf },
+    Optimize {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+        /// The largest number of rule edits in a result.
+        #[arg(long, default_value_t = MAX_EDITS as u8, value_parser = clap::value_parser!(u8).range(1..=MAX_EDITS as i64))]
+        max_edits: u8,
+        /// Names or form IDs that the search must not ban, separated by commas. A name also
+        /// protects its Shadow form, but not from a ban on all Shadow forms.
+        #[arg(long, value_name = "NAMES")]
+        never_ban: Option<String>,
+        /// Do not test a ban on all Shadow forms.
+        #[arg(long)]
+        keep_shadows: bool,
+    },
+    /// Give the balance measures at 0, 1 and 2 shields per side.
+    Shields {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+    },
+    /// Find the opponents that a core of one to three Pokémon does not beat. The output names a
+    /// team rule that the core breaks, and offers only partners that the team rules permit.
+    Core {
+        /// The Studio draft, or - for stdin. Its shield count applies.
+        file: PathBuf,
+        /// Names or form IDs of the core, separated by commas.
+        #[arg(long)]
+        names: String,
+        /// Test the first forms of the Overall ranking as opponents.
+        #[arg(long, default_value_t = 24, value_parser = clap::value_parser!(u16).range(1..))]
+        top: u16,
+    },
     /// Convert supported PvPoke Custom Rankings settings into a Studio draft. The low performer
     /// filter of the settings is always on in Studio, as on PvPRank.
     ImportPvpoke {
+        /// The PvPoke settings, or - for stdin.
         file: PathBuf,
+        /// Also save the draft in the desktop history.
         #[arg(long)]
         save: bool,
     },
     /// List the public PvPRank format catalog.
     Published,
     /// Check the rules and preview a PvPRank draft offline.
-    PreparePvprank { file: PathBuf },
+    PreparePvprank {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+    },
     /// Read a PvPRank JSON file or a public link or slug.
     ImportPvprank {
+        /// The PvPRank format or its rules, or - for stdin.
         #[arg(required_unless_present = "published", conflicts_with = "published")]
         file: Option<PathBuf>,
+        /// The link or the slug of a public format.
         #[arg(long)]
         published: Option<String>,
+        /// Also save the draft in the desktop history.
         #[arg(long)]
         save: bool,
     },
     /// Write PvPoke settings for a compatible Studio draft. The low performer filter is always on.
-    ExportPvpoke { file: PathBuf },
+    ExportPvpoke {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+    },
     /// Write a draft with more bans, or more exceptions, from names, groups or a league ranking.
     #[command(group = clap::ArgGroup::new("pick").required(true).multiple(true))]
     QuickAdd {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
         /// Names or form IDs, separated by commas, semicolons or line breaks. A plain name
         /// means the regular form.
@@ -84,38 +135,66 @@ enum Operation {
         #[arg(long)]
         exceptions: bool,
     },
-    /// Explain whether a form ID can enter the cup.
-    Explain { file: PathBuf, id: String },
-    /// Check six comma-separated form IDs and an optional selection of three.
-    CheckRoster {
+    /// Explain whether a form can enter the cup.
+    Explain {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
+        /// The name or form ID, such as gardevoir_shadow.
+        id: String,
+    },
+    /// Check a team against the cup and its team rules. The exit code is 0 for a legal and for an
+    /// illegal team. Read `legal` and `violations` in the result.
+    CheckRoster {
+        /// The Studio draft, or - for stdin.
+        file: PathBuf,
+        /// Six names or form IDs, separated by commas.
         #[arg(long, value_delimiter = ',', required = true)]
         roster: Vec<String>,
+        /// The three names or form IDs of the roster for one battle.
         #[arg(long, value_delimiter = ',')]
         selected: Vec<String>,
     },
     /// List bundled cups, or write the draft for one cup ID.
-    Community { id: Option<String> },
+    Community {
+        /// A cup ID, such as mountain.
+        id: Option<String>,
+    },
     /// Write CSV, Markdown, a search preview or license notices.
     Export {
+        /// The kind of file.
         #[arg(value_parser = ["rankings", "matrix", "rulesheet", "report", "search", "licenses"])]
         kind: String,
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
     },
     /// Write the project with this revision selected, including all branches.
-    ExportProject { id: String },
+    ExportProject {
+        /// The revision ID.
+        id: String,
+    },
     /// Verify and copy a portable project into the library.
-    ImportProject { file: PathBuf },
+    ImportProject {
+        /// The Studio project, or - for stdin.
+        file: PathBuf,
+    },
     /// Add a draft to desktop history, optionally as a branch.
     Save {
+        /// The Studio draft, or - for stdin.
         file: PathBuf,
+        /// The revision ID that the branch starts from.
         #[arg(long)]
         parent: Option<String>,
     },
     /// List revisions, or write one draft by ID.
-    History { id: Option<String> },
+    History {
+        /// The revision ID.
+        id: Option<String>,
+    },
     /// Delete the format that contains this revision, including all branches.
-    Delete { id: String },
+    Delete {
+        /// The revision ID.
+        id: String,
+    },
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -186,18 +265,73 @@ fn run(command: Operation) -> Result<(), String> {
             let left = analyze(&a)?;
             let right = analyze(&b)?;
             let changes = studio_analysis::compare(&left, &right);
+            let rules = studio_formats::changes(&a, &b);
             write(
-                &json!({"source":source,"original":summary(&a,&left),"revised":summary(&b,&right),"changes":changes}),
+                &json!({"source":source,"original":summary(&a,&left),"revised":summary(&b,&right),"rules":rules,"changes":changes}),
             )
         }
-        Operation::Optimize { file } => {
+        Operation::Optimize {
+            file,
+            max_edits,
+            never_ban,
+            keep_shadows,
+        } => {
             let draft = draft(&file)?;
-            let (report, search) = studio_optimizer::optimize_with_report(&draft)?;
+            let options = Options {
+                max_edits: max_edits.into(),
+                never_ban: forms_to_keep(&never_ban.unwrap_or_default())?,
+                keep_shadows,
+            };
+            let (report, search) = optimize_with_report(&draft, &options)?;
             write(
                 &json!({"source":source,"draft":draft,"balance":report.balance,
                 "trials":search.trials,"stop":search.stop,"improved":search.improved,
                 "tested":search.tested,"editLimit":search.edit_limit,
-                "originalSpecies":search.original_species}),
+                "originalSpecies":search.original_species,
+                "originalForms":search.original_forms}),
+            )
+        }
+        Operation::Shields { file } => {
+            let draft = draft(&file)?;
+            let balances = studio_analysis::shield_balances(&draft)?;
+            write(&json!({"source":source,"draft":draft,"balances":balances}))
+        }
+        Operation::Core { file, names, top } => {
+            let draft = draft(&file)?;
+            let names = named_forms(&names)?;
+            if names.len() > 3 {
+                return Err("A core has one to three Pokémon.".into());
+            }
+            let Report { rows, matrix, .. } = analyze(&draft)?;
+            let row = |id: &String| {
+                let form = rows.iter().position(|row| row.id == *id);
+                form.ok_or_else(|| format!("{id} cannot enter this cup."))
+            };
+            let core = names.iter().map(row).collect::<Result<Vec<_>, _>>()?;
+            let opponents: Vec<_> = (0..rows.len().min(top.into())).collect();
+            let all: Vec<_> = (0..rows.len()).collect();
+            let field: Vec<_> = rows.iter().map(|row| row.id.clone()).collect();
+            let rules = Part::new(&draft, &field)?;
+            let open = matchups::open(&matrix, &core, &opponents);
+            let ids = |forms: &[usize]| -> Vec<_> { forms.iter().map(|&i| &rows[i].id).collect() };
+            let results: Vec<_> = opponents
+                .iter()
+                .filter_map(|&o| {
+                    let form = matchups::best(&matrix, &core, o)?;
+                    Some(
+                        json!({"id":rows[o].id,"best":rows[form].id,"rating":matrix[form][o],
+                        "opponentRating":matrix[o][form]}),
+                    )
+                })
+                .collect();
+            let partners: Vec<_> = matchups::partners(&matrix, &core, &opponents, &all, &rules)
+                .into_iter()
+                .take(5)
+                .map(|p| json!({"id":rows[p.form].id,"open":ids(&p.open)}))
+                .collect();
+            write(
+                &json!({"source":source,"draft":draft,"core":ids(&core),"opponents":results,
+                "open":ids(&open),"brokenRule":rules.broken(&core),"partners":partners}),
             )
         }
         Operation::PreparePvprank { file } => {
@@ -216,10 +350,15 @@ fn run(command: Operation) -> Result<(), String> {
             };
             imported(&d, save)
         }
-        Operation::ImportPvpoke { file, save } => imported(&import_pvpoke(&read(&file)?)?, save),
+        Operation::ImportPvpoke { file, save } => {
+            let settings = import_pvpoke(&read(&file)?)?;
+            notes(&settings.notes);
+            imported(&settings.value, save)
+        }
         Operation::ExportPvpoke { file } => {
-            let json = export_pvpoke(&draft(&file)?)?;
-            writeln!(io::stdout().lock(), "{json}").map_err(|e| e.to_string())
+            let settings = export_pvpoke(&draft(&file)?)?;
+            notes(&settings.notes);
+            writeln!(io::stdout().lock(), "{}", settings.value).map_err(|e| e.to_string())
         }
         Operation::QuickAdd {
             file,
@@ -231,6 +370,7 @@ fn run(command: Operation) -> Result<(), String> {
             exceptions,
         } => {
             let original = draft(&file)?;
+            eligible(&original)?;
             let list = if exceptions {
                 SpeciesList::Exceptions
             } else {
@@ -317,19 +457,9 @@ fn named_forms(names: &str) -> Result<Vec<String>, String> {
     let mut ids = vec![];
     let mut errors = vec![];
     for name in quick_add::match_names(names) {
-        match name.result {
-            NameResult::Form(id) => ids.push(id),
-            NameResult::Forms(forms) => errors.push(format!(
-                "'{}' has more than one form. Use {}.",
-                name.text,
-                forms.join(" or ")
-            )),
-            NameResult::Similar(near) => errors.push(format!(
-                "'{}' has no exact match. The nearest names are {}.",
-                name.text,
-                near.join(", ")
-            )),
-            NameResult::Unknown => errors.push(format!("'{}' has no match.", name.text)),
+        match name.form() {
+            Ok(id) => ids.push(id),
+            Err(e) => errors.push(e),
         }
     }
     if !errors.is_empty() {
@@ -362,6 +492,12 @@ fn main() -> ExitCode {
             eprintln!("{e}");
             ExitCode::FAILURE
         }
+    }
+}
+
+fn notes(notes: &[String]) {
+    for note in notes {
+        eprintln!("Note. {note}");
     }
 }
 

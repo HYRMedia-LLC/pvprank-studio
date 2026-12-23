@@ -3,7 +3,9 @@
 use serde::Serialize;
 use std::{cmp::Ordering, collections::HashSet, panic::resume_unwind, thread};
 use studio_analysis::{Balance, Battles, Field, Report, analyze};
-use studio_formats::{Draft, eligible, official_cup, snapshot};
+use studio_formats::quick_add::{NameResult, match_names};
+use studio_formats::team::problems;
+use studio_formats::{Draft, eligible, official_cup, roster_needs, snapshot};
 
 /// More changes than this make a different cup.
 pub const MAX_EDITS: usize = 10;
@@ -27,23 +29,87 @@ const STEP_TESTS: usize = 1_000;
 /// changes the cup without a clear effect.
 const EDIT_COST: f64 = 0.02;
 
+/// What the designer lets the search do.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Options {
+    /// From 1 to `MAX_EDITS`.
+    pub max_edits: usize,
+    /// Forms that no edit bans. A form also protects its Shadow form from a ban of its own, but
+    /// not from the ban of all Shadow forms.
+    pub never_ban: Vec<String>,
+    /// Never ban all Shadow forms.
+    pub keep_shadows: bool,
+}
+
+impl Default for Options {
+    fn default() -> Self {
+        Self {
+            max_edits: MAX_EDITS,
+            never_ban: vec![],
+            keep_shadows: false,
+        }
+    }
+}
+
+/// The forms that a list of names protects. A name with more than one form means all of them.
+pub fn forms_to_keep(names: &str) -> Result<Vec<String>, String> {
+    let gm = snapshot()?;
+    let mut ids = vec![];
+    let mut errors = vec![];
+    for name in match_names(names) {
+        match name.result {
+            NameResult::Form(id) => ids.push(id),
+            NameResult::Forms(forms) => ids.extend(forms),
+            NameResult::Similar(near) => {
+                let near: Vec<_> = near
+                    .iter()
+                    .filter_map(|id| Some(gm.pokemon_by_id(id)?.species_name.as_str()))
+                    .collect();
+                errors.push(format!(
+                    "'{}' has no exact match. The nearest names are {}.",
+                    name.text,
+                    near.join(", ")
+                ));
+            }
+            NameResult::Unknown => errors.push(format!("'{}' has no match.", name.text)),
+        }
+    }
+    if errors.is_empty() {
+        Ok(ids)
+    } else {
+        Err(errors.join(" "))
+    }
+}
+
+/// One edit of a trial.
+#[derive(Clone, Debug, Serialize)]
+pub struct Change {
+    pub action: String,
+    /// The balance of the trial without this edit.
+    pub without: Balance,
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Trial {
     pub id: String,
     pub action: String,
+    /// The edits in the order of `action`.
+    pub changes: Vec<Change>,
     pub draft: Draft,
     pub edits: usize,
     pub balance: Balance,
     pub retained_species: usize,
     pub species: usize,
+    pub forms: usize,
 }
 
 #[derive(Clone, Copy, Debug, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub enum Stop {
     TargetsMet,
-    MissingExposure,
+    /// The starting rules have too few species or forms for a legal roster.
+    NoRoster,
     NoImprovement,
     EditLimit,
     Stopped,
@@ -63,6 +129,7 @@ pub struct Search {
     pub tested: usize,
     pub stop: Stop,
     pub original_species: usize,
+    pub original_forms: usize,
     /// Whether the first trial is worth its edits.
     pub improved: bool,
     /// The recommended result, then the best result for each other number of edits.
@@ -135,7 +202,8 @@ struct State {
     balance: Balance,
     retained: usize,
     id: String,
-    action: String,
+    edits: Vec<Edit>,
+    actions: Vec<String>,
 }
 
 /// A tested edit of the state at `parent`.
@@ -182,6 +250,24 @@ struct Pool {
     admissible: HashSet<usize>,
     /// The species of the starting rules.
     original: HashSet<i32>,
+    start: Draft,
+    start_balance: Balance,
+    needs: Vec<Groups>,
+    /// Forms that no ban of a species removes.
+    never_ban: HashSet<usize>,
+    ban_shadows: bool,
+    ban_megas: bool,
+}
+
+/// A `studio_formats::Need`, with the group of each form of a `Battles`.
+struct Groups {
+    groups: Vec<Option<usize>>,
+    count: usize,
+}
+
+/// The form `id`, and the Shadow and XS forms that a ban on it covers.
+fn covered(id: &str) -> [String; 3] {
+    ["", "_shadow", "_xs"].map(|suffix| format!("{id}{suffix}"))
 }
 
 /// The Pokédex number of each form.
@@ -196,7 +282,13 @@ fn dex<'a>(ids: impl Iterator<Item = &'a String>) -> Result<Vec<i32>, String> {
 }
 
 impl Pool {
-    fn new(draft: &Draft, inside: &[String], original: HashSet<i32>) -> Result<Self, String> {
+    fn new(
+        draft: &Draft,
+        options: &Options,
+        inside: &[String],
+        original: HashSet<i32>,
+        start_balance: Balance,
+    ) -> Result<Self, String> {
         let mut outside = vec![];
         let mut kept_out = vec![];
         if !draft.types.is_empty() {
@@ -212,7 +304,34 @@ impl Pool {
         let mut every = draft.clone();
         every.exceptions.extend(outside.iter().cloned());
         let battles = Battles::run(&every)?;
+        let needs = roster_needs(draft, battles.ids())?
+            .into_iter()
+            .map(|need| Groups {
+                groups: battles
+                    .ids()
+                    .iter()
+                    .map(|id| need.forms.get(id).copied())
+                    .collect(),
+                count: need.count,
+            })
+            .collect();
+        let gm = snapshot()?;
+        let keeps = |tag| {
+            let form = |id: &String| gm.pokemon_by_id(id).is_some_and(|p| p.has_tag(tag));
+            options.never_ban.iter().any(form)
+        };
         Ok(Self {
+            needs,
+            never_ban: options
+                .never_ban
+                .iter()
+                .flat_map(|id| covered(id))
+                .filter_map(|id| battles.index(&id))
+                .collect(),
+            ban_shadows: !options.keep_shadows && !keeps("shadow"),
+            ban_megas: !keeps("mega"),
+            start: draft.clone(),
+            start_balance,
             admissible: kept_out.iter().filter_map(|id| battles.index(id)).collect(),
             dex: dex(battles.ids().iter())?,
             battles,
@@ -227,9 +346,8 @@ impl Pool {
 
     /// The members of the field that a ban on `id` removes.
     fn banned(&self, state: &State, id: &str) -> Vec<usize> {
-        ["", "_shadow", "_xs"]
-            .iter()
-            .map(|suffix| format!("{id}{suffix}"))
+        covered(id)
+            .into_iter()
             .filter(|form| !state.draft.is_exception(form))
             .filter_map(|form| self.battles.index(&form))
             .filter(|i| state.field.members().binary_search(i).is_ok())
@@ -243,13 +361,17 @@ impl Pool {
         let mut edits: Vec<_> = strongest
             .map(|i| &self.battles.ids()[i])
             .filter(|id| !draft.is_exception(id))
+            .filter(|id| {
+                let gone = self.banned(state, id);
+                !gone.iter().any(|i| self.never_ban.contains(i))
+            })
             .cloned()
             .map(Edit::Ban)
             .collect();
-        if draft.shadows {
+        if draft.shadows && self.ban_shadows {
             edits.push(Edit::BanShadows);
         }
-        if draft.megas {
+        if draft.megas && self.ban_megas {
             edits.push(Edit::BanMegas);
         }
         if draft.exceptions.len() < exceptions + MAX_EXCEPTIONS {
@@ -257,6 +379,24 @@ impl Pool {
             edits.extend(self.outside.iter().filter(new).cloned().map(Edit::Admit));
         }
         edits
+    }
+
+    /// Whether the forms of `field` are enough for a legal roster.
+    fn has_roster(&self, field: &Field) -> bool {
+        self.needs.iter().all(|need| {
+            let groups = field.members().iter().filter_map(|i| need.groups[*i]);
+            groups.collect::<HashSet<_>>().len() >= need.count
+        })
+    }
+
+    /// The balance that `analyze` gives for the rules `draft`, which admit `field`.
+    fn balance(&self, draft: &Draft, field: &Field) -> Result<Balance, String> {
+        // Edits can also give the rules of a league or an official cup, with its moves.
+        if official_cup(draft).is_some() {
+            Ok(analyze(draft)?.balance)
+        } else {
+            Ok(self.battles.balance(field))
+        }
     }
 
     /// The field after `edit`. An exception can also admit the Shadow form of its species. The
@@ -295,30 +435,47 @@ impl Pool {
 
     /// The rules after `found`, an edit of `state`.
     fn next(&self, state: &State, found: Candidate) -> Result<State, String> {
-        let mut action = self.action(state, &found.edit)?;
-        if !state.id.is_empty() {
-            action = format!("{} → {action}", state.action);
-        }
+        let action = self.action(state, &found.edit)?;
         Ok(State {
             draft: found.edit.apply(&state.draft),
             balance: found.balance,
             retained: found.retained,
             field: found.field,
             id: found.id,
-            action,
+            edits: [state.edits.as_slice(), &[found.edit]].concat(),
+            actions: [state.actions.as_slice(), &[action]].concat(),
         })
     }
 
-    fn trial(&self, state: &State, edits: usize) -> Trial {
-        Trial {
+    /// The balance of the rules of `state` without its edit `index`.
+    fn without(&self, state: &State, index: usize) -> Result<Balance, String> {
+        if state.edits.len() == 1 {
+            return Ok(self.start_balance);
+        }
+        let others = state.edits.iter().enumerate().filter(|(i, _)| *i != index);
+        let draft = others.fold(self.start.clone(), |draft, (_, edit)| edit.apply(&draft));
+        self.balance(&draft, &self.battles.field(&eligible(&draft)?)?)
+    }
+
+    fn trial(&self, state: &State) -> Result<Trial, String> {
+        let edits: Vec<_> = (0..state.edits.len()).collect();
+        let changes = parallel(&edits, |i| {
+            Ok(Change {
+                action: state.actions[*i].clone(),
+                without: self.without(state, *i)?,
+            })
+        });
+        Ok(Trial {
             id: state.id.clone(),
-            action: state.action.clone(),
+            action: state.actions.join(" → "),
+            changes: changes.into_iter().collect::<Result<_, String>>()?,
             draft: state.draft.clone(),
-            edits,
+            edits: edits.len(),
             balance: state.balance,
             retained_species: state.retained,
             species: self.species(&state.field).len(),
-        }
+            forms: state.field.members().len(),
+        })
     }
 }
 
@@ -348,29 +505,33 @@ fn recommend(base: &Balance, best: Vec<Trial>) -> (bool, Vec<Trial>) {
     (pick.is_some(), trials)
 }
 
-pub fn optimize_with_report(draft: &Draft) -> Result<(Report, Search), String> {
-    optimize_until(draft, |_| true)
+pub fn optimize_with_report(draft: &Draft, options: &Options) -> Result<(Report, Search), String> {
+    optimize_until(draft, options, |_| true)
 }
 
 /// Report the best result often. Return false to stop and keep the completed tests.
 pub fn optimize_until(
     draft: &Draft,
+    options: &Options,
     mut keep_going: impl FnMut(Progress) -> bool,
 ) -> Result<(Report, Search), String> {
     let base = analyze(draft)?;
     let original: HashSet<_> = dex(base.rows.iter().map(|row| &row.id))?
         .into_iter()
         .collect();
+    let max_edits = options.max_edits.clamp(1, MAX_EDITS);
     let mut search = Search {
-        edit_limit: MAX_EDITS,
+        edit_limit: max_edits,
         tested: 0,
         stop: Stop::NoImprovement,
         original_species: original.len(),
+        original_forms: base.rows.len(),
         improved: false,
         trials: vec![],
     };
-    if gaps(&base.balance).is_none() {
-        search.stop = Stop::MissingExposure;
+    let inside = eligible(draft)?;
+    if !problems(draft, &inside)?.is_empty() {
+        search.stop = Stop::NoRoster;
         return Ok((base, search));
     }
     let start = |edits, balance, tested| Progress {
@@ -386,8 +547,7 @@ pub fn optimize_until(
         search.stop = Stop::Stopped;
         return Ok((base, search));
     }
-    let inside = eligible(draft)?;
-    let pool = Pool::new(draft, &inside, original)?;
+    let pool = Pool::new(draft, options, &inside, original, base.balance)?;
     let field = pool.battles.field(&inside)?;
     let mut seen = HashSet::from([(field.key(), draft.expand_exceptions())]);
     let mut beam = vec![State {
@@ -396,23 +556,26 @@ pub fn optimize_until(
         retained: search.original_species,
         field,
         id: String::new(),
-        action: String::new(),
+        edits: vec![],
+        actions: vec![],
     }];
     let mut best: Vec<Trial> = vec![];
     let mut leader = (0, base.balance);
     let mut singles = 0;
-    for edits in 1..=MAX_EDITS {
+    for edits in 1..=max_edits {
         let mut found: Vec<Candidate> = vec![];
         let mut stopped = false;
         for (parent, state) in beam.iter().enumerate() {
             let changes = pool.edits(draft.exceptions.len(), state);
-            let fields = parallel(&changes, |edit| pool.field(state, edit));
+            let fields = parallel(&changes, |edit| {
+                let field = pool.field(state, edit)?;
+                Ok::<_, String>(field.filter(|field| pool.has_roster(field)))
+            });
             let mut tests = vec![];
             for (edit, field) in changes.into_iter().zip(fields) {
                 // The same forms can allow different exceptions at the next step.
                 let expands = state.draft.expand_exceptions() && !matches!(edit, Edit::BanShadows);
                 if let Some(field) = field?
-                    && field.members().len() >= 3
                     && seen.insert((field.key(), expands))
                 {
                     tests.push((edit, field));
@@ -420,13 +583,7 @@ pub fn optimize_until(
             }
             let results = parallel(&tests, |(edit, field)| {
                 let kept = pool.species(field).intersection(&pool.original).count();
-                // An edit can also give the rules of a league or an official cup, with its moves.
-                let next = edit.apply(&state.draft);
-                let balance = if official_cup(&next).is_some() {
-                    analyze(&next)?.balance
-                } else {
-                    pool.battles.balance(field)
-                };
+                let balance = pool.balance(&edit.apply(&state.draft), field)?;
                 Ok::<_, String>((balance, kept))
             });
             search.tested += tests.len();
@@ -465,7 +622,7 @@ pub fn optimize_until(
             .map(|found| pool.next(&beam[found.parent], found))
             .collect::<Result<_, _>>()?;
         if let Some(first) = beam.first() {
-            best.push(pool.trial(first, edits));
+            best.push(pool.trial(first)?);
         }
         if leader.1.met == 3 {
             search.stop = Stop::TargetsMet;
@@ -478,7 +635,7 @@ pub fn optimize_until(
         if beam.is_empty() {
             break;
         }
-        if edits == MAX_EDITS {
+        if edits == max_edits {
             search.stop = Stop::EditLimit;
         }
     }
@@ -489,7 +646,7 @@ pub fn optimize_until(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use studio_formats::{Advanced, Filter, import_pvprank};
+    use studio_formats::{Advanced, Filter, Limit, TeamRules, import_pvprank};
 
     fn small_field(ids: &[&str]) -> Draft {
         Draft {
@@ -504,8 +661,22 @@ mod tests {
         }
     }
 
+    /// A small field in which a team uses each species one time.
+    fn unique(ids: &[&str]) -> Draft {
+        let mut draft = small_field(ids);
+        draft.advanced.as_mut().unwrap().roster = Some(TeamRules {
+            unique_dex: true,
+            ..Default::default()
+        });
+        draft
+    }
+
     fn nightfall() -> Draft {
         import_pvprank(include_str!("../../../examples/pvprank.json")).unwrap()
+    }
+
+    fn optimize(draft: &Draft) -> (Report, Search) {
+        optimize_with_report(draft, &Options::default()).unwrap()
     }
 
     #[test]
@@ -533,7 +704,7 @@ mod tests {
             bans: vec![],
             ..Draft::default()
         };
-        let (base, search) = optimize_with_report(&draft).unwrap();
+        let (base, search) = optimize(&draft);
         assert!(base.rows.len() > 1500);
         assert_eq!(base.balance.met, 3);
         assert_eq!(search.stop, Stop::TargetsMet);
@@ -543,7 +714,7 @@ mod tests {
     #[test]
     fn a_result_is_exact_and_keeps_the_rules_of_the_designer() {
         for draft in [Draft::default(), nightfall()] {
-            let (base, search) = optimize_with_report(&draft).unwrap();
+            let (base, search) = optimize(&draft);
             assert!(search.improved);
             assert!(search.trials.len() <= MAX_EDITS);
             for trial in &search.trials {
@@ -586,7 +757,7 @@ mod tests {
     #[test]
     fn a_result_admits_at_most_three_new_exceptions() {
         let draft = nightfall();
-        let (_, search) = optimize_with_report(&draft).unwrap();
+        let (_, search) = optimize(&draft);
         let added = search
             .trials
             .iter()
@@ -599,11 +770,13 @@ mod tests {
         let trial = |edits: usize, pressure| Trial {
             id: edits.to_string(),
             action: String::new(),
+            changes: vec![],
             draft: Draft::default(),
             edits,
             balance: Balance::assess(0.0, pressure, Some(0.0)),
             retained_species: 0,
             species: 0,
+            forms: 0,
         };
         let base = Balance::assess(0.0, 0.60, Some(0.0));
         let pick = |best: &[(usize, f64)]| {
@@ -631,18 +804,21 @@ mod tests {
     #[test]
     fn stop_when_all_goals_are_met_and_leave_the_result_alone_on_retest() {
         let draft = small_field(&[
-            "murkrow_shadow",
-            "annihilape_shadow",
-            "greninja_shadow",
-            "wigglytuff",
+            "poliwag",
+            "pikachu_5th_anniversary",
+            "vulpix",
+            "lokix",
+            "raticate_shadow",
+            "bibarel_shadow",
+            "swampert",
         ]);
-        let (_, search) = optimize_with_report(&draft).unwrap();
+        let (_, search) = optimize(&draft);
         assert_eq!(search.stop, Stop::TargetsMet);
         assert!(search.improved);
         let winner = &search.trials[0];
-        assert_eq!(winner.id, "ban-wigglytuff");
+        assert_eq!(winner.id, "ban-poliwag");
         assert_eq!(winner.balance.met, 3);
-        let (base, retest) = optimize_with_report(&winner.draft).unwrap();
+        let (base, retest) = optimize(&winner.draft);
         assert_eq!(base.balance.met, 3);
         assert_eq!(retest.stop, Stop::TargetsMet);
         assert!(retest.trials.is_empty());
@@ -650,24 +826,56 @@ mod tests {
     }
 
     #[test]
-    fn no_recommendation_for_missing_evidence_or_a_field_without_edits() {
-        let ids = ["murkrow", "drapion", "bulbasaur"];
-        let (_, small) = optimize_with_report(&small_field(&ids[..2])).unwrap();
-        assert_eq!(small.stop, Stop::MissingExposure);
+    fn a_result_always_leaves_a_legal_roster() {
+        let ids = ["murkrow", "drapion", "bulbasaur", "lugia", "mew", "pichu"];
+        // The Shadow form is a sixth Pokémon, but not a sixth species.
+        let five = [&ids[..5], &["murkrow_shadow"]].concat();
+        assert_ne!(optimize(&small_field(&five)).1.stop, Stop::NoRoster);
+        let (_, small) = optimize(&unique(&five));
+        assert_eq!(small.stop, Stop::NoRoster);
         assert!(small.trials.is_empty());
-        // Each ban leaves fewer than three forms.
-        let (base, stalled) = optimize_with_report(&small_field(&ids)).unwrap();
-        assert_eq!(base.balance.met, 1);
-        assert_eq!(stalled.stop, Stop::NoImprovement);
+        // Each ban leaves five species.
+        let (_, stalled) = optimize(&unique(&ids));
+        assert_eq!((stalled.stop, stalled.tested), (Stop::NoImprovement, 0));
         assert!(!stalled.improved && stalled.trials.is_empty());
+
+        // The best result bans a form that a team rule needs.
+        let limit = |min| {
+            let mut draft = small_field(&[
+                "poliwag",
+                "pikachu_5th_anniversary",
+                "vulpix",
+                "lokix",
+                "raticate_shadow",
+                "bibarel_shadow",
+                "swampert",
+            ]);
+            draft.advanced.as_mut().unwrap().roster = Some(TeamRules {
+                limits: vec![Limit {
+                    name: None,
+                    filter: Filter::Type("water".into()),
+                    min: Some(min),
+                    max: None,
+                }],
+                ..Default::default()
+            });
+            optimize(&draft).1
+        };
+        assert_eq!(limit(2).trials[0].id, "ban-poliwag");
+        assert!(limit(3).trials.iter().all(|t| !t.id.contains("poliwag")));
+        assert_eq!(limit(4).stop, Stop::NoRoster);
     }
 
     #[test]
     fn an_exception_does_not_bring_back_a_banned_form() {
         let ids = [
-            "zigzagoon_galarian",
-            "linoone_galarian",
-            "pawniard",
+            "malamar",
+            "overqwil",
+            "mandibuzz",
+            "vullaby",
+            "mabosstiff",
+            "guzzlord",
+            "sableye",
             "primeape",
             "primeape_shadow",
         ];
@@ -675,7 +883,7 @@ mod tests {
         draft.types = vec!["dark".into()];
         draft.advanced.as_mut().unwrap().expand_exceptions = true;
         let admits = |draft: &Draft| {
-            let (_, search) = optimize_with_report(draft).unwrap();
+            let (_, search) = optimize(draft);
             search
                 .trials
                 .iter()
@@ -689,10 +897,13 @@ mod tests {
     #[test]
     fn two_edits_with_the_same_field_can_allow_different_exceptions() {
         let mut draft = small_field(&[
-            "mabosstiff",
-            "kingambit",
-            "mandibuzz",
-            "honchkrow_shadow",
+            "mightyena",
+            "muk_alolan",
+            "bombirdier",
+            "zweilous",
+            "zoroark",
+            "liepard",
+            "darkrai_shadow",
             "beedrill",
             "beedrill_shadow",
         ]);
@@ -700,9 +911,9 @@ mod tests {
         draft.bans = vec!["beedrill_shadow".into()];
         draft.megas = false;
         draft.advanced.as_mut().unwrap().expand_exceptions = true;
-        // A ban on Shadow Honchkrow leaves the same field as a ban on all Shadow forms. Only the
+        // A ban on Shadow Darkrai leaves the same field as a ban on all Shadow forms. Only the
         // second one lets Beedrill in without its banned Shadow form.
-        let (_, search) = optimize_with_report(&draft).unwrap();
+        let (_, search) = optimize(&draft);
         assert_eq!(search.stop, Stop::TargetsMet);
         assert_eq!(search.trials[0].id, "shadows+admit-beedrill");
     }
@@ -720,7 +931,7 @@ mod tests {
             "indeedee_male",
             "urshifu_rapid_strike",
         ]);
-        let (_, search) = optimize_with_report(&draft).unwrap();
+        let (_, search) = optimize(&draft);
         assert_eq!(search.stop, Stop::TargetsMet);
         assert_eq!(search.trials[0].edits, 2);
         assert_eq!(analyze(&search.trials[0].draft).unwrap().balance.met, 3);
@@ -735,7 +946,7 @@ mod tests {
             megas: true,
             ..Draft::default()
         };
-        let (_, search) = optimize_with_report(&draft).unwrap();
+        let (_, search) = optimize(&draft);
         let master = search.trials.iter().find(|t| t.id == "megas").unwrap();
         assert_eq!(official_cup(&master.draft), Some("all"));
         let league = analyze(&master.draft).unwrap();
@@ -745,8 +956,16 @@ mod tests {
 
     #[test]
     fn a_result_without_a_smaller_gap_is_not_an_alternative() {
-        let ids = ["lunatone", "celebi", "quaquaval", "hydreigon"];
-        let (_, search) = optimize_with_report(&small_field(&ids)).unwrap();
+        let ids = [
+            "charjabug_shadow",
+            "ledian",
+            "braviary",
+            "scatterbug",
+            "pichu",
+            "slowbro",
+            "braviary_hisuian",
+        ];
+        let (_, search) = optimize(&unique(&ids));
         assert_eq!(search.stop, Stop::NoImprovement);
         assert!(search.tested > 0);
         assert!(!search.improved && search.trials.is_empty());
@@ -758,7 +977,7 @@ mod tests {
             "league":1500,"levelCap":50,"allowedTypes":["ice"],"bannedTypes":["fighting"],
             "allowedSpecies":["primeape"],"bannedSpecies":[],"shadowAllowed":true,"megaAllowed":false
         }"#).unwrap();
-        let (base, search) = optimize_with_report(&draft).unwrap();
+        let (base, search) = optimize(&draft);
         assert_eq!(base.threats[0].id, "primeape_shadow");
         assert!(!search.trials.is_empty());
         for trial in &search.trials {
@@ -769,27 +988,29 @@ mod tests {
     #[test]
     fn the_best_second_edit_does_not_hide_a_better_third_edit() {
         let draft = small_field(&[
-            "pichu",
-            "alomomola",
-            "hoopa",
-            "genesect",
-            "larvesta",
-            "mudkip_shadow",
-            "patrat",
+            "flareon",
+            "weezing_galarian",
+            "walrein",
+            "electrode_hisuian",
+            "pumpkaboo_super",
+            "skiddo",
+            "roserade",
+            "bellsprout",
+            "chespin",
         ]);
-        let (_, search) = optimize_with_report(&draft).unwrap();
+        let (_, search) = optimize(&draft);
         assert_eq!(search.stop, Stop::TargetsMet);
         let ids: Vec<_> = search.trials.iter().map(|t| t.id.as_str()).collect();
         assert_eq!(
             ids,
             [
-                "ban-genesect+ban-hoopa+ban-larvesta",
-                "ban-genesect",
-                "ban-genesect+ban-mudkip_shadow"
+                "ban-chespin+ban-skiddo+ban-electrode_hisuian",
+                "ban-flareon",
+                "ban-flareon+ban-bellsprout"
             ]
         );
         let best = &search.trials[0];
-        assert_eq!((best.edits, best.retained_species, best.species), (3, 4, 4));
+        assert_eq!((best.edits, best.retained_species, best.species), (3, 6, 6));
         assert_eq!(analyze(&best.draft).unwrap().balance.met, 3);
     }
 
@@ -797,7 +1018,7 @@ mod tests {
     fn stopping_keeps_the_best_completed_result() {
         let draft = Draft::default();
         let mut last = None;
-        let (_, search) = optimize_until(&draft, |progress| {
+        let (_, search) = optimize_until(&draft, &Options::default(), |progress| {
             if let Some((tested, balance)) = last {
                 assert!(progress.tested > tested);
                 assert!(!compare_gaps(&progress.balance, &balance).is_gt());
@@ -813,9 +1034,69 @@ mod tests {
         let best = search.trials.iter().max_by_key(|t| t.edits).unwrap();
         assert_eq!(best.edits, 3);
         assert_eq!(gaps(&best.balance), gaps(&balance));
-        let (_, none) = optimize_until(&draft, |_| false).unwrap();
+        let (_, none) = optimize_until(&draft, &Options::default(), |_| false).unwrap();
         assert_eq!(none.original_species, 217);
         assert_eq!((none.stop, none.tested), (Stop::Stopped, 0));
         assert!(none.trials.is_empty());
+    }
+
+    #[test]
+    fn the_search_obeys_the_options_of_the_designer() {
+        let draft = Draft::default();
+        let options = Options {
+            max_edits: 3,
+            never_ban: forms_to_keep("Pawniard, hoopa").unwrap(),
+            keep_shadows: true,
+        };
+        let (_, search) = optimize_with_report(&draft, &options).unwrap();
+        assert_eq!((search.edit_limit, search.stop), (3, Stop::EditLimit));
+        assert!(!search.trials.is_empty());
+        for trial in &search.trials {
+            assert!(trial.edits <= 3 && trial.draft.shadows, "{}", trial.id);
+            let left = eligible(&trial.draft).unwrap();
+            for id in ["pawniard", "hoopa"] {
+                assert!(left.iter().any(|form| form == id), "{} {id}", trial.id);
+            }
+        }
+        // To protect a Shadow form is to keep Shadow forms in the cup.
+        let options = Options {
+            max_edits: 1,
+            never_ban: forms_to_keep("Shadow Murkrow").unwrap(),
+            keep_shadows: false,
+        };
+        let (_, search) = optimize_with_report(&draft, &options).unwrap();
+        assert!(search.trials.iter().all(|t| t.draft.shadows));
+    }
+
+    #[test]
+    fn a_protected_name_can_mean_each_form_but_not_a_guess() {
+        let ids = forms_to_keep("Giratina, Lugia").unwrap();
+        assert_eq!(ids, ["giratina_altered", "giratina_origin", "lugia"]);
+        let error = forms_to_keep("Lugia, Garchmop, Zzyzx").unwrap_err();
+        assert!(error.contains("The nearest names are Garchomp"), "{error}");
+        assert!(error.contains("'Zzyzx' has no match."), "{error}");
+        assert_eq!(forms_to_keep(" "), Ok(vec![]));
+    }
+
+    #[test]
+    fn the_effect_of_an_edit_is_the_result_without_it() {
+        let options = Options {
+            max_edits: 3,
+            ..Options::default()
+        };
+        let draft = Draft::default();
+        let (base, search) = optimize_with_report(&draft, &options).unwrap();
+        let json = |b: &Balance| serde_json::to_value(b).unwrap();
+        let find = |edits| search.trials.iter().find(|t| t.edits == edits).unwrap();
+        assert_eq!(json(&find(1).changes[0].without), json(&base.balance));
+        let trial = find(3);
+        assert_eq!(trial.changes[0].action, "Ban Shadows");
+        assert_eq!(trial.changes.len(), 3);
+        let mut without = trial.draft.clone();
+        without.shadows = true;
+        let left = analyze(&without).unwrap();
+        assert_eq!(json(&trial.changes[0].without), json(&left.balance));
+        let rows = analyze(&trial.draft).unwrap().rows.len();
+        assert_eq!((trial.forms, search.original_forms), (rows, 334));
     }
 }

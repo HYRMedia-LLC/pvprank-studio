@@ -1,8 +1,10 @@
 //! The window's view: shared text styles, controls and formats. Each screen has its own module.
 
 mod balance;
+mod conditions;
 pub mod inspector;
 pub mod library;
+mod matchups;
 mod meta;
 mod optimize;
 pub mod publish;
@@ -11,6 +13,7 @@ mod quick_add;
 mod rankings;
 pub mod rules;
 pub mod start;
+mod team;
 mod tools;
 mod updates;
 mod workspace;
@@ -153,24 +156,48 @@ pub fn scenario_level(draft: &Draft, level: bool) -> String {
     )
 }
 
-/// Whether an entry matches the search text: its name, ID, types or moves.
-pub fn filter(text: &str) -> impl Fn(&Entry) -> bool {
-    let query = text.trim().to_lowercase().replace('_', " ");
+/// Why an entry matches a search.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Match {
+    /// Its name, ID and types have every word, in any order.
+    Form,
+    /// It uses this attack.
+    Attack(String),
+}
+
+/// Finds the search text in an entry. A type, or "shadow", finds only the forms that have it, not
+/// the users of an attack such as Ice Punch or Shadow Ball.
+pub fn search(text: &str) -> impl Fn(&Entry) -> Option<Match> {
+    let query = text.to_lowercase().replace('_', " ");
+    let words: Vec<String> = query.split_whitespace().map(String::from).collect();
+    let phrase = words.join(" ");
+    let form_only = phrase == "shadow" || type_color(&phrase).is_some();
     move |row: &Entry| {
-        let norm = |s: &str| s.to_lowercase().replace('_', " ").contains(&query);
-        norm(&row.name)
-            || norm(&row.id)
-            || row.types.iter().any(|t| norm(t))
-            || row.moves.iter().any(|m| norm(m))
+        let form = format!("{} {}", row.name, row.id.replace('_', " ")).to_lowercase();
+        let has = |word: &String| {
+            form.contains(word.as_str()) || row.types.iter().any(|t| t.starts_with(word.as_str()))
+        };
+        if words.iter().all(has) {
+            return Some(Match::Form);
+        }
+        let attack = row.moves.iter().find(|id| {
+            let name = id.to_lowercase().replace('_', " ");
+            format!(" {name}").contains(&format!(" {phrase}"))
+        });
+        attack
+            .filter(|_| !form_only)
+            .map(|id| Match::Attack(title(id)))
     }
 }
 
-pub fn rank_change(before: i64, now: i64, eligible: bool) -> String {
+/// The change between two ranks from 0. A rank of -1 is no rank. `was` and `is` tell whether the
+/// form could enter the cup.
+pub fn rank_change(before: i64, now: i64, was: bool, is: bool) -> String {
     if before < 0 {
-        return "New".into();
+        return if was { "Ranked" } else { "New" }.into();
     }
     if now < 0 {
-        return if eligible { "Unranked" } else { "Left" }.into();
+        return if is { "Unranked" } else { "Left" }.into();
     }
     if before == now {
         return "·".into();
@@ -391,6 +418,42 @@ pub fn build_select(v: &V, s: Select) -> El {
     s.build(v.k, &mut v.layer.borrow_mut())
 }
 
+/// A row that runs `open`. It draws its focus ring inside its edge, so that a list cannot cut it.
+fn press_row(
+    k: &Kit,
+    selected: bool,
+    open: impl Fn(&mut Studio, &mut Tx) + 'static,
+    children: Vec<El>,
+) -> El {
+    let r = row()
+        .children(children)
+        .focusable(true)
+        .press_on_return()
+        .focus_selected(selected)
+        .focus_ring(2.0, -2.0, k.c.border_focus)
+        .cursor(rune::Cursor::Pointer)
+        .on_press_tx(open);
+    k.interactive(if selected {
+        r.fill(k.c.pressed).border(1.0, k.c.border_strong)
+    } else {
+        r
+    })
+}
+
+/// A row of a `rankings::row_list`.
+pub fn list_row(
+    k: &Kit,
+    selected: bool,
+    open: impl Fn(&mut Studio, &mut Tx) + 'static,
+    children: Vec<El>,
+) -> El {
+    press_row(k, selected, open, children)
+        .role("option")
+        .items_center()
+        .w_full()
+        .radius(7.0)
+}
+
 /// A pressable row (a format, a league, a species) that runs `open`. The row of a saved format
 /// offers "Delete format…" on a secondary press (right-click or Shift+F10).
 pub fn table_row(
@@ -401,16 +464,14 @@ pub fn table_row(
     delete: Option<String>,
     children: Vec<El>,
 ) -> El {
-    let r = row().children(children);
     if !enabled {
-        return r;
+        return row().children(children);
     }
-    let mut r = r
-        .role("button")
-        .focusable(true)
-        .press_on_return()
-        .focus_selected(selected)
-        .on_press_tx(open);
+    let mut r = press_row(k, selected, open, children).role("button");
+    if selected {
+        // A button has no selected state for a screen reader. It has a pressed state.
+        r = r.checked(true);
+    }
     if let Some(id) = delete {
         r = r.on_secondary_press(move |s: &mut Studio, at, tx| {
             // Linux has no native pop-up menu. The confirmation sheet still asks.
@@ -426,7 +487,7 @@ pub fn table_row(
             });
         });
     }
-    k.interactive(if selected { r.fill(k.c.pressed) } else { r })
+    r
 }
 
 /// An SVG drawn at `w`×`h` points. It holds its box while it decodes.
@@ -532,6 +593,10 @@ pub fn labelled_area(k: &Kit, key: &str, area: rune_kit::TextArea, label: &str) 
     )
 }
 
+pub fn shield_words(n: i32) -> String {
+    format!("{n} shield{}", if n == 1 { "" } else { "s" })
+}
+
 /// A whole number without a decimal point, and any other number in its shortest form.
 pub fn plain_number(n: f64) -> String {
     if n == 0.0 {
@@ -564,10 +629,82 @@ mod tests {
         assert_eq!(fixed(f64::INFINITY, 1), "N/A");
         assert_eq!(fixed(f64::NEG_INFINITY, 0), "N/A");
         assert_eq!(ratio(1.0, 0.0), "N/A");
-        assert_eq!(rank_change(-1, 3, true), "New");
-        assert_eq!(rank_change(106, 131, true), "↓ 25");
-        assert_eq!(rank_change(199, 180, true), "↑ 19");
-        assert_eq!(rank_change(131, -1, true), "Unranked");
-        assert_eq!(rank_change(131, -1, false), "Left");
+        assert_eq!(rank_change(-1, 3, false, true), "New");
+        assert_eq!(rank_change(-1, 3, true, true), "Ranked");
+        assert_eq!(rank_change(106, 131, true, true), "↓ 25");
+        assert_eq!(rank_change(199, 180, true, true), "↑ 19");
+        assert_eq!(rank_change(131, -1, true, true), "Unranked");
+        assert_eq!(rank_change(131, -1, true, false), "Left");
+    }
+
+    #[test]
+    fn a_search_takes_words_in_any_order_and_names_the_attack_that_matches() {
+        let entry = |id: &str, name: &str, types: &[&str], moves: &[&str]| Entry {
+            id: id.into(),
+            name: name.into(),
+            types: types.iter().map(|t| (*t).into()).collect(),
+            moves: moves.iter().map(|m| (*m).into()).collect(),
+            fast_options: vec![],
+            charged_options: vec![],
+            elite_moves: vec![],
+            legacy_moves: vec![],
+            score: None,
+            wins: 0,
+            hard_wins: 0,
+            hard_losses: 0,
+        };
+        let marowak = entry(
+            "marowak_alolan",
+            "Marowak (Alolan)",
+            &["fire", "ghost"],
+            &["FIRE_SPIN", "SHADOW_BALL", "BONE_CLUB"],
+        );
+        for text in [
+            "",
+            "alolan ghost",
+            "marowak alolan",
+            "Ghost  maro",
+            "marowak_alolan",
+        ] {
+            assert_eq!(search(text)(&marowak), Some(Match::Form), "{text}");
+        }
+        for text in ["shadow", "ground", "alolan water", "lub", "alolan bone"] {
+            assert_eq!(search(text)(&marowak), None, "{text}");
+        }
+        for (text, attack) in [("bone", "Bone Club"), ("shadow ball", "Shadow Ball")] {
+            assert_eq!(search(text)(&marowak), Some(Match::Attack(attack.into())));
+        }
+    }
+
+    #[test]
+    fn the_focus_ring_has_a_contrast_of_3_to_1_in_each_theme() {
+        use crate::studio::Appearance;
+        let over = |top: Color, base: Color| {
+            let mix = |t: f32, b: f32| {
+                let blend = rune::color::srgb_encode(t) * top.a
+                    + rune::color::srgb_encode(b) * (1.0 - top.a);
+                rune::color::srgb_decode(blend)
+            };
+            Color {
+                r: mix(top.r, base.r),
+                g: mix(top.g, base.g),
+                b: mix(top.b, base.b),
+                a: 1.0,
+            }
+        };
+        let light = |c: Color| 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b + 0.05;
+        for theme in [Appearance::Light, Appearance::Dark, Appearance::Catppuccin] {
+            let c = crate::appearance::kit(theme, false).c;
+            for base in [c.bg_base, c.page] {
+                for fill in [base, over(c.pressed, base)] {
+                    let (a, b) = (light(c.border_focus), light(fill));
+                    assert!(
+                        a.max(b) / a.min(b) >= 3.0,
+                        "{theme:?}: {}",
+                        a.max(b) / a.min(b)
+                    );
+                }
+            }
+        }
     }
 }

@@ -2,7 +2,7 @@
 
 use rune::{El, ScrollSpec, col, el, row, spacer};
 use rune_kit::shell::SidebarRow;
-use rune_kit::{ButtonVariant, ControlSize, Kit};
+use rune_kit::{ButtonVariant, ControlSize, Kit, glyphs};
 use std::collections::HashMap;
 use studio_analysis::{Balance, Band, Target};
 use studio_formats::Draft;
@@ -30,7 +30,7 @@ fn limit(n: f64) -> String {
 }
 
 /// Keeps the displayed value consistent with the band at a rounding boundary.
-fn reading(t: &Target) -> String {
+pub(super) fn reading(t: &Target) -> String {
     let Some(value) = t.value else {
         return "N/A".into();
     };
@@ -46,14 +46,14 @@ fn reading(t: &Target) -> String {
 }
 
 /// A balance target: its element key, its name, what it measures, and its value in a report.
-struct Metric {
+pub(super) struct Metric {
     key: &'static str,
-    name: &'static str,
+    pub name: &'static str,
     meaning: &'static str,
-    of: fn(&Balance) -> Target,
+    pub of: fn(&Balance) -> Target,
 }
 
-const METRICS: [Metric; 3] = [
+pub(super) const METRICS: [Metric; 3] = [
     Metric {
         key: "hardPairs",
         name: "Hard pairs",
@@ -74,6 +74,13 @@ const METRICS: [Metric; 3] = [
     },
 ];
 
+/// A warning for a cup that no team can play. Its measures can meet each target.
+pub(super) fn no_team(k: &Kit, app: &Studio) -> Option<El> {
+    let problem = app.board.no_team.as_ref()?;
+    let text = format!("This cup has no legal team. {problem} Change the rules first.");
+    Some(rankings::warning(k, text).key("no-team").role("status"))
+}
+
 pub(super) fn targets(k: &Kit, met: usize) -> El {
     let mut dots: Vec<El> = (0..METRICS.len())
         .map(|i| {
@@ -86,6 +93,39 @@ pub(super) fn targets(k: &Kit, met: usize) -> El {
         .collect();
     dots.push(note(k, format!("{met} of 3 targets met")));
     row().items_center().gap(6.0).children(dots)
+}
+
+/// The change from `old` to `new` in percentage points. A lower value is better.
+pub(super) fn difference(
+    k: &Kit,
+    new: Option<f64>,
+    old: Option<f64>,
+) -> (String, &'static str, Color) {
+    let Some(d) = new.zip(old).map(|(new, old)| (new - old) * 100.0) else {
+        return ("N/A".into(), "", k.c.text_muted);
+    };
+    if d == 0.0 {
+        return ("No change".into(), "", k.c.text_muted);
+    }
+    let size = if d.abs() < 0.005 {
+        "<0.01".to_owned()
+    } else {
+        fixed(d.abs(), 2)
+    };
+    if d < 0.0 {
+        (format!("−{size}"), "better", k.c.success.fg)
+    } else {
+        (format!("+{size}"), "worse", k.c.warning.fg)
+    }
+}
+
+fn band_color(k: &Kit, band: Band) -> Color {
+    match band {
+        Band::Unavailable => k.c.text_muted,
+        Band::NeedsReview => k.c.danger.fg,
+        Band::AboveTarget => k.c.warning.fg,
+        Band::Excellent | Band::Good => k.c.success.fg,
+    }
 }
 
 /// Cycle exposure is much smaller than the other percentages. It has its own scale.
@@ -120,10 +160,14 @@ fn gauge(k: &Kit, t: &Target, width: f32) -> Option<El> {
     Some(row().items_center().children(parts.into_iter().flatten()))
 }
 
-fn end(k: &Kit, s: impl Into<String>, w: f32) -> El {
+pub(super) fn end(k: &Kit, s: impl Into<String>, w: f32) -> El {
     note(k, s).w(w).align(rune::Align::End)
 }
 
+/// The width of a change in percentage points and its word.
+const CHANGE: f32 = 112.0;
+
+/// The measures of `now` with their targets. With `before`, also its values and the change.
 pub(super) fn comparison(
     k: &Kit,
     now: &Balance,
@@ -131,26 +175,24 @@ pub(super) fn comparison(
     reference: &str,
     progress: bool,
 ) -> El {
-    let proposed = before.is_some() && reference == "Current";
-    let changes = before.is_some() && !proposed;
-    let mut head = vec![note(k, "Balance"), spacer()];
+    let mut head = vec![note(k, "Measure"), spacer()];
     if before.is_some() {
         head.push(end(k, reference, 66.0));
     }
     head.push(end(
         k,
-        if proposed {
+        if before.is_some() && reference == "Current" {
             "Proposed"
         } else if progress {
-            "Best"
+            "So far"
         } else {
             "Current"
         },
         66.0,
     ));
     head.push(end(k, "Target", 54.0));
-    if changes {
-        head.push(end(k, "Change", 82.0));
+    if before.is_some() {
+        head.push(end(k, "Change", CHANGE));
     }
     let mut out = vec![center().children(head), line(k)];
     for Metric {
@@ -161,51 +203,27 @@ pub(super) fn comparison(
     } in METRICS
     {
         let t = of(now);
-        let old = before.and_then(|b| of(b).value);
-        let delta = t.value.zip(old).map(|(v, o)| (v - o) * 100.0);
-        let change = match delta {
-            None => "N/A".to_owned(),
-            Some(0.0) => "No change".to_owned(),
-            Some(d) => format!(
-                "{}{} pp",
-                if d < 0.0 { "↓ " } else { "↑ " },
-                if d.abs() < 0.005 {
-                    "<0.01".to_owned()
-                } else {
-                    fixed(d.abs(), 2)
-                }
-            ),
-        };
-        let color = match t.band {
-            Band::Unavailable => k.c.text_muted,
-            Band::NeedsReview => k.c.danger.fg,
-            Band::AboveTarget => k.c.warning.fg,
-            _ => k.c.success.fg,
-        };
         let mut title_row = vec![text_label(k, name, 13.0).help(meaning)];
         if t.value.is_some_and(|v| v <= t.good) {
             title_row.push(note(k, "✓").color(k.c.success.fg).label("Target met"));
         }
         let mut left = vec![row().items_center().gap(5.0).children(title_row)];
-        left.extend(gauge(k, &t, if changes { 136.0 } else { 194.0 }));
+        left.extend(gauge(k, &t, if before.is_some() { 136.0 } else { 194.0 }));
         let mut cells = vec![col().grow(1.0).shrink().min_w(0.0).gap(5.0).children(left)];
         if let Some(b) = before {
             cells.push(end(k, reading(&of(b)), 66.0));
         }
         cells.push(
             text_label(k, reading(&t), 13.0)
-                .color(color)
+                .color(band_color(k, t.band))
                 .w(66.0)
                 .align(rune::Align::End),
         );
         cells.push(end(k, format!("≤ {}", limit(t.good)), 54.0));
-        if changes {
-            let tone = match delta {
-                Some(d) if d < 0.0 => k.c.success.fg,
-                Some(d) if d != 0.0 => k.c.warning.fg,
-                _ => k.c.text_muted,
-            };
-            cells.push(end(k, change, 82.0).color(tone));
+        if let Some(b) = before {
+            let (points, word, tone) = difference(k, t.value, of(b).value);
+            let unit = if word.is_empty() { "" } else { " pp " };
+            cells.push(end(k, format!("{points}{unit}{word}"), CHANGE).color(tone));
         }
         out.push(
             col()
@@ -218,6 +236,105 @@ pub(super) fn comparison(
     col().w_full().gap(6.0).children(out)
 }
 
+/// The measures of the run at each shield count.
+fn shields(k: &Kit, app: &Studio) -> El {
+    let mut head = vec![heading_at(k, "Shield counts", 15.0), spacer()];
+    let Some(balances) = &app.shield_balances else {
+        head.push(
+            button(
+                k,
+                "compare-shields",
+                if app.comparing_shields {
+                    "Comparing…"
+                } else {
+                    "Compare 0, 1 and 2 shields"
+                },
+            )
+            .disabled(app.comparing_shields || app.job.is_some())
+            .on(|s, _| s.compare_shields()),
+        );
+        return col().w_full().gap(6.0).children([
+            center().children(head),
+            note(
+                k,
+                "The measures above use one shield count. A cup can meet the targets at one count and miss them at another.",
+            ),
+        ]);
+    };
+    let cell = |s: String| end(k, s, 84.0);
+    let table_line = |name: El, cells: [El; 3], target: String| {
+        center().children(
+            [name, spacer()]
+                .into_iter()
+                .chain(cells)
+                .chain([end(k, target, 54.0)]),
+        )
+    };
+    let mut out = vec![
+        center().children(head),
+        table_line(
+            note(k, "Measure"),
+            ["0 shields", "1 shield", "2 shields"].map(|s| cell(s.into())),
+            "Target".into(),
+        ),
+        line(k),
+    ];
+    for Metric { name, of, .. } in METRICS {
+        let cells = balances.each_ref().map(|b| {
+            let t = of(b);
+            let met = if t.value.is_some_and(|v| v <= t.good) {
+                "✓ "
+            } else {
+                ""
+            };
+            cell(format!("{met}{}", reading(&t))).color(band_color(k, t.band))
+        });
+        let good = of(&balances[0]).good;
+        out.push(table_line(
+            label(k, name),
+            cells,
+            format!("≤ {}", limit(good)),
+        ));
+    }
+    out.push(line(k));
+    out.push(table_line(
+        label(k, "Targets met"),
+        balances.each_ref().map(|b| cell(format!("{} of 3", b.met))),
+        String::new(),
+    ));
+    col().key("shield-counts").w_full().gap(6.0).children(out)
+}
+
+/// A row that shows or hides what the targets measure.
+pub(super) fn target_help(k: &Kit, open: bool) -> El {
+    keyed(
+        SidebarRow::new("What do the targets measure?")
+            .selected(false)
+            .depth(0)
+            .height(28.0)
+            .icon(if open {
+                &glyphs::TRIANGLE_DOWN
+            } else {
+                &glyphs::TRIANGLE_RIGHT
+            })
+            .on_select(|s: &mut Studio, _| s.toggle_targets())
+            .build(k),
+        "target-help",
+    )
+}
+
+/// Tells which team rules the measures leave out, for a cup with team rules.
+pub(super) fn roster_note(k: &Kit, draft: &Draft) -> Option<El> {
+    let advanced = draft.advanced.as_ref()?;
+    (advanced.roster.is_some() || advanced.selected.is_some()).then(|| {
+        note(
+            k,
+            "The measures compare single Pokémon. They do not include the point budgets and the maximum limits of your team rules.",
+        )
+        .key("roster-note")
+    })
+}
+
 /// A medium label at `size` points.
 pub(super) fn text_label(k: &Kit, s: impl Into<String>, size: f32) -> El {
     rune::text(s)
@@ -226,23 +343,15 @@ pub(super) fn text_label(k: &Kit, s: impl Into<String>, size: f32) -> El {
         .wrap()
 }
 
-pub(super) fn target_details(k: &Kit, balance: &Balance, compact: bool) -> El {
+pub(super) fn target_details(k: &Kit, balance: &Balance) -> El {
     let mut out = Vec::new();
-    if !compact {
-        out.push(heading_at(k, "Balance targets", 15.0));
-    }
     for Metric {
         name, meaning, of, ..
     } in METRICS
     {
         let t = of(balance);
-        let goal = if compact {
-            format!("  ·  Goal ≤ {}", limit(t.good))
-        } else {
-            String::new()
-        };
-        let mut item = vec![
-            center().children([label(k, name), note(k, format!("{}{goal}", grade(t.band)))]),
+        let item = [
+            center().children([label(k, name), note(k, grade(t.band))]),
             note(
                 k,
                 if t.value.is_none() {
@@ -251,9 +360,7 @@ pub(super) fn target_details(k: &Kit, balance: &Balance, compact: bool) -> El {
                     meaning
                 },
             ),
-        ];
-        if !compact {
-            item.push(note(
+            note(
                 k,
                 format!(
                     "Excellent ≤ {}    ·    Good ≤ {}    ·    Needs review > {}",
@@ -261,8 +368,8 @@ pub(super) fn target_details(k: &Kit, balance: &Balance, compact: bool) -> El {
                     limit(t.good),
                     limit(t.review_above)
                 ),
-            ));
-        }
+            ),
+        ];
         out.push(col().w_full().gap(3.0).children(item));
     }
     col().w_full().gap(8.0).children(out)
@@ -279,17 +386,15 @@ pub(super) fn rule_changes(
     let added = |a: &[String], b: &[String]| -> Vec<String> {
         b.iter().filter(|x| !a.contains(x)).cloned().collect()
     };
-    let name = |id: String| {
-        app.pokemon
-            .iter()
-            .find(|p| p.id == id)
-            .map_or_else(|| title(&id), |p| p.name.clone())
+    let names = |ids: Vec<String>| {
+        ids.iter()
+            .map(|id| super::quick_add::name_of(app, id))
+            .collect::<Vec<_>>()
     };
-    let names = |ids: Vec<String>| ids.into_iter().map(name).collect::<Vec<_>>();
     let line_of = |label: &str, values: Vec<String>| {
         (!values.is_empty()).then(|| {
             row().w_full().gap(8.0).items_start().children([
-                note(k, label).w(90.0),
+                note(k, label).w(110.0),
                 ts(k, values.join(", "), 13.0, None)
                     .wrap_anywhere()
                     .grow(1.0)
@@ -301,9 +406,9 @@ pub(super) fn rule_changes(
     if before.shadows != after.shadows {
         forms.push(
             if after.shadows {
-                "Allow Shadow"
+                "Allow Shadows"
             } else {
-                "Ban Shadow"
+                "Ban Shadows"
             }
             .to_owned(),
         );
@@ -311,9 +416,9 @@ pub(super) fn rule_changes(
     if before.megas != after.megas {
         forms.push(
             if after.megas {
-                "Allow Mega"
+                "Allow Megas"
             } else {
-                "Ban Mega"
+                "Ban Megas"
             }
             .to_owned(),
         );
@@ -342,10 +447,18 @@ pub(super) fn rule_changes(
         note(
             k,
             format!(
-                "Keeps {} of {} original species  ·  {} eligible after edits",
-                counts.retained_species, counts.original_species, counts.species
+                "{} to {} forms  ·  {} of {} species stay{}",
+                count(counts.original_forms),
+                count(counts.forms),
+                count(counts.retained_species),
+                count(counts.original_species),
+                match counts.species - counts.retained_species {
+                    0 => String::new(),
+                    new => format!("  ·  {new} new"),
+                }
             ),
-        ),
+        )
+        .key("trial-cost"),
     ];
     out.extend(
         [
@@ -396,24 +509,27 @@ pub(super) fn test_button(k: &Kit, app: &Studio, key: &str, primary: bool) -> El
         .on(|s, _| s.optimize())
 }
 
-fn list_row(label: String, height: f32, selected: bool, detail: Option<String>) -> SidebarRow {
-    let r = SidebarRow::new(label)
-        .selected(selected)
-        .depth(0)
-        .height(height);
-    match detail {
-        Some(d) => r.detail(d),
-        None => r,
-    }
-}
-
-pub(super) fn row_el(
+/// A Pokémon with a measure. A press shows more.
+pub(super) fn form_row(
     k: &Kit,
     key: String,
-    r: SidebarRow,
+    name: String,
+    selected: bool,
+    detail: String,
     select: impl Fn(&mut Studio, &mut Tx) + 'static,
 ) -> El {
-    keyed(r.on_select(select).build(k), key)
+    let spoken = format!("{name}, {detail}");
+    let children = vec![
+        label(k, name).truncate().grow(1.0).shrink(),
+        note(k, detail),
+        note_at(k, "›", 15.0),
+    ];
+    let content = center().h(32.0).px(8.0).children(children);
+    table_row(k, selected, true, select, None, vec![content])
+        .key(key)
+        .w_full()
+        .radius(6.0)
+        .label(spoken)
 }
 
 /// A handler that shows the details of the Pokémon `id`.
@@ -443,9 +559,9 @@ pub fn balance(v: &V, run: &Run) -> El {
         .collect();
     let base = app.baseline();
     let applied = app.applied_trial.filter(|_| {
-        app.job.is_none() && app.previous.is_some() && run.draft == inputs(&app.editor)
+        app.job.is_none() && app.previous.is_some() && run.draft.same_results(&inputs(&app.editor))
     });
-    let saved = app.saved.as_ref().is_some_and(|s| s.draft == run.draft);
+    let saved = app.current_revision().is_some();
     let shown = |id: &str| app.details && app.inspector.open && app.selected == id;
     let mut out = vec![
         center().children([
@@ -472,6 +588,9 @@ pub fn balance(v: &V, run: &Run) -> El {
             false,
         ),
     ];
+    if let Some(warning) = no_team(k, app) {
+        out.insert(1, warning);
+    }
     if let Some(applied) = applied {
         if app.pinned.is_some() {
             out.push(note(
@@ -559,7 +678,13 @@ pub fn balance(v: &V, run: &Run) -> El {
             test_button(k, app, "test-balance", false),
         ]),
     );
-    out.push(target_details(k, &report.balance, false));
+    out.extend(roster_note(k, &run.draft));
+    out.push(target_help(k, app.show_targets));
+    if app.show_targets {
+        out.push(target_details(k, &report.balance));
+    }
+    out.push(line(k));
+    out.push(shields(k, app));
     out.push(line(k));
     out.push(heading_at(k, "Highest pressure", 15.0));
     if let Some(peak) = report.threats.first() {
@@ -597,25 +722,50 @@ pub fn balance(v: &V, run: &Run) -> El {
     out.push(
         note(
             k,
-            "Select a form to inspect its losses. Counters here win against it and score at least 45% of possible points across the measured forms.",
+            "Select a form to see the battles that it loses. A counter wins against it and scores at least 45% of the possible points across the measured forms.",
         )
         .max_lines(3),
     );
     for threat in report.threats.iter().take(5) {
-        let r = list_row(
-            name(&threat.id),
-            40.0,
-            shown(&threat.id),
-            Some(format!("{} counters", threat.counters)),
-        )
-        .badge(ratio(threat.pressure, 1.0));
-        out.push(row_el(
+        let id = threat.id.clone();
+        out.push(form_row(
             k,
-            format!("threat-{}", threat.id),
-            r,
-            inspect(&threat.id),
+            format!("threat-{id}"),
+            name(&id),
+            shown(&id),
+            format!(
+                "{} counter{}  ·  {} pressure",
+                threat.counters,
+                if threat.counters == 1 { "" } else { "s" },
+                ratio(threat.pressure, 1.0)
+            ),
+            move |s, _| s.show_losses(id.clone()),
         ));
     }
+    out.push(line(k));
+    out.push(heading_at(k, "Variety", 15.0));
+    out.push(
+        note(
+            k,
+            format!(
+                "The {} measured forms come from {} species. A form with two types counts for both types. This is not a target.",
+                count(report.measured),
+                count(report.variety.species)
+            ),
+        )
+        .key("variety"),
+    );
+    out.push(
+        center()
+            .flex_wrap()
+            .gap(14.0)
+            .children(report.variety.types.iter().map(|t| {
+                row()
+                    .items_center()
+                    .gap(5.0)
+                    .children([type_name(k, &t.name), label(k, count(t.forms))])
+            })),
+    );
     out.push(line(k));
     out.push(heading_at(k, "Counter cycles", 15.0));
     out.push(center().children([
@@ -645,7 +795,7 @@ pub fn balance(v: &V, run: &Run) -> El {
         if report.cycles.is_empty() {
             "This scenario has no counter cycles."
         } else {
-            "Each arrow points to the loser. Select a matchup to see both ratings. A cycle alone does not establish a balance problem."
+            "The examples use the highest-ranked forms, and each form one time. Each arrow points to the loser. Select a matchup to see both ratings. A cycle alone does not establish a balance problem."
         },
     ));
     for (index, cycle) in report.cycles.iter().enumerate() {
@@ -654,14 +804,10 @@ pub fn balance(v: &V, run: &Run) -> El {
             let opponent = &cycle.ids[(i + 1) % cycle.ids.len()];
             let key = format!("cycle-{index}-{i}");
             let selected = shown(id) && app.opponent == *opponent;
-            let r = list_row(
-                format!("{}  →  {}", name(id), name(opponent)),
-                40.0,
-                selected,
-                Some(cycle.ratings[i].to_string()),
-            );
+            let words = format!("{}  →  {}", name(id), name(opponent));
+            let rating = cycle.ratings[i].to_string();
             let (id, opponent) = (id.clone(), opponent.clone());
-            items.push(row_el(k, key, r, move |s, _| {
+            items.push(form_row(k, key, words, selected, rating, move |s, _| {
                 s.show_match(id.clone(), opponent.clone())
             }));
         }
@@ -684,5 +830,6 @@ pub fn balance(v: &V, run: &Run) -> El {
         .min_h(0.0)
         .gap(12.0)
         .scroll(ScrollSpec::default())
+        .padding(1.0)
         .children(out)
 }

@@ -3787,6 +3787,7 @@ dependencies = [
  "sha2",
  "studio-analysis",
  "studio-formats",
+ "tempfile",
 ]
 
 [[package]]

@@ -7,7 +7,9 @@ It uses the same [analysis](ANALYSIS.md) and [simulation](SIMULATION.md) as a ma
 
 The desktop **Test changes** command and the CLI `optimize` command use the same local search.
 Each command ranks the current draft first. If all three [targets](ANALYSIS.md#quick-balance-targets)
-are met, the search stops. If cycle exposure is unavailable, the search reports the missing measure.
+are met, the search stops. If no team can obey one of the [team rules](ANALYSIS.md#team-rules), or the cup has too few Pokémon, no search starts.
+Each result has enough Pokémon for a team, and for the minimum and maximum limits. It counts species if a team can use each species one time.
+Point budgets, factions and shared types are not part of the check of a result. No team rule changes a measure.
 
 For each measure, divide the result by the upper limit for **Good**. Subtract one.
 Use zero if the difference is negative. Add the three differences. For example, 4.4% cycle exposure
@@ -24,12 +26,15 @@ Thus the starting balance is equal to the value in **Balance** before the edit, 
 
 The search keeps all rules of the designer. It never lifts a ban, changes a type, or turns the Shadow or Mega rule on.
 Each edit bans one species, bans all Shadow or all Mega forms, or admits one form by exception.
+Set the maximum number of edits, from 1 to 10. Select **Keep Shadow forms** to leave out the ban of all Shadow forms.
+Add names to **Never ban** to protect them. A name also protects its Shadow form, but not from the ban of all Shadow forms.
+The CLI has the same options: `--max-edits`, `--keep-shadows`, and `--never-ban`.
 The search samples up to 48 forms outside the field. A result has up to 10 edits and up to three new exceptions.
 
 1. Test each single edit. A ban must remove one of the strongest 200 forms.
    An exception must not admit a form that a ban or another rule keeps out.
    Skip a field that the search already tested, unless the edits allow different exceptions.
-   Skip a field with fewer than three forms.
+   Skip a field without a legal roster.
    Add the same edits to the best results of the previous step.
    The second step tests about 10,000 pairs, which is each pair in a cup with up to 100 single edits.
    Each later step runs about 1,000 tests.
@@ -37,16 +42,20 @@ The search samples up to 48 forms outside the field. A result has up to 10 edits
    Then prefer more original species and finally the first candidate ID in lexical order.
    Count each Pokédex number once.
 3. Stop at the first step with a result that meets all three targets. A result with one edit, or with two edits in a cup with up to 100 single edits, has the fewest possible edits of these types.
-4. Stop after 10 edits. Subtract 0.02 for each edit from the decrease in the sum.
+4. Stop after the maximum number of edits. Subtract 0.02 for each edit from the decrease in the sum.
    Recommend the result with the largest difference. If no difference is above zero, keep the current rules.
 
-Studio shows the recommended result first. The other alternatives show the best result for each number of edits.
+Studio shows the recommended result first. Its name is **Best** only if it meets more targets than the draft.
+If not, its name is **Smaller gap**. The other alternatives show the best result for each number of edits.
 Studio omits an alternative if the starting rules or fewer edits give an equal or smaller sum.
 The report gives the number of tested candidates and the stop reason.
 Select **Stop search** to keep the completed tests. The best result up to the stop remains available.
 If you change the draft during a search, Studio discards the results for the old rules.
 
 The search can miss a better combination. A result can improve one measure and make another worse.
+Studio shows the change of each measure, and the forms and species before and after.
+**Effect of each edit** compares the result with the same result without that edit.
+The effects do not add up to the total change, because one edit changes the effect of another.
 Check each change and the number of original species that remain. Select **Try & rank** to change the draft.
 The full 1.0 search requirements follow.
 

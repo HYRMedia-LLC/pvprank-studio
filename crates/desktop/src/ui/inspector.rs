@@ -1,16 +1,17 @@
 //! The Pokémon details pane, its matchups, and the moves sheet.
 
 use rune::{El, ScrollSpec, col, el, spacer};
-use rune_kit::shell::SidebarRow;
 use rune_kit::{ButtonVariant, ControlSize, Dialog, Kit, SelectAppearance};
 use std::collections::HashMap;
 use studio_analysis::{Entry, Role};
 use studio_formats::MoveOverride;
 
-use super::rankings::{PAGE_SIZE, pages, virtual_list};
+use super::rankings::{PAGE_SIZE, meaning, pages, row_list, shield_warning, warning};
 use super::workspace::sheet;
 use super::*;
-use crate::studio::{MatchFilter, Run, Studio, Tab};
+use crate::studio::{MatchFilter, MatchSort, Run, Studio, Tab};
+
+const MATCH_HEIGHT: f32 = 32.0;
 
 fn outcome(a: i32, b: i32) -> &'static str {
     match a.cmp(&b) {
@@ -20,8 +21,26 @@ fn outcome(a: i32, b: i32) -> &'static str {
     }
 }
 
-fn move_row(k: &Kit, key: String, i: usize, name: El) -> El {
-    center().key(key).children([
+/// How a form gets a move that a normal TM does not teach: a label, and its explanation.
+fn special(entry: &Entry, id: &String) -> Option<(&'static str, &'static str)> {
+    if entry.elite_moves.contains(id) {
+        Some((
+            "Elite TM",
+            "This move needs an Elite TM or a special event.",
+        ))
+    } else if entry.legacy_moves.contains(id) {
+        Some((
+            "Legacy",
+            "PvPoke lists this move as legacy. No TM teaches it.",
+        ))
+    } else {
+        None
+    }
+}
+
+fn move_row(k: &Kit, key: String, i: usize, entry: &Entry, weight: f32) -> El {
+    let id = &entry.moves[i];
+    let mut cells = vec![
         note(
             k,
             if i == 0 {
@@ -31,8 +50,76 @@ fn move_row(k: &Kit, key: String, i: usize, name: El) -> El {
             },
         )
         .w(76.0),
-        name,
-    ])
+        ts(k, title(id), 13.0, Some(weight)).truncate().shrink(),
+    ];
+    if let Some((label, help)) = special(entry, id) {
+        cells.push(
+            note(k, label)
+                .px(6.0)
+                .radius(4.0)
+                .fill(k.c.pressed)
+                .help(help),
+        );
+    }
+    center().key(key).children(cells)
+}
+
+/// The seven official scores of a form. The accent marks the list that gives the rank.
+fn scores(k: &Kit, run: &Run, entry: &Entry, role: Role) -> El {
+    let cell = |r: Role| {
+        let score = run.report.rankings.place(r, &entry.id);
+        let score = score.map(|(_, score)| score);
+        let color = if r == role {
+            k.c.text_accent
+        } else {
+            k.c.text_base
+        };
+        col().w(66.0).gap(1.0).help(meaning(r)).children([
+            note_at(k, r.label(), 11.0),
+            rune::text(score.map_or("–".into(), |s| fixed(s, 1)))
+                .font(sized(k.ty.mono, 13.0, None))
+                .color(color),
+        ])
+    };
+    let line = |roles: &[Role]| row().gap(2.0).children(roles.iter().map(|r| cell(*r)));
+    col()
+        .key("scores")
+        .gap(6.0)
+        .children([line(&Role::ALL[..4]), line(&Role::ALL[4..])])
+}
+
+/// The details of a form that is not in the last run.
+fn missing(v: &V, close: El) -> Vec<El> {
+    let (app, k) = (v.app, v.k);
+    let id = &app.selected;
+    let Some(form) = app.pokemon.iter().find(|p| p.id == *id) else {
+        return vec![
+            row().child(close),
+            note(k, "Select a Pokémon to see its moves and matchups."),
+        ];
+    };
+    let mut out = vec![
+        center().children([
+            heading(k, form.name.clone())
+                .grow(1.0)
+                .min_w(0.0)
+                .shrink()
+                .max_lines(2),
+            close,
+        ]),
+        note(k, "This form is not in the cup of the last run."),
+    ];
+    let had = |run: &Run| run.report.rows.iter().any(|row| row.id == *id);
+    if app.baseline().is_some_and(had) {
+        let id = id.clone();
+        out.push(
+            button(k, "show-before", "Show details before the change")
+                .size(ControlSize::Large)
+                .variant(ButtonVariant::Outline)
+                .on(move |s, _| s.inspect_before(id.clone())),
+        );
+    }
+    out
 }
 
 pub fn inspector(v: &V) -> El {
@@ -47,7 +134,12 @@ pub fn inspector(v: &V) -> El {
             .on(|s, _| s.hide_details())
             .label("Close Pokémon details")
     };
-    let run = app.run.as_ref();
+    // A form that left the cup shows its baseline run, which has no baseline of its own.
+    let (run, base) = if app.before {
+        (app.baseline(), None)
+    } else {
+        (app.run.as_ref(), app.baseline())
+    };
     let found = run.and_then(|r| {
         r.report
             .rows
@@ -56,10 +148,7 @@ pub fn inspector(v: &V) -> El {
             .map(|i| (r, i))
     });
     let Some((run, index)) = found else {
-        return pane.children([
-            close(),
-            note(k, "Select a Pokémon to see its moves and matchups."),
-        ]);
+        return pane.children(missing(v, close()));
     };
     let entry = &run.report.rows[index];
     // The Rankings tab can show the list of a role. The other tabs use the Overall list.
@@ -71,9 +160,7 @@ pub fn inspector(v: &V) -> El {
     let place = |run: &Run| run.report.rankings.place(role, &entry.id);
     let placed = place(run);
     let rank = placed.map(|(rank, _)| rank);
-    let before = app
-        .baseline()
-        .map(|b| place(b).map_or(-1, |(rank, _)| rank as i64 - 1));
+    let before = base.map(|b| place(b).map_or(-1, |(rank, _)| rank as i64 - 1));
     let over = app.editor.draft.moves.iter().find(|o| o.id == entry.id);
     let selected = over.cloned().unwrap_or_else(|| MoveOverride {
         id: entry.id.clone(),
@@ -94,35 +181,25 @@ pub fn inspector(v: &V) -> El {
             k,
             match (before, rank) {
                 (..0, None) => String::new(),
-                (..0, Some(_)) => "New".to_owned(),
+                (..0, Some(rank)) => {
+                    let had = |b: &Run| b.report.rows.iter().any(|row| row.id == entry.id);
+                    rank_change(before, rank as i64 - 1, base.is_some_and(had), true)
+                }
                 (_, None) => format!("Was #{}", before + 1),
                 (_, Some(rank)) => {
                     format!(
                         "Was #{}  {}",
                         before + 1,
-                        rank_change(before, rank as i64 - 1, true)
+                        rank_change(before, rank as i64 - 1, true, true)
                     )
                 }
             },
         ));
     }
-    let moves = entry.moves.iter().enumerate().map(|(i, mv)| {
-        move_row(
-            k,
-            format!("move-{i}"),
-            i,
-            rune::text(title(mv))
-                .font(sized(k.ty.small_medium, 13.0, Some(MEDIUM)))
-                .color(k.c.text_base)
-                .wrap()
-                .truncate()
-                .shrink(),
-        )
-    });
-    let mut moves_col = vec![
-        center().children([
-            heading_at(k, "Moves", 15.0),
-            spacer(),
+    let moves = (0..entry.moves.len()).map(|i| move_row(k, format!("move-{i}"), i, entry, MEDIUM));
+    let mut moves_head = vec![heading_at(k, "Moves", 15.0), spacer()];
+    if !app.before {
+        moves_head.push(
             button(
                 k,
                 "moves",
@@ -135,14 +212,40 @@ pub fn inspector(v: &V) -> El {
             .size(ControlSize::Large)
             .variant(ButtonVariant::Outline)
             .on(move |s, _| s.choose_moves(Some(selected.clone()))),
-        ]),
-    ];
+        );
+    }
+    let mut moves_col = vec![center().children(moves_head)];
     moves_col.extend(moves);
-    pane.children([
+    let shields = run.draft.shields;
+    let summary = note(
+        k,
+        format!(
+            "{} of {} wins at {shields} {}  ·  {} hard losses",
+            entry.wins,
+            run.report.rows.len() - 1,
+            if shields == 1 { "shield" } else { "shields" },
+            entry.hard_losses
+        ),
+    )
+    .help("Each side has the same number of shields. In a hard loss, the opponent has a rating of 700 or more.");
+    let mut top = Kids::default();
+    if app.before {
+        top.push(warning(
+            k,
+            format!(
+                "This form left the cup. These results are from the run of {} at {}.",
+                run.draft.name, run.time
+            ),
+        ));
+    }
+    pane.children(top).children([
         col().gap(7.0).w_full().children([
             center().children([
                 heading(k, rank.map_or("–".to_owned(), |rank| format!("#{rank}")))
-                    .color(k.c.text_accent),
+                    .color(k.c.text_accent)
+                    .help(rank.map_or("No official rank".to_owned(), |_| {
+                        format!("Rank in the {} list", role.label())
+                    })),
                 heading(k, entry.name.clone())
                     .grow(1.0)
                     .min_w(0.0)
@@ -152,41 +255,62 @@ pub fn inspector(v: &V) -> El {
                 close(),
             ]),
             center().gap(12.0).children(types),
-            note(
-                k,
-                format!(
-                    "{}  ·  {} wins  ·  {} hard losses",
-                    placed.map_or("No official rank".to_owned(), |(_, score)| format!(
-                        "{} {}",
-                        role.label(),
-                        score.map_or("–".into(), |s| fixed(s, 1))
-                    )),
-                    entry.wins,
-                    entry.hard_losses
-                ),
-            ),
+            summary,
+            scores(k, run, entry, role),
         ]),
         line(k),
         col().w_full().gap(8.0).children(moves_col),
         line(k),
-        matchups(v, run, index),
+        matchups(v, run, base, index),
     ])
+}
+
+/// The result of a battle at 0, 1 and 2 shields. The baseline has only the count of its run. A
+/// count without completed battles shows "…".
+fn at_each_shield_count(v: &V, run: &Run, subject: &str, opponent: &Matchup) -> El {
+    let (app, k) = (v.app, v.k);
+    let index = |id: &str| run.report.rows.iter().position(|row| row.id == id);
+    let ratings = |shields: i32| {
+        if shields == run.draft.shields {
+            return Some((opponent.a, opponent.b));
+        }
+        let (a, b) = (index(subject)?, index(&opponent.row.id)?);
+        app.ratings_at(shields).map(|m| (m[a][b], m[b][a]))
+    };
+    let lines = (0..3)
+        .filter(|shields| !app.before || *shields == run.draft.shields)
+        .map(|shields| {
+            let (result, text) = ratings(shields).map_or(("…", String::new()), |(a, b)| {
+                (outcome(a, b), format!("{a}  /  {b}"))
+            });
+            center().key(format!("shields-{shields}")).children([
+                note(k, shield_words(shields)).w(76.0),
+                label(k, result),
+                spacer(),
+                rune::text(text)
+                    .font(sized(k.ty.mono, 13.0, None))
+                    .color(k.c.text_base),
+            ])
+        });
+    col().w_full().gap(8.0).children(lines)
 }
 
 struct Matchup<'a> {
     row: &'a Entry,
+    /// The official Overall rank of the opponent.
+    rank: Option<usize>,
     a: i32,
     b: i32,
     result: &'static str,
     previous: Option<&'static str>,
 }
 
-fn matchups(v: &V, run: &Run, index: usize) -> El {
+fn matchups(v: &V, run: &Run, base_run: Option<&Run>, index: usize) -> El {
     let (app, k) = (v.app, v.k);
     let rows = &run.report.rows;
     let matrix = &run.report.matrix;
     let subject = &rows[index];
-    let base = app.baseline().map(|b| &b.report);
+    let base = base_run.map(|b| &b.report);
     let old: HashMap<&str, usize> = base.map_or_else(HashMap::new, |b| {
         b.rows
             .iter()
@@ -195,11 +319,11 @@ fn matchups(v: &V, run: &Run, index: usize) -> El {
             .collect()
     });
     let old_index = old.get(subject.id.as_str()).copied();
-    let matches = filter(&app.opponent_search.text);
+    let matches = search(&app.opponent_search.text);
     let mut list: Vec<Matchup> = rows
         .iter()
         .enumerate()
-        .filter(|(i, row)| *i != index && matches(row))
+        .filter(|(i, row)| *i != index && matches(row).is_some())
         .filter_map(|(i, row)| {
             let (a, b) = (matrix[index][i], matrix[i][index]);
             let result = outcome(a, b);
@@ -218,6 +342,7 @@ fn matchups(v: &V, run: &Run, index: usize) -> El {
             };
             keep.then_some(Matchup {
                 row,
+                rank: run.report.rank(i),
                 a,
                 b,
                 result,
@@ -225,7 +350,13 @@ fn matchups(v: &V, run: &Run, index: usize) -> El {
             })
         })
         .collect();
-    list.sort_by_key(|x| x.a);
+    // The rows of a report are in the order of the Overall ranking.
+    if app.match_sort == MatchSort::Rating {
+        list.sort_by_key(|x| x.a);
+        if app.match_filter == MatchFilter::Wins {
+            list.reverse();
+        }
+    }
     let page = app
         .match_page
         .min(list.len().div_ceil(PAGE_SIZE).saturating_sub(1));
@@ -242,40 +373,32 @@ fn matchups(v: &V, run: &Run, index: usize) -> El {
                 .size(ControlSize::Large)
                 .on(back),
             center().children([
-                heading_at(k, format!("vs. {}", sel.row.name), 16.0)
-                    .grow(1.0)
-                    .shrink()
-                    .max_lines(2),
+                heading_at(
+                    k,
+                    match sel.rank {
+                        Some(rank) => format!("vs. #{rank} {}", sel.row.name),
+                        None => format!("vs. {}", sel.row.name),
+                    },
+                    16.0,
+                )
+                .grow(1.0)
+                .shrink()
+                .max_lines(2),
                 ts(k, sel.result, k.ty.ui.size, Some(SEMIBOLD)).color(tone),
             ]),
         ];
         if let Some(p) = sel.previous.filter(|p| *p != sel.result) {
             out.push(note(k, format!("Previous result  ·  {p}")));
         }
-        out.push(
-            center().children([
-                note(k, "Raw ratings"),
-                spacer(),
-                rune::text(format!("{}  /  {}", sel.a, sel.b))
-                    .font(sized(k.ty.mono, 14.0, None))
-                    .color(k.c.text_base)
-                    .wrap(),
-            ]),
-        );
+        out.push(at_each_shield_count(v, run, &subject.id, sel));
         out.push(note(
             k,
             format!("The first rating belongs to {}.", subject.name),
         ));
         out.push(line(k));
         out.push(heading_at(k, "Opponent moves", 15.0));
-        for (i, mv) in sel.row.moves.iter().enumerate() {
-            out.push(move_row(
-                k,
-                format!("opponent-move-{i}"),
-                i,
-                ts(k, title(mv), 13.0, None),
-            ));
-        }
+        let moves = 0..sel.row.moves.len();
+        out.extend(moves.map(|i| move_row(k, format!("opponent-move-{i}"), i, sel.row, 400.0)));
         out.push(
             button(k, "inspect-opponent", "Inspect opponent")
                 .size(ControlSize::Large)
@@ -311,13 +434,27 @@ fn matchups(v: &V, run: &Run, index: usize) -> El {
     if filters.len() == 4 {
         control = control.help(3, "The winner changed since the baseline.");
     }
-    let search = clearable(
+    let field = clearable(
         &app.opponent_search,
         |s| &mut s.opponent_search,
         Studio::opponents_searched,
     )
     .placeholder("Find an opponent")
     .large();
+    let sorts: Vec<&str> = MatchSort::ALL.iter().map(|s| s.label()).collect();
+    let sort = select(
+        v,
+        "match-sort",
+        &sorts,
+        Some(app.match_sort.label()),
+        |s, label, _| {
+            if let Some(sort) = MatchSort::ALL.iter().find(|m| m.label() == label) {
+                s.match_sort = *sort;
+                s.match_page = 0;
+            }
+        },
+    )
+    .label("Sort opponents");
     let mut out = vec![
         center().children([
             heading_at(k, "Matchups", 15.0),
@@ -332,8 +469,19 @@ fn matchups(v: &V, run: &Run, index: usize) -> El {
             ),
         ]),
         keyed(control.build(k), "match-filter"),
-        keyed(search.build(k), "opponent-search").label("Search opponents"),
+        center().children([
+            keyed(field.build(k), "opponent-search")
+                .label("Search opponents")
+                .grow(1.0)
+                .shrink(),
+            keyed(build_select(v, sort), "match-sort"),
+        ]),
     ];
+    if app.match_filter == MatchFilter::Flips
+        && let Some(text) = base_run.and_then(|base| shield_warning(base, run))
+    {
+        out.push(warning(k, text).key("shield-warning"));
+    }
     if list.is_empty() {
         out.push(note(
             k,
@@ -349,29 +497,50 @@ fn matchups(v: &V, run: &Run, index: usize) -> El {
             .skip(page * PAGE_SIZE)
             .take(PAGE_SIZE)
             .map(|x| {
-                keyed(
-                    SidebarRow::new(x.row.name.clone())
-                        .selected(false)
-                        .depth(0)
-                        .height(40.0)
-                        .detail(format!("{}   {}", x.result, x.a))
-                        .on_select({
-                            let (id, opponent) = (subject.id.clone(), x.row.id.clone());
-                            move |s: &mut Studio, _| s.show_match(id.clone(), opponent.clone())
-                        })
-                        .build(k),
-                    format!("match-{}", x.row.id),
+                let rank = x.rank.map_or("–".into(), |rank| format!("#{rank}"));
+                let (id, opponent) = (subject.id.clone(), x.row.id.clone());
+                let open = move |s: &mut Studio, _: &mut Tx| {
+                    s.show_match(id.clone(), opponent.clone());
+                };
+                let number = |text: String, width| {
+                    rune::text(text)
+                        .font(sized(k.ty.mono, 12.0, None))
+                        .color(k.c.text_muted)
+                        .align(rune::Align::End)
+                        .w(width)
+                };
+                let said = [
+                    x.row.name.clone(),
+                    x.rank
+                        .map_or("No official rank".into(), |r| format!("Rank {r}")),
+                    format!("{} {}", x.result, x.a),
+                ];
+                list_row(
+                    k,
+                    false,
+                    open,
+                    vec![
+                        number(rank, 38.0),
+                        ts(k, x.row.name.clone(), 13.0, None)
+                            .truncate()
+                            .grow(1.0)
+                            .shrink(),
+                        note(k, x.result),
+                        number(x.a.to_string(), 30.0),
+                    ],
                 )
+                .key(format!("match-{}", x.row.id))
+                .gap(8.0)
+                .pr(8.0)
+                .h(MATCH_HEIGHT)
+                .label(said.join(", "))
             })
             .collect();
-        out.push(
-            virtual_list(
-                format!("matches-{index}-{page}-{}", app.match_filter.label()),
-                40.0,
-                items,
-            )
-            .min_h(0.0),
-        );
+        out.push(row_list(
+            format!("matches-{index}-{page}-{}", app.match_filter.label()),
+            "Matchups",
+            items,
+        ));
     }
     if let Some(p) = pages(k, list.len(), page, true) {
         out.push(p);
@@ -411,7 +580,13 @@ pub fn moves_editor(v: &V) -> Option<El> {
                      value: &str,
                      values: Vec<String>,
                      set: Box<dyn Fn(&str) -> MoveOverride>| {
-            let labels: Vec<String> = values.iter().map(|v| title(v)).collect();
+            let labels: Vec<String> = values
+                .iter()
+                .map(|v| match special(row, v) {
+                    Some((label, _)) => format!("{} ({label})", title(v)),
+                    None => title(v),
+                })
+                .collect();
             let refs: Vec<&str> = labels.iter().map(String::as_str).collect();
             let current = values
                 .iter()

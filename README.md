@@ -64,13 +64,17 @@ cargo run --release -p studio-desktop
 To run the tests or build the website, also install Node.js 24 or later and npm. Then run `npm ci`.
 
 Select a league, enter a cup name, and choose the eligible types. Select **Create format**.
-To start with existing rules, select a cup in the sidebar or choose **Import rules**.
+To start with existing rules, select a cup in the sidebar or choose **Import rules** to paste text or open a file.
 Studio opens the cup and runs the rankings. Select **Duplicate** to work on a separate copy.
 In **Cup rules**, select **Types** to change eligibility. In **Bans** or **Exceptions**, search by name and select a form.
+Select **Conditions** to permit or exclude a category, a generation, an evolution stage or an attack. Each choice shows how many forms it adds or removes.
+Select **Team rules** to set limits, point costs and factions as sentences.
 **Rankings** shows the [official lists](SIMULATION.md#official-rankings): Overall, five roles and Consistency.
-Select a row to see moves and matchups. Select an opponent to see both ratings.
+Select a row to see moves and matchups. Select an opponent to see both ratings at 0, 1 and 2 shields.
 Select **Back to matchups** to see the list again. Select **Done** to close the details.
+**Matchups** compares a group in a grid. Tick up to three Pokémon to see the opponents that this core does not beat.
 Use **Choose moves** to set the attacks for a form.
+Studio keeps unsaved changes and restores them at the next start.
 Change the rules and select **Run rankings**. Open **Compare** to inspect changes.
 
 Open **Balance** to check the results. For closer battles and more counter choices, look for lower values in all three rows.
@@ -110,7 +114,7 @@ See [Projects](PROJECTS.md) for the import rules.
 
 The service must support Studio connections and private drafts. Local checks work without the service.
 
-1. Open **Publish**. Check the name, rules and roster limits. If necessary, select **Apply roster rules & rank**.
+1. Open **Publish**. Check the name, rules and roster limits. If necessary, select **Apply team rules**.
 2. Save the revision. Run the rankings if the result is out of date.
 3. Select **Sign in with Discord**. Enter the Studio code in your browser. Only approve a request you started.
 4. Select **Check connection**. Check the account name. You need Editor access.
@@ -132,6 +136,7 @@ cargo build --release --locked -p studio-cli
 target/release/pvprank-studio analyze examples/willpower.json
 target/release/pvprank-studio compare examples/willpower.json examples/charm.json
 target/release/pvprank-studio optimize examples/willpower.json
+target/release/pvprank-studio core examples/willpower.json --names "Alolan Muk, Murkrow" --top 12
 target/release/pvprank-studio export-pvpoke examples/charm.json > cup.json
 target/release/pvprank-studio import-pvpoke cup.json --save
 target/release/pvprank-studio published
@@ -144,10 +149,11 @@ target/release/pvprank-studio check-roster examples/roster.json --roster umbreon
 target/release/pvprank-studio export rulesheet examples/roster.json > rules.md
 ```
 
+Exit code 0 means that the command wrote its result, 1 that it failed, and 2 that the arguments are wrong. `check-roster` gives 0 also for an illegal team: read `legal`.
 Use `analyze --matrix` to include every raw rating. Each axis follows the order of `report.rows`.
 Use `history ID` to write one saved draft. Use `-` for an input file to read JSON from standard input.
 Each analysis includes the engine revision, data digest, method, and draft.
-The [example drafts](examples) include basic, move, and roster rules.
+The [example drafts](examples) include basic, move, and team rules.
 
 ### Current limits
 

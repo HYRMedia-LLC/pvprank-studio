@@ -2,9 +2,12 @@ use super::Balance;
 use serde::Serialize;
 use std::cmp::Ordering;
 
-const HARD_WIN: i32 = 700;
+pub(super) const HARD_WIN: i32 = 700;
 const MIN_COUNTER_MEAN_POINTS: f64 = 0.45;
 const MAX_CYCLES: usize = 10;
+
+/// The cycle examples come from this many of the highest-ranked forms.
+const EXAMPLE_FORMS: usize = 50;
 
 /// The balance goals describe the strongest forms. A weak form that nobody picks loses by a
 /// wide margin to most of the field, so an open cup could never meet the goals with it.
@@ -16,6 +19,7 @@ pub struct Summary {
     pub measured: usize,
     pub hard_pairs: usize,
     pub pairs: usize,
+    /// Examples. `measure` leaves them out.
     pub cycles: Vec<Cycle>,
     pub cycle_count: u64,
     pub hard_cycles: u64,
@@ -107,7 +111,7 @@ pub fn strongest(rows: &[String], points: &[usize], field: &[usize]) -> Vec<usiz
         .collect()
 }
 
-/// Measures the strongest forms of a complete field.
+/// Measures the strongest forms of a complete field. `rows` is in rank order.
 pub fn metrics(rows: &[String], matrix: &[Vec<i32>]) -> Summary {
     let field: Vec<_> = (0..rows.len()).collect();
     let total = |a: &usize| {
@@ -118,7 +122,39 @@ pub fn metrics(rows: &[String], matrix: &[Vec<i32>]) -> Summary {
             .sum()
     };
     let totals: Vec<usize> = field.iter().map(total).collect();
-    measure(rows, matrix, &strongest(rows, &totals, &field))
+    let field = strongest(rows, &totals, &field);
+    Summary {
+        cycles: examples(rows, matrix, &field),
+        ..measure(rows, matrix, &field)
+    }
+}
+
+/// Cycles between the highest-ranked forms. Each form is in one example, so that the examples
+/// show different forms. A form shows the cycle with the most decisive weakest win.
+fn examples(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Vec<Cycle> {
+    let beats = |a: usize, b: usize| matrix[a][b] > matrix[b][a];
+    let mut free: Vec<_> = field.iter().copied().take(EXAMPLE_FORMS).collect();
+    let mut cycles = vec![];
+    while cycles.len() < MAX_CYCLES && !free.is_empty() {
+        let a = free.remove(0);
+        let mut best: Option<([usize; 3], [i32; 3])> = None;
+        for &b in free.iter().filter(|b| beats(a, **b)) {
+            for &c in free.iter().filter(|c| beats(b, **c) && beats(**c, a)) {
+                let ratings = [matrix[a][b], matrix[b][c], matrix[c][a]];
+                if best.is_none_or(|(_, old)| ratings.iter().min() > old.iter().min()) {
+                    best = Some(([a, b, c], ratings));
+                }
+            }
+        }
+        if let Some((ids, ratings)) = best {
+            free.retain(|i| !ids.contains(i));
+            cycles.push(Cycle {
+                ids: ids.map(|i| rows[i].clone()),
+                ratings,
+            });
+        }
+    }
+    cycles
 }
 
 /// Measures the forms `field` against each other.
@@ -203,49 +239,32 @@ pub fn measure(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Summary
     summary
         .threats
         .sort_by(|a, b| b.pressure.total_cmp(&a.pressure));
-    count_cycles_by_weakest_edge(rows, field, rating, &ordered, &mut summary);
+    count_cycles_by_weakest_edge(n, rating, &ordered, &mut summary);
     summary
 }
 
 fn count_cycles_by_weakest_edge(
-    rows: &[String],
-    field: &[usize],
+    n: usize,
     rating: impl Fn(usize, usize) -> i32,
     wins: &[(usize, usize)],
     summary: &mut Summary,
 ) {
     let mut severity_sum = 0u64;
-    let mut beats = vec![vec![0u64; field.len().div_ceil(64)]; field.len()];
+    let mut beats = vec![vec![0u64; n.div_ceil(64)]; n];
     let mut loses_to = beats.clone();
     for &(a, b) in wins {
-        for (word, (&wins, &losses)) in beats[b].iter().zip(&loses_to[a]).enumerate() {
-            let mut closing_vertices = wins & losses;
-            let count = u64::from(closing_vertices.count_ones());
+        for (&wins, &losses) in beats[b].iter().zip(&loses_to[a]) {
+            let count = u64::from((wins & losses).count_ones());
             summary.cycle_count += count;
             if rating(a, b) >= HARD_WIN {
                 summary.hard_cycles += count;
             }
             severity_sum += count * (rating(a, b).clamp(500, 1000) - 500) as u64;
-            while closing_vertices != 0 && summary.cycles.len() < MAX_CYCLES {
-                let c = word * 64 + closing_vertices.trailing_zeros() as usize;
-                closing_vertices &= closing_vertices - 1;
-                let [i, j, k] = if a < b && a < c {
-                    [a, b, c]
-                } else if b < c {
-                    [b, c, a]
-                } else {
-                    [c, a, b]
-                };
-                summary.cycles.push(Cycle {
-                    ids: [i, j, k].map(|idx| rows[field[idx]].clone()),
-                    ratings: [rating(i, j), rating(j, k), rating(k, i)],
-                });
-            }
         }
         beats[a][b / 64] |= 1 << (b % 64);
         loses_to[b][a / 64] |= 1 << (a % 64);
     }
-    let n = field.len() as u64;
+    let n = n as u64;
     if n >= 3 {
         let triples = n * (n - 1) * (n - 2) / 6;
         summary.cycle_exposure = Some(severity_sum as f64 / (500 * triples) as f64);
@@ -334,7 +353,7 @@ mod tests {
     }
 
     #[test]
-    fn ranks_cycles_by_the_weakest_win_and_keeps_the_direction() {
+    fn an_example_has_the_most_decisive_cycle_of_a_form_and_keeps_the_direction() {
         let rows = ["a", "b", "c", "d"].map(String::from);
         let result = metrics(
             &rows,
@@ -345,41 +364,39 @@ mod tests {
                 vec![259, 500, 717, 500],
             ],
         );
-        assert_eq!(result.cycles.len(), 2);
-        assert_eq!(result.hard_cycles, 1);
+        assert_eq!((result.cycle_count, result.hard_cycles), (2, 1));
         assert_eq!(result.cycle_exposure, Some(217.0 / 2000.0));
+        // The other cycle has the same forms and a closer win.
+        assert_eq!(result.cycles.len(), 1);
         assert_eq!(result.cycles[0].ids, ["a", "d", "c"]);
         assert_eq!(result.cycles[0].ratings, [740, 717, 801]);
-        assert_eq!(result.cycles[1].ids, ["a", "b", "c"]);
-        assert_eq!(result.cycles[1].ratings, [500, 999, 801]);
     }
 
     #[test]
-    fn reports_ten_distinct_examples_even_when_many_cycles_tie() {
-        let rows: Vec<_> = (0..82).map(|i| i.to_string()).collect();
-        let mut matrix = vec![vec![500; 82]; 82];
-        matrix[68][69] = 720;
-        matrix[69][68] = 280;
-        for i in 70..82 {
-            matrix[69][i] = 730;
-            matrix[i][69] = 270;
-            matrix[i][68] = 750;
-            matrix[68][i] = 250;
-        }
+    fn examples_use_high_ranked_forms_one_time_each() {
+        // Two rings of 49 forms. In a ring, a form beats the next 24 forms and loses to the others.
+        // Each form of the first ring beats the second ring.
+        let rows: Vec<_> = (0..98).map(|i| format!("{i:02}")).collect();
+        let wins = |i: usize, j: usize| match i / 49 == j / 49 {
+            true => (1..=24).contains(&((j + 49 - i) % 49)),
+            false => i < j,
+        };
+        let matrix: Vec<Vec<_>> = (0..98)
+            .map(|i| {
+                (0..98)
+                    .map(|j| if wins(i, j) { 720 } else { 280 })
+                    .collect()
+            })
+            .collect();
         let result = metrics(&rows, &matrix);
-        assert_eq!(result.cycles.len(), 10);
-        assert_eq!(result.cycle_count, 12);
-        assert_eq!(result.hard_cycles, 12);
-        assert_eq!(result.cycle_exposure, Some(2640.0 / (500.0 * 88560.0)));
-        for (index, cycle) in result.cycles.iter().enumerate() {
-            assert_eq!(
-                cycle.ids,
-                ["68".into(), "69".into(), (70 + index).to_string()]
-            );
-            assert_eq!(cycle.ratings, [720, 730, 750]);
-        }
-        assert_eq!(result.hard_pairs, 25);
-        assert_eq!(result.pairs, 3321);
+        assert_eq!(result.cycles.len(), MAX_CYCLES);
+        assert_eq!(result.cycles[0].ids[0], "00");
+        let mut ids: Vec<_> = result.cycles.iter().flat_map(|c| &c.ids).collect();
+        assert!(ids.iter().all(|id| id.as_str() < "49"));
+        ids.sort();
+        ids.dedup();
+        assert_eq!(ids.len(), 3 * MAX_CYCLES);
+        assert!(result.cycle_count > 1000);
     }
 
     #[test]

@@ -1,11 +1,19 @@
+mod changes;
+pub mod conditions;
+pub use changes::changes;
 mod eligibility;
 mod official;
 pub use official::{League, custom_setup, league, leagues, official_cup, ranking_setup, setup};
 mod pvpoke;
 mod pvprank;
 pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
+mod part;
 pub mod quick_add;
+pub use part::Part;
 mod roster;
+pub mod team;
+pub use roster::{Need, roster_needs};
+mod words;
 
 use pvpoke_rust::{
     damage::Type,
@@ -15,9 +23,11 @@ use pvpoke_rust::{
 use serde::{Deserialize, Serialize};
 use std::{collections::HashSet, sync::LazyLock};
 
+pub use conditions::Conditions;
 pub use eligibility::{Explanation, Filter, explain};
-pub use pvpoke::{export_pvpoke, import_pvpoke};
-pub use roster::{Limit, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
+pub use pvpoke::{Converted, export_pvpoke, import_pvpoke};
+pub use roster::{Limit, Member, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
+pub use words::{form_name, points, range, tag_name, thousands};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -125,6 +135,27 @@ fn validate_type(name: &str) -> Result<(), String> {
 }
 
 impl Draft {
+    /// Whether both drafts rank the same forms with the same moves. The name, the matchup shields
+    /// and the team rules do not change a rank, and neither does the order of a list.
+    pub fn ranks_like(&self, other: &Draft) -> bool {
+        official::ranking_rules(self) == official::ranking_rules(other)
+    }
+
+    /// Whether both drafts give the same results. The name and the team rules change none.
+    pub fn same_results(&self, other: &Draft) -> bool {
+        self.shields == other.shields && self.ranks_like(other)
+    }
+
+    /// These rules with the name and the team rules of `other`, which change no result.
+    pub fn with_team_rules(mut self, other: &Draft) -> Draft {
+        let team = other.advanced.clone().unwrap_or_default();
+        let advanced = self.advanced.get_or_insert_default();
+        (advanced.roster, advanced.selected) = (team.roster, team.selected);
+        self.advanced.take_if(|a| *a == Advanced::default());
+        self.name.clone_from(&other.name);
+        self
+    }
+
     /// Whether an exception also admits the Shadow and XS forms of its species.
     pub fn expand_exceptions(&self) -> bool {
         self.shadows && self.advanced.as_ref().is_some_and(|a| a.expand_exceptions)
@@ -215,8 +246,16 @@ pub fn official_draft(gm: &GameMaster, cup: &str) -> Result<Draft, String> {
     pvpoke::official_draft(gm, cup)
 }
 
+/// The words for an error of the engine.
+pub fn engine_error(error: &ranker::Error) -> String {
+    match error {
+        ranker::Error::EmptyRanking => "No Pokémon can enter this cup. Change its rules.".into(),
+        error => error.to_string(),
+    }
+}
+
 pub fn eligible(draft: &Draft) -> Result<Vec<String>, String> {
     let gm = snapshot()?;
     draft.validate(gm)?;
-    ranker::pokemon_list(gm, &official::pool(gm, draft)?).map_err(|e| e.to_string())
+    ranker::pokemon_list(gm, &official::pool(gm, draft)?).map_err(|e| engine_error(&e))
 }

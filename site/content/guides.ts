@@ -86,11 +86,11 @@ export const guides: Guide[] = [
       },
       {
         title: "Start with an existing format",
-        text: "Each project has one entry in **Recent**. Select it to open the latest saved revision and run the rankings. For an older revision, select **Formats & history**, then **Local**. You can also select an example or community cup in the sidebar. For a file, select **Import rules**.",
+        text: "Each project has one entry in **Recent**. Select it to open the latest saved revision and run the rankings. For an older revision, select **Formats & history**, then **Local**. You can also select an example or community cup in the sidebar. For a file or copied text, select **Import rules**.",
         steps: [
           "Select **Duplicate** to make a separate draft. To keep the revision history, edit the open revision and save a new revision.",
           "In **Cup rules**, select **Rename** to change the name. Use **League** to change the CP limit.",
-          "To change the default level cap of 50, open **Rule tools** and select **Advanced**. Enter a whole number from 1 to 51. Select **Apply rules**, then **Close**."
+          "Use **Level cap** to change the default cap of 50. For another level from 1 to 51, open **Rule tools** and select **Advanced**. Enter the level. Select **Apply rules**, then **Close**."
         ]
       },
       {
@@ -115,9 +115,34 @@ export const guides: Guide[] = [
         note: "A ban on a regular form includes its Shadow form, but not its Mega forms. The categories follow the tags in the game data. For example, Necrozma is an Ultra Beast and not a Legendary."
       },
       {
+        title: "Set conditions",
+        text: "A condition permits or excludes a category, a generation, an evolution stage, an attack or a range of Pokédex numbers.",
+        steps: [
+          "In **Cup rules**, select **Conditions**. The top line shows how many forms stay.",
+          "Open a group such as **Generation**. Each row has a number under **Only** and a number under **No**. The number is the change in the forms that can enter. Select a number to add the condition.",
+          "Select two rows of one group under **Only** to permit both, for example Generation 1 and Generation 2. A form must match all the groups that you use. Each row under **No** excludes more forms.",
+          "To find an attack or a range, type `Charm` or `1-151` in the search field.",
+          "Select the number again or the × beside a condition to remove it. Select **Done**, then **Run rankings**."
+        ],
+        note: "Before publication, Studio changes the conditions to bans, because PvPRank has no filters. If a ban would exclude other forms, Studio stops and gives their names."
+      },
+      {
+        title: "Set team rules",
+        text: "A team rule limits the combination, not the single Pokémon. It does not change a rank.",
+        steps: [
+          "In **Cup rules**, select **Team rules**. Choose **Six registered** or **Three in battle**.",
+          "Set **Each species one time** and **No shared types**.",
+          "Select **Add a limit**. Find a Pokémon, a type or a group, and press Enter. Set **At most**, **At least**, **Exactly** or **Between**, and the number. The limit reads as a sentence, for example **Steel: at most 1**.",
+          "For a point cup, select **Set a budget**. Set the budget and the cost of each other Pokémon. Select **Add a cost** for each price.",
+          "Select **Add a faction** and choose its types. The whole team must fit one faction.",
+          "Check the messages in color. Studio tells you if a rule cannot apply, or if no team can obey the rules."
+        ],
+        note: "Then [check a roster of six](/tutorials/roster) against the rules."
+      },
+      {
         title: "Check a decision",
         steps: [
-          "Open **Rule tools**. In **Eligibility**, enter an **Exact form ID**. Select **Explain** to see the decision and its reasons.",
+          "Open **Rule tools**. In **Eligibility**, enter a **Pokémon**, for example `Shadow Gardevoir`. Select **Explain** to see the decision and its reasons.",
           "Select **Close**, then **Run rankings**. Check the eligible count before you select **Save revision**."
         ],
         note: "A form can qualify on its own and still break a team rule. [Check a roster of six](/tutorials/roster) before you share the rules."
@@ -138,17 +163,36 @@ export const guides: Guide[] = [
       {
         title: "Run one scenario",
         text: "Select **Run rankings**. Wait for **Complete**. If you see **Out of date**, the table still shows the last run. Studio calculates the same rankings as PvPRank for the same rules and moves. Select **Overall**, **Leads**, **Closers**, **Switches**, **Chargers**, **Attackers** or **Consistency** to see each list.",
-        note: "PvPRank gives no rank to a form with a low score in the open league. Studio lists these forms last, without a rank. A league or an official cup uses its own ranking data, and a custom format uses the data for custom formats. For this reason, one ban in an open league can change many ranks."
+        note: "PvPRank gives no rank to a form with a low score in the open league. Studio lists these forms last, without a rank. In a very small cup, a list can have no scores. Studio then names the lists that have scores. A league or an official cup uses its own ranking data, and a custom format uses the data for custom formats. For this reason, one ban in an open league can change many ranks."
       },
       {
         title: "Inspect a loss",
         steps: [
-          "In **Rankings**, search by form, type, or move. Select a row to see its moves and **Matchups**.",
+          "In **Rankings**, search by form, type, or attack. Use words in any order. You can also select a type in **All types**. Select a row to see its scores, moves and **Matchups**.",
           "In **Cup rules**, set **Matchup shields** to 0, 1, or 2. Select **Run rankings** to calculate the matchups, **Balance** and **Meta** again. The official rankings include all shield counts, so this setting does not change them.",
-          "Select **Losses**. Choose an opponent to see **Raw ratings**. The first value belongs to the form you selected. The higher value wins. Equal values indicate a tie.",
+          "Select **Losses**. The opponents with the best ranks come first. Select **By rating** to see the hardest losses first. A hard loss has an opponent rating of 700 or more. Choose an opponent to see the raw ratings at 0, 1 and 2 shields. The first value belongs to the form you selected. The higher value wins. Equal values indicate a tie.",
           "Select **Inspect opponent** to examine the other form, or **Back to matchups** to return to the list. Select **Done** to close the details."
         ],
         note: "The ratings can add up to 999. Read both values. For example, Shadow Murkrow loses to Alolan Raichu by 162 to 837 in the original Willpower Cup."
+      },
+      {
+        title: "Compare a group",
+        text: "Open **Matchups**. Each row is a Pokémon, and each column is an opponent. A cell gives the rating of the row. A filled triangle is a hard win or a hard loss. **W–T–L** counts the wins, ties and losses.",
+        steps: [
+          "Set **Shields** to 0, 1 or 2. This changes only this tab.",
+          "Under **Group**, choose **Top 12**, **Top 24** or **Top 48**. To use your own group, paste the names in **Find or paste Pokémon**. Set **Opponents** in the same way.",
+          "Select a cell or press Enter on it to see the battle. Use the arrow keys to move. Select a column heading to sort."
+        ]
+      },
+      {
+        title: "Test a core",
+        steps: [
+          "In **Matchups**, tick up to three Pokémon. For two or three, the **Best of** row shows the best result of the core against each opponent.",
+          "Read **Core** below the grid. It lists the open opponents, which no member beats, and counts them at each shield count.",
+          "Under **Beat the most of them**, select a Pokémon to add it to the core. Without a core, select one of the pairs with the fewest open opponents. Studio leaves out Pokémon that break one of your team rules, and tells you when a core breaks a rule. It tests each rule by itself, so use **Check roster** for the full team.",
+          "Select **Show less** to see more rows of the grid. Select **Show more** to see the advice again."
+        ],
+        note: "Each number is one battle between two Pokémon. It is not a team win rate."
       },
       {
         title: "Test a different moveset",
@@ -162,12 +206,12 @@ export const guides: Guide[] = [
       },
       {
         title: "Return to recent runs",
-        text: "In **Compare**, select **Use recent runs**. **Previous** shows the last run with different inputs. **Current** shows the latest run. If you repeat a run without changes, Studio keeps the same comparison.",
+        text: "In **Compare**, select **Use recent runs**. **Previous** shows the last run with different rules. **Current** shows the latest run. **Rule changes** lists the differences. If you change only the name or the shields, Studio keeps the same comparison. Select a **Left** row to see the details of that form before the change.",
         note: "If you have only one result, change a rule or a move and select **Run rankings**. A form must appear in both runs for **Flips** to be available."
       },
       {
         title: "Inspect the simulated field",
-        text: "Open **Meta**. Select **Start** to see equal weights. Use **Next** to see how the model shifts weight toward forms that beat the previous field. Select **Last** to check whether the field settled, repeated, or remained unresolved.",
+        text: "Open **Meta**. It shows the last round, and tells you whether the field settled, repeated, or remained unresolved. Select **Start** to see equal weights. Use **Next** to see how the model shifts weight toward forms that beat the previous field.",
         note: "The original Willpower Cup remains unresolved after 50 rounds. These percentages describe a simulated field. [Balance](/docs/balance) gives each measured form equal weight."
       }
     ]
@@ -179,7 +223,7 @@ export const guides: Guide[] = [
     sections: [
       {
         title: "Read the three targets",
-        text: "Run the rankings and open **Balance**. Lower values are better. The targets measure the strongest 200 eligible forms, because weak forms rarely enter a team. A smaller cup counts every form. These experimental targets cannot establish team balance."
+        text: "Run the rankings and open **Balance**. Lower values are better. The targets measure the strongest 200 eligible forms, because weak forms rarely enter a team. A smaller cup counts every form. If a message says that the cup has no legal team, change the rules first. These experimental targets cannot establish team balance."
       },
       {
         title: "How often is a battle one-sided?",
@@ -187,17 +231,21 @@ export const guides: Guide[] = [
       },
       {
         title: "Which form limits the field?",
-        text: "**Peak pressure** rises when a form wins often, wins decisively, and has few counters. The goal is 50% or less. Select a form under **Highest pressure** to inspect its losses. A counter must beat that form and score at least 45% of the possible points across the measured forms."
+        text: "**Peak pressure** rises when a form wins often, wins decisively, and has few counters. The goal is 50% or less. Select a form under **Highest pressure** to see the battles that it loses. A counter must beat that form and score at least 45% of the possible points across the measured forms."
       },
       {
         title: "How severe are counter cycles?",
-        text: "In a cycle, A beats B, B beats C, and C beats A. **Cycle exposure** uses the weakest win in each cycle and zero for other groups of three. The goal is 4% or less. Select a pair under **Counter cycles** to check both ratings."
+        text: "In a cycle, A beats B, B beats C, and C beats A. **Cycle exposure** uses the weakest win in each cycle and zero for other groups of three. The goal is 4% or less. The examples under **Counter cycles** use the highest-ranked forms. Select a pair to check both ratings."
+      },
+      {
+        title: "Does the shield count change the result?",
+        text: "The measures use the count in **Matchup shields**. Select **Compare 0, 1 and 2 shields** to see the measures at each count. A cup can meet the targets at one count and miss them at another."
       },
       {
         title: "Test an alternative",
         steps: [
-          "Select **Save revision** to keep the original rules. In **Optimize**, select **Test changes**. Studio ranks the draft and tests combinations of up to 10 edits. An edit bans a species, bans all Shadow or Mega forms, or admits one form by exception. Studio keeps your types and bans and adds at most three exceptions.",
-          "Read the first alternative. If a result meets all three targets, Studio puts the one with the fewest edits first. If not, the first result gives the most for its size. Check the number of original species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. Open **Rule experiments** to see the order of the edits.",
+          "Select **Save revision** to keep the original rules. In **Optimize**, set the maximum number of edits. Add the Pokémon that must stay to **Never ban**. Turn on **Keep Shadow forms** if the cup needs them. Select **Test changes**. Studio ranks the draft and tests combinations of edits. An edit bans a species, bans all Shadow or Mega forms, or admits one form by exception. Studio keeps your types and bans and adds at most three exceptions.",
+          "Read the first alternative. If a result meets all three targets, Studio puts the one with the fewest edits first. If not, the first result gives the most for its number of edits. Its name is **Best** only if it meets more targets. Check the forms and species that remain. Use **Previous**, **Next**, or the alternative menu to compare results. **Effect of each edit** shows what each edit adds. **Alternatives** shows all results in one table.",
           "Select **Try & rank** for one alternative. In **Balance**, read **Change** in percentage points. Check individual ranks in **Compare**.",
           "Select **Save revision** to keep the change. To reject it, select **Undo**, then **Run rankings**."
         ],
@@ -229,25 +277,29 @@ export const guides: Guide[] = [
         note: "You cannot undo a deletion. In the CLI, `delete ID` removes the format that contains that revision."
       },
       {
+        title: "Continue unsaved work",
+        text: "Studio keeps unsaved changes on this computer. The heading shows **Unsaved changes** until you save a revision. If you quit Studio or it stops, the next start opens the same rules. If you open another format, select **Undo** in the message to return."
+      },
+      {
         title: "Move a project to another computer",
         steps: [
           "Save the draft you want the other organizer to open. Select **Formats & history**, then **Export** and **Studio project**.",
           "Share the JSON file. It includes every saved branch, the rules, and the game data. It excludes calculated rankings, account data, and publication links.",
-          "On the other computer, select **Formats & history**, then **Import project**. Choose the file. Studio assigns new revision IDs and keeps the parent links.",
+          "On the other computer, select **Formats & history**, then **Import rules**. Select **Choose a file**. Studio assigns new revision IDs and keeps the parent links.",
           "Wait for **Complete**. Studio calculates the rankings on this computer."
         ],
         note: "Studio accepts files up to 4 MiB with the same engine, method, and game data. If a checksum fails, request an unchanged copy."
       },
       {
         title: "Share only the rules or results",
-        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for the tournament rules or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. In the matrix, read the attacker row against the opponent column.",
-        note: "For **GO search**, copy only the first line into Pokémon GO. Check the warnings below it. Verify each form and roster in Studio."
+        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for a page with each rule in words, ready for the players, or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. The rankings file also marks Elite TM and legacy moves. In the matrix, read the attacker row against the opponent column.",
+        note: "For **GO search**, select **Copy search** and paste the text in Pokémon GO. Read the warnings below it. Verify each form and roster in Studio."
       },
       {
         title: "Exchange rules with other tools",
-        text: "In PvPoke Custom Rankings, set `Use League Default Movesets` to `Force`. Use a level cap of 50 or less and at most 100 move overrides.",
+        text: "In PvPoke Custom Rankings, select the check box Use League Default Movesets. Use a level cap of 50 or less and at most 100 move overrides. Studio reads each type of PvPoke filter.",
         steps: [
-          "To import the settings into Studio, open **Formats & history**. Select **Import PvPoke JSON** and choose the settings file.",
+          "To import the settings into Studio, select **Import rules**. Paste the settings and select **Import**, or select **Choose a file**.",
           "To export from Studio, open **Formats & history** and select **Export PvPoke JSON**. The file always has the low performer filter on, because PvPRank gives no rank to these forms. Studio stops if the export would omit a rule."
         ],
         note: "For PvPRank, follow the [Nightfall Cup import](/tutorials/import). Use a format file with rules. A rankings download contains scores only."
@@ -264,14 +316,14 @@ export const guides: Guide[] = [
         text: "You can stop after the local checks. Online publication requires a PvPRank Editor account and a service that supports Studio connections and private drafts.",
         steps: [
           "Run the rankings. Open **Publish**. Check the cup name, eligible forms, and roster limits.",
-          "If Studio lists required changes, review them before you select **Apply roster rules & rank**. This changes your local draft.",
+          "If Studio lists required changes, review them before you select **Apply team rules**. PvPRank always needs one form of each species, a limit for Mega and Primal Pokémon, and a name for each limit. This changes your local draft and keeps the rankings.",
           "Select **Save revision locally** if shown. If the rankings are out of date, select **Run rankings**."
         ],
-        note: "If the service is unavailable, [export a rulesheet](/docs/projects) for your event."
+        note: "If the service is unavailable, [export a rulesheet](/docs/projects) for your event. If PvPRank cannot hold a rule, Studio names the rule and offers **Export rulesheet**."
       },
       {
         title: "Stage a private draft",
-        text: "Staging sends the cup name, eligibility rules, and roster rules to PvPRank. It uses one ranking run from your quota. Your local history, simulation settings, and rankings stay on your computer.",
+        text: "Staging sends the cup name, eligibility rules, and team rules to PvPRank. It uses one ranking run from your quota. Your local history, simulation settings, and rankings stay on your computer.",
         steps: [
           "Select **Sign in with Discord**. Enter the Studio code in the PvPRank browser window. Approve only a request you started.",
           "Select **Check connection**. Verify the account name. Access lasts 30 minutes for one new format.",
@@ -311,7 +363,8 @@ export const guides: Guide[] = [
       {
         title: "Check a rule and export a rulesheet",
         text: "Use a draft as input. The first command explains the ban. The second writes a Markdown file. Use `-` in place of a file to read JSON from standard input.",
-        code: "./pvprank-studio explain examples/roster.json gardevoir\n./pvprank-studio export rulesheet examples/roster.json > rules.md"
+        code: "./pvprank-studio explain examples/roster.json gardevoir\n./pvprank-studio export rulesheet examples/roster.json > rules.md",
+        note: "An exit code of 0 means that the command wrote its result, 1 that it failed, and 2 that the arguments are wrong. `check-roster` also gives 0 for an illegal team, so read `legal` in its result."
       },
       {
         title: "Add bans to a draft",
@@ -325,7 +378,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Test changes offline",
-        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, and the stop reason. Use `prepare-pvprank` to check the rules locally without sending a draft.",
+        text: "Use `optimize` to compare proposed edits. The output includes the original balance, the trials, the effect of each edit, and the stop reason. Add `--max-edits`, `--never-ban`, or `--keep-shadows` to limit the search. Use `shields` to get the balance at 0, 1, and 2 shields. Use `core` with `--names` to list the opponents that a core does not beat. Use `prepare-pvprank` to check the rules locally without sending a draft.",
         code: "./pvprank-studio optimize examples/willpower.json > trials.json\n./pvprank-studio prepare-pvprank examples/willpower.json"
       }
     ]
@@ -340,7 +393,7 @@ export const guides: Guide[] = [
         text: "Select **Willpower Cup** under **Examples**. Select it again to reset the example.",
         steps: [
           "Wait for **Complete**. Check that the cup has 334 eligible forms, a 1,500 CP limit, and one matchup shield.",
-          "Select **Save revision**. Open **Rule tools**. Enter `gardevoir` in **Exact form ID** and select **Explain**. The ban excludes Gardevoir.",
+          "Select **Save revision**. Open **Rule tools**. Enter `Gardevoir` in **Pokémon** and select **Explain**. The ban excludes Gardevoir.",
           "Select **Close** to return to the cup."
         ]
       },

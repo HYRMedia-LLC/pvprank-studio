@@ -36,8 +36,20 @@ Use the winner's rating for both display classes.
 Keep the exact outcome even for a neutral display class. A rating of 700 after a knockout means at least 40% HP remains.
 A winner at 699 and loser at 300 form one soft result. A loss cutoff of 300 would give inconsistent classes.
 
+The **Matchups** tab and the CLI command `core` use these classes. An opponent is open if no member of the core wins against it.
+A tie stays open. The count of open opponents describes single battles. It is not a team win rate.
+Studio does not make a rank or a score from these counts.
+The pairs and the partners that Studio offers obey the [team rules](#team-rules).
+
 Use unadjusted matrix cells for this calculation. Keep the shield bonus in the ranking calculation.
 Show remaining HP, energy, shields, and the alternate scenarios that reverse the result. Use a battle trace if the matrix lacks these details.
+
+### Team rules
+
+Studio uses one definition in **Team rules**, **Matchups**, **Balance**, **Optimize**, and the PvPRank proposal.
+Some Pokémon break a rule if no full team with all of them can obey it. With no Pokémon, the cup has no legal team.
+Studio tests each rule by itself, for the six and for the three. Each test, but not the one for shared types, also uses the rule for species.
+A team can obey each rule alone and break two rules together. **Check roster** and `check-roster` test a full team.
 
 ## Quick balance targets
 
@@ -60,6 +72,9 @@ With fewer than three forms, cycle exposure is unavailable. Do not count this ta
 Method `quick-v3` uses these rules and the moves of the [official rankings](SIMULATION.md#official-rankings).
 Method `quick-v2` used the same limits, but it selected its own moves and ranked the field by one scenario.
 Method `quick-v1` also measured all forms and had a limit of 3% for **Good** cycle exposure.
+**Compare 0, 1 and 2 shields** and the CLI command `shields` give the measures at each shield count.
+The cycle examples come from the 50 highest-ranked measured forms, and each form is in one example. They do not change a measure.
+**Variety** counts the species and types of the measured forms. It is not a target.
 Do not compare values from different methods. These limits help a designer compare rules. They cannot establish team balance or predict tournament results.
 
 ## Field model

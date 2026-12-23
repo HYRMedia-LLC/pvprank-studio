@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Mutex, PoisonError};
 use studio_formats::{Draft, MoveOverride};
 use studio_library::Library as Revisions;
+use studio_optimizer::Stop;
 
 use super::*;
 use crate::draft::{gardevoir_example, ids, named, project_roots};
@@ -55,6 +56,16 @@ fn saved_theme(prefs: &rune::prefs::Prefs) -> Result<Appearance, &'static str> {
     }
 }
 
+/// Writes `work`, unless a newer request replaced request `id`. Writes run one at a time.
+fn write_work(versions: &Versions, id: u64, work: &[Work]) -> Result<(), String> {
+    static WRITE: Mutex<()> = Mutex::new(());
+    let _guard = WRITE.lock().unwrap_or_else(PoisonError::into_inner);
+    if versions.works.load(Ordering::SeqCst) != id {
+        return Ok(());
+    }
+    studio_library::keep_work(work)
+}
+
 /// The pretty JSON of the advanced rules, or `{}`.
 pub fn advanced_json(draft: &Draft) -> String {
     match &draft.advanced {
@@ -69,6 +80,8 @@ fn focus_rule(previous: Option<RuleSection>, section: Option<RuleSection>) -> &'
         (Some(RuleSection::Name), _) => "name",
         (Some(_), _) | (None, None) => "rules-done",
         (None, Some(RuleSection::Types)) => "edit-types",
+        (None, Some(RuleSection::Conditions)) => "edit-conditions",
+        (None, Some(RuleSection::Team)) => "edit-team",
         (None, Some(RuleSection::QuickAdd)) => "quick-add",
         (None, Some(RuleSection::Name)) => "edit-name",
         (None, Some(RuleSection::Gardevoir)) => "edit-gardevoir",
@@ -88,9 +101,10 @@ impl Studio {
             || self.job == Some(Job::Optimize)
     }
 
+    /// The run that `draft` compares with: the last run that ranked with other rules.
     pub(super) fn previous_run(&self, draft: &Draft) -> Option<Run> {
         match &self.run {
-            Some(run) if run.draft != *draft => Some(run.clone()),
+            Some(run) if !run.draft.ranks_like(draft) => Some(run.clone()),
             _ => self.previous.clone(),
         }
     }
@@ -102,8 +116,18 @@ impl Studio {
         }
     }
 
-    /// Takes `editor` as the rules. Results, proposals and messages of the old rules go.
+    /// Takes `editor` as the rules. Proposals and messages of the old rules go. Results go when
+    /// the new rules change them.
     fn invalidate(&mut self, editor: Editor) {
+        let (next, now) = (inputs(&editor), self.draft());
+        let searching = self.job == Some(Job::Optimize);
+        if !next.same_results(&now) || searching && !next.same_search(&now) {
+            self.drop_results();
+        } else if !next.same_search(&now) {
+            self.suggestions = None;
+        }
+        // Each team rule can make a legal team possible again.
+        self.suggestions.take_if(|s| s.stop == Stop::NoRoster);
         if self.rule_section == Some(RuleSection::Gardevoir)
             && !gardevoir_example(&inputs(&editor).types)
         {
@@ -114,20 +138,135 @@ impl Studio {
             p.busy = false;
         }
         p.proposal = None;
+        p.blocked = None;
         p.confirming = false;
         p.error.clear();
         set_text(&mut self.name, &editor.draft.name);
         self.editor = editor;
-        self.applied_trial = None;
         self.editing_moves = None;
         self.exchange.clear();
+        self.error.clear();
+        self.notice.clear();
+        self.notice_undo = false;
+        self.save_error.clear();
+        self.renaming = None;
+        self.unkept = true;
+    }
+
+    /// Ends the runs of the current version and removes the search results.
+    fn drop_results(&mut self) {
         self.next_version();
         self.job = None;
+        self.applied_trial = None;
         self.suggestions = None;
         self.progress = None;
         self.stopping = false;
-        self.error.clear();
-        self.save_error.clear();
+    }
+
+    /// Whether `draft` is work that only the open window has. An untouched example is not.
+    fn is_work(&self, draft: &Draft, saved: Option<&Saved>) -> bool {
+        match saved {
+            Some(saved) => saved.draft != *draft,
+            None => {
+                let mut examples = self.community.iter().flatten().map(|c| &c.draft);
+                *draft != Draft::default() && !examples.any(|example| example == draft)
+            }
+        }
+    }
+
+    pub fn unsaved_changes(&self) -> bool {
+        self.has_cup && self.is_work(&self.draft(), self.saved.as_ref())
+    }
+
+    /// The open format after each unsaved format that Undo or Redo can still open. Empty when
+    /// all work is saved.
+    fn work(&self) -> Vec<Work> {
+        let steps = self.past.iter().chain(self.future.iter().rev());
+        let mut work: Vec<Work> = steps
+            .filter_map(|step| {
+                let saved = step.project.clone()?;
+                let draft = inputs(&step.editor);
+                self.is_work(&draft, saved.as_ref())
+                    .then_some(Work { draft, saved })
+            })
+            .collect();
+        if !work.is_empty() || self.unsaved_changes() {
+            work.push(Work {
+                draft: self.draft(),
+                saved: self.saved.clone(),
+            });
+        }
+        work
+    }
+
+    /// Keeps the unsaved work on this device after a short pause in the edits.
+    pub(super) fn keep_work(&mut self) {
+        let work = self.work();
+        let versions = self.versions.clone();
+        let id = versions.works.fetch_add(1, Ordering::SeqCst) + 1;
+        self.spawn(
+            move || {
+                std::thread::sleep(std::time::Duration::from_millis(300));
+                write_work(&versions, id, &work)
+            },
+            |s, kept, _| {
+                if let Err(e) = kept {
+                    s.notice = e;
+                }
+            },
+        );
+    }
+
+    /// Keeps the unsaved work before the app quits.
+    pub fn quit(&mut self) {
+        if self.unkept || self.versions.works.load(Ordering::SeqCst) > 0 {
+            let id = self.versions.works.fetch_add(1, Ordering::SeqCst) + 1;
+            if let Err(e) = write_work(&self.versions, id, &self.work()) {
+                eprintln!("studio: {e}");
+            }
+        }
+    }
+
+    /// Opens the work that the last session kept. Undo returns to the saved rules, then to each
+    /// format that the designer left.
+    pub(super) fn restore(&mut self, mut work: Vec<Work>) {
+        let Some(open) = work.pop() else { return };
+        self.open_format(open.draft, None);
+        self.saved = open.saved;
+        self.past = work
+            .into_iter()
+            .map(|w| UndoStep {
+                editor: edit(&w.draft),
+                project: Some(w.saved),
+            })
+            .collect();
+        if self.unsaved_changes() {
+            if let Some(saved) = &self.saved {
+                self.past.push(UndoStep {
+                    editor: edit(&saved.draft),
+                    project: None,
+                });
+            }
+            self.notice = "Studio restored your unsaved changes.".into();
+        } else if let Some(left) = self.past.last() {
+            self.left_unsaved(left.editor.draft.name.clone());
+        }
+    }
+
+    pub fn dismiss_notice(&mut self) {
+        self.notice.clear();
+        self.notice_undo = false;
+    }
+
+    /// Tells that the format `name` closed with unsaved changes.
+    fn left_unsaved(&mut self, name: String) {
+        let name = if name.trim().is_empty() {
+            "The last cup".into()
+        } else {
+            name
+        };
+        self.notice = format!("{name} has unsaved changes. Undo opens it again.");
+        self.notice_undo = true;
     }
 
     /// Takes `editor` as the rules, as a step that Undo reverses.
@@ -135,7 +274,9 @@ impl Studio {
         let step = self.undo_step(cross_project);
         self.invalidate(editor);
         if self.past.len() > 99 {
-            self.past.drain(..self.past.len() - 99);
+            // A step that returns to another format stays: it can hold unsaved work.
+            let oldest = self.past.iter().position(|step| step.project.is_none());
+            self.past.remove(oldest.unwrap_or_default());
         }
         self.past.push(step);
         self.future.clear();
@@ -152,7 +293,17 @@ impl Studio {
     pub fn renamed(&mut self) {
         let mut editor = self.editor.clone();
         editor.draft.name = self.name.text.clone();
-        self.edit_rules(editor);
+        self.type_name(Naming::Cup, editor);
+    }
+
+    /// Takes `editor` after a letter in the name field of `what`.
+    pub(super) fn type_name(&mut self, what: Naming, editor: Editor) {
+        if self.renaming == Some(what) {
+            self.invalidate(editor);
+        } else {
+            self.edit_rules(editor);
+        }
+        self.renaming = Some(what);
     }
 
     pub fn new_format(&mut self) {
@@ -164,10 +315,16 @@ impl Studio {
         self.library = None;
         // The rule pane and the Pokémon details stay, so Return to draft shows them again.
         self.open_select = None;
-        self.setup = blank();
+    }
+
+    /// Opens the format of the setup, and clears the setup for the next one.
+    pub fn create_format(&mut self) {
+        if self.cannot_open_format() {
+            return;
+        }
+        let setup = std::mem::replace(&mut self.setup, blank());
         set_text(&mut self.setup_name, "");
-        self.setup_error.clear();
-        self.eligible = None;
+        self.open_format(named(&setup), None);
     }
 
     pub fn back_to_leagues(&mut self) {
@@ -255,30 +412,21 @@ impl Studio {
         self.spawn(
             || {
                 let gm = studio_formats::snapshot()?;
-                let mut pokemon: Vec<Pokemon> = gm
-                    .pokemon
-                    .iter()
-                    .map(|p| Pokemon {
-                        id: p.species_id.clone(),
-                        name: p.species_name.clone(),
-                        types: p
-                            .types
-                            .iter()
-                            .filter(|t| t.as_str() != "none")
-                            .map(|t| t.as_str().to_owned())
-                            .collect(),
-                    })
-                    .collect();
-                let mut counts = HashMap::<String, usize>::new();
-                for p in &pokemon {
-                    *counts.entry(p.name.clone()).or_default() += 1;
-                }
-                for p in &mut pokemon {
-                    if counts[&p.name] > 1 {
-                        p.name = format!("{} ({})", p.name, p.id);
-                    }
-                }
-                Ok::<_, String>(pokemon)
+                Ok::<_, String>(
+                    gm.pokemon
+                        .iter()
+                        .map(|p| Pokemon {
+                            id: p.species_id.clone(),
+                            name: studio_formats::form_name(&p.species_id),
+                            types: p
+                                .types
+                                .iter()
+                                .filter(|t| t.as_str() != "none")
+                                .map(|t| t.as_str().to_owned())
+                                .collect(),
+                        })
+                        .collect::<Vec<_>>(),
+                )
             },
             |s, pokemon, _| s.pokemon = pokemon.unwrap_or_default(),
         );
@@ -295,9 +443,11 @@ impl Studio {
         self.invalidate(target.editor);
         if let Some(project) = target.project {
             self.saved = project;
+            self.return_to_format();
         }
         self.past.pop();
         self.future.insert(0, back);
+        self.show_team_name();
     }
 
     pub fn redo(&mut self) {
@@ -311,8 +461,10 @@ impl Studio {
         self.change(target.editor, target.project.is_some());
         if let Some(project) = target.project {
             self.saved = project;
+            self.return_to_format();
         }
         self.future = rest;
+        self.show_team_name();
     }
 
     /// Saves the rules as a revision of the open format, or as a new format.
@@ -338,6 +490,8 @@ impl Studio {
                 match id {
                     Ok(id) => {
                         s.saved = Some(Saved { id, draft });
+                        s.renaming = None;
+                        s.unkept = true;
                         s.list_revisions();
                     }
                     Err(e) => s.save_error = e,
@@ -369,7 +523,7 @@ impl Studio {
         self.revisions = None;
         set_text(&mut self.project_search, "");
         self.exchange.clear();
-        set_text(&mut self.search_preview, "");
+        self.go_search = None;
         self.list_revisions();
     }
 
@@ -430,11 +584,16 @@ impl Studio {
         );
     }
 
-    /// The format is gone. When it was open, Studio returns to the league list.
+    /// The format is gone. When it was open, Studio opens the unsaved format that the designer
+    /// left before it, or returns to the league list.
     fn deleted(&mut self) {
         let ids = self.deletion.take().map(|d| d.ids).unwrap_or_default();
         if self.saved.as_ref().is_some_and(|s| ids.contains(&s.id)) {
+            let gone = |w: &Work| w.saved.as_ref().is_some_and(|s| ids.contains(&s.id));
+            let mut left = self.work();
+            left.retain(|w| !gone(w));
             self.invalidate(edit(&blank()));
+            self.drop_results();
             self.screen = Screen::League;
             self.has_cup = false;
             self.saved = None;
@@ -443,10 +602,9 @@ impl Studio {
             self.run = None;
             self.previous = None;
             self.pinned = None;
-            self.setup = blank();
-            set_text(&mut self.setup_name, "");
             self.sidebar.open = true;
             self.review_changed();
+            self.restore(left);
         }
         if let Some(revisions) = &mut self.revisions {
             revisions.retain(|r| !ids.contains(&r.id));
@@ -457,6 +615,34 @@ impl Studio {
     /// True while a format cannot replace the open one.
     pub fn cannot_open_format(&self) -> bool {
         self.saving || self.job == Some(Job::Optimize) || self.publication.busy
+    }
+
+    /// Removes the results and the choices of the format that was open.
+    fn clear_view(&mut self) {
+        self.drop_results();
+        self.run = None;
+        self.previous = None;
+        self.tab = Tab::Rankings;
+        self.show_all_forms();
+        self.selected.clear();
+        self.details = false;
+        self.board = Board::default();
+        self.search_options = Options::default();
+        self.never_ban_error.clear();
+        set_text(&mut self.never_ban, "");
+        set_text(&mut self.species_search, "");
+        self.species_kind_picked(SpeciesList::Bans);
+        self.type_filter = TypeFilter::Types;
+        self.rule_section = None;
+        self.open_team_item(None);
+    }
+
+    /// Ranks the format that Undo or Redo opened again.
+    fn return_to_format(&mut self) {
+        self.clear_view();
+        self.pinned = None;
+        self.review_changed();
+        self.rank(self.draft());
     }
 
     /// Opens `draft` in the workspace and ranks it: a saved revision `id`, or a new local draft.
@@ -470,7 +656,9 @@ impl Studio {
         } else {
             None
         };
+        let left = self.unsaved_changes().then(|| self.draft().name);
         self.change(edit(&draft), true);
+        self.clear_view();
         self.screen = Screen::Workspace;
         self.has_cup = true;
         if !had_cup {
@@ -478,25 +666,18 @@ impl Studio {
         }
         self.library = None;
         self.exchanging = false;
-        self.tab = Tab::Rankings;
-        set_text(&mut self.search, "");
-        self.page = 0;
-        self.selected.clear();
-        self.run = None;
         self.previous = previous;
         if id.is_none() {
             self.pinned = None;
         }
-        self.details = false;
         self.inspector.open = true;
-        set_text(&mut self.species_search, "");
-        self.species_kind_picked(SpeciesList::Bans);
-        self.type_filter = TypeFilter::Types;
-        self.rule_section = None;
         self.saved = id.clone().map(|id| Saved {
             id,
             draft: draft.clone(),
         });
+        if let Some(name) = left {
+            self.left_unsaved(name);
+        }
         self.review_changed();
         self.rank(draft);
         if id.is_some() {
@@ -515,6 +696,7 @@ impl Studio {
     /// Opens a section of the rule pane (`None` returns to the overview) and moves the focus.
     pub fn open_rule_section(&mut self, section: Option<RuleSection>, tx: &mut Tx) {
         tx.focus(focus_rule(self.rule_section, section), false);
+        self.renaming = None;
         self.rule_section = section;
     }
 
@@ -627,19 +809,27 @@ fn check(tool: ToolTab, editor: Editor, fields: [String; 5]) -> Checked {
         }
         ToolTab::Roster => {
             match studio_formats::check_roster(&draft, &ids(&roster), &ids(&selected)) {
-                Ok(r) => Checked::Result(CheckResult {
-                    title: format!(
-                        "{}  ·  Points {}",
-                        if r.legal {
-                            "Legal roster"
-                        } else {
-                            "Illegal roster"
-                        },
-                        crate::ui::plain_number(r.points)
-                    ),
-                    ok: r.legal,
-                    lines: r.violations,
-                }),
+                Ok(r) => {
+                    let mut lines = r.violations;
+                    lines.extend(
+                        r.members.iter().filter(|_| r.points > 0.0).map(|m| {
+                            format!("{}  ·  {}", m.name, crate::ui::plain_number(m.points))
+                        }),
+                    );
+                    Checked::Result(CheckResult {
+                        title: format!(
+                            "{}  ·  Points {}",
+                            if r.legal {
+                                "Legal roster"
+                            } else {
+                                "Illegal roster"
+                            },
+                            crate::ui::plain_number(r.points)
+                        ),
+                        ok: r.legal,
+                        lines,
+                    })
+                }
                 Err(e) => failed(e),
             }
         }
@@ -721,6 +911,155 @@ fn advanced(editor: Editor, level: &str, json: &str) -> Checked {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::studio::tests::studio;
+
+    fn cup(name: &str) -> Draft {
+        Draft {
+            name: name.into(),
+            shadows: false,
+            ..Draft::default()
+        }
+    }
+
+    fn type_name(s: &mut Studio, letters: &str) {
+        for c in letters.chars() {
+            let name = format!("{}{c}", s.name.text);
+            set_text(&mut s.name, &name);
+            s.renamed();
+        }
+    }
+
+    #[test]
+    fn a_format_opens_without_the_results_and_the_choices_of_the_format_before() {
+        let mut s = studio();
+        let mountain = Draft {
+            name: "Mountain Cup".into(),
+            types: vec!["rock".into()],
+            ..Draft::default()
+        };
+        s.open_format(Draft::default(), None);
+        let leave = |s: &mut Studio| {
+            let report = Arc::new(studio_analysis::analyze(&s.draft()).unwrap());
+            s.ranked(s.version, report, None);
+            s.toggle_core("medicham");
+            s.rule_section = Some(RuleSection::Team);
+            s.open_team_item(Some(TeamItem::Limit(0)));
+        };
+        let clean = |s: &Studio| {
+            s.run.is_none()
+                && s.previous.is_none()
+                && s.board.core.is_empty()
+                && s.team.open.is_none()
+                && s.job == Some(Job::Analyze)
+        };
+        leave(&mut s);
+        s.open_format(mountain, None);
+        assert!(clean(&s));
+        leave(&mut s);
+        s.undo();
+        assert_eq!(s.draft().name, "Willpower Cup");
+        assert!(clean(&s));
+        leave(&mut s);
+        s.redo();
+        assert_eq!(s.draft().name, "Mountain Cup");
+        assert!(clean(&s));
+    }
+
+    #[test]
+    fn a_format_with_unsaved_changes_is_one_undo_away() {
+        let mut s = studio();
+        s.open_format(cup("First"), None);
+        assert!(s.unsaved_changes());
+        s.open_format(cup("Second"), None);
+        assert!(s.notice.starts_with("First has unsaved changes."));
+        assert!(s.notice_undo);
+        s.undo();
+        assert_eq!(s.draft(), cup("First"));
+        assert!(!s.notice_undo && s.notice.is_empty());
+
+        // A saved format closes without a message.
+        let mut s = studio();
+        s.open_format(cup("First"), Some("1".into()));
+        assert!(!s.unsaved_changes());
+        s.open_format(cup("Second"), None);
+        assert!(s.notice.is_empty());
+    }
+
+    #[test]
+    fn the_next_session_has_the_work_of_the_last() {
+        let mut s = studio();
+        assert!(s.work().is_empty());
+        s.open_format(cup("First"), None);
+        s.open_format(cup("Second"), Some("2".into()));
+        // More edits than Undo keeps do not push the unsaved format out.
+        for i in 0..120 {
+            let mut editor = s.editor.clone();
+            editor.draft.shields = i % 3;
+            s.edit_rules(editor);
+        }
+        type_name(&mut s, "!");
+
+        let mut next = studio();
+        next.restore(s.work());
+        assert_eq!(next.draft(), s.draft());
+        assert_eq!(next.saved, s.saved);
+        assert!(next.unsaved_changes() && next.screen == Screen::Workspace);
+        assert_eq!(next.notice, "Studio restored your unsaved changes.");
+        next.undo();
+        assert_eq!(next.draft(), cup("Second"));
+        assert!(!next.unsaved_changes());
+        next.undo();
+        assert_eq!((next.draft(), next.saved.clone()), (cup("First"), None));
+
+        // The deletion of the open format keeps the unsaved format.
+        s.deletion = Some(Deletion {
+            id: "2".into(),
+            name: "Second".into(),
+            ids: vec!["2".into()],
+            busy: true,
+            error: String::new(),
+        });
+        s.deleted();
+        assert_eq!((s.draft(), s.saved.clone()), (cup("First"), None));
+
+        // All work is saved: the next session starts as usual.
+        let mut s = studio();
+        s.open_format(cup("Second"), Some("2".into()));
+        assert!(s.work().is_empty());
+    }
+
+    #[test]
+    fn a_rename_is_one_undo_step_and_keeps_the_results() {
+        let mut s = studio();
+        s.open_format(cup("Cup"), Some("1".into()));
+        let version = s.version;
+        type_name(&mut s, " one");
+        assert_eq!((s.draft().name.as_str(), s.past.len()), ("Cup one", 1));
+        assert_eq!(s.version, version);
+        s.undo();
+        assert_eq!(s.draft().name, "Cup");
+        assert_eq!(s.version, version);
+
+        // Another edit ends the rename, and a rule that changes the results ends the run.
+        type_name(&mut s, " a");
+        let mut editor = s.editor.clone();
+        editor.draft.shadows = true;
+        s.edit_rules(editor);
+        type_name(&mut s, "b");
+        assert_eq!(s.past.len(), 3);
+        assert_ne!(s.version, version);
+    }
+
+    #[test]
+    fn new_format_keeps_the_setup_until_it_opens() {
+        let mut s = studio();
+        s.choose_setup(cup("My setup"));
+        s.new_format();
+        assert_eq!(s.setup, cup("My setup"));
+        s.create_format();
+        assert_eq!(s.draft(), cup("My setup"));
+        assert_eq!(s.setup, blank());
+    }
 
     #[test]
     fn a_panic_ends_its_task_with_an_error_and_the_next_job_runs() {

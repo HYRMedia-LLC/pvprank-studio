@@ -87,7 +87,8 @@ fn main() {
     let app = App::new(spec)
         .app_id(studio::APP_ID)
         .window_options(window)
-        .standard_menus();
+        .standard_menus()
+        .on_quit(|s, _| s.quit());
     let handle = app.handle();
     app.init(move || Studio::new(handle)).run();
 }

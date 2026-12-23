@@ -56,7 +56,12 @@ pub fn rule_tools(v: &V) -> Option<El> {
             ToolTab::Eligibility => "Explain",
         };
         let rows: Vec<String> = app.run.as_ref().map_or_else(Vec::new, |r| {
-            r.report.rows.iter().take(6).map(|r| r.id.clone()).collect()
+            r.report
+                .rows
+                .iter()
+                .take(6)
+                .map(|r| r.name.clone())
+                .collect()
         });
         let labels: Vec<&str> = ToolTab::ALL.iter().map(|t| t.label()).collect();
         let mut tabs = SegmentedControl::new(&labels, ToolTab::ALL.iter().position(|t| *t == tool))
@@ -71,25 +76,19 @@ pub fn rule_tools(v: &V) -> Option<El> {
         }
         let body = match tool {
             ToolTab::Eligibility => {
-                let mut items = vec![
-                    field(
-                        "form-id",
-                        &app.form_id,
-                        |s| &mut s.form_id,
-                        "Exact form ID",
-                        "gardevoir_shadow",
-                    ),
-                    note(
-                        k,
-                        "Use the ID for a regular, Shadow, regional or Mega form.",
-                    ),
-                ];
+                let mut items = vec![field(
+                    "form-id",
+                    &app.form_id,
+                    |s| &mut s.form_id,
+                    "Pokémon",
+                    "Shadow Gardevoir",
+                )];
                 if !app.selected.is_empty() {
-                    let id = app.selected.clone();
+                    let name = quick_add::name_of(app, &app.selected);
                     items.push(large(
                         "selected-form",
-                        format!("Use {}", app.selected),
-                        fill(vec![(|s| &mut s.form_id, id)]),
+                        format!("Use {name}"),
+                        fill(vec![(|s| &mut s.form_id, name)]),
                     ));
                 }
                 col().w_full().gap(8.0).children(items)
@@ -101,14 +100,14 @@ pub fn rule_tools(v: &V) -> Option<El> {
                         &app.roster_ids,
                         |s| &mut s.roster_ids,
                         "Registered roster of six",
-                        "Enter six form IDs, separated by commas",
+                        "Six names, separated by commas",
                     ),
                     field(
                         "selected-ids",
                         &app.selected_ids,
                         |s| &mut s.selected_ids,
                         "Selected three (optional)",
-                        "Enter three IDs from this roster",
+                        "Three names from this roster",
                     ),
                 ];
                 if rows.len() == 6 {
