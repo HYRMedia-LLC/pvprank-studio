@@ -5,6 +5,8 @@ use std::sync::Arc;
 use studio_analysis::Report;
 use studio_analysis::matchups::{ratings, totals};
 
+use studio_formats::{Advanced, Part};
+
 use super::cup::compute;
 use super::quick_add::{Names, one_line};
 use super::{Studio, Tab, is_list, set_text};
@@ -55,6 +57,9 @@ pub struct Board {
     others: [Option<Matrix>; 3],
     report: Option<Arc<Report>>,
     loading: bool,
+    /// The team rules of `advanced` for the forms of the run.
+    pub rules: Part,
+    advanced: Option<Advanced>,
 }
 
 impl Default for Board {
@@ -73,6 +78,8 @@ impl Default for Board {
             others: Default::default(),
             report: None,
             loading: false,
+            rules: Part::default(),
+            advanced: None,
         }
     }
 }
@@ -264,6 +271,14 @@ impl Studio {
             self.board.error.clear();
             let known = |id: &String| run.report.rows.iter().any(|row| row.id == *id);
             self.board.core.retain(known);
+        }
+        let advanced = &self.editor.draft.advanced;
+        if self.tab == Tab::Matchups && (!same || self.board.advanced != *advanced) {
+            self.board.advanced.clone_from(advanced);
+            let draft = run.draft.clone().with_team_rules(&self.editor.draft);
+            let ids: Vec<_> = run.report.rows.iter().map(|row| row.id.clone()).collect();
+            // Each form of a report has its data, so this cannot fail.
+            self.board.rules = Part::new(&draft, &ids).unwrap_or_default();
         }
         let opened = self.tab == Tab::Matchups || self.details && !self.opponent.is_empty();
         if !opened || self.board.loading || self.job.is_some() || !self.board.error.is_empty() {

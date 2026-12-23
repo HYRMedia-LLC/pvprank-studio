@@ -11,13 +11,14 @@ const CELL: f32 = 44.0;
 const ROW: f32 = 28.0;
 const TICK: f32 = 22.0;
 const RANK: f32 = 28.0;
-const NAME: f32 = 136.0;
 const RECORD: f32 = 52.0;
 const AVERAGE: f32 = 48.0;
 const GAP: f32 = 4.0;
 const HEAD: f32 = 88.0;
-/// The width of the columns that stay in place.
-const FIXED: f32 = TICK + RANK + NAME + RECORD + AVERAGE + 5.0 * GAP + 4.0;
+/// The width of the columns that stay in place, without the names.
+const FIXED: f32 = TICK + RANK + RECORD + AVERAGE + 5.0 * GAP + 4.0;
+/// The end of the name of a Shadow form.
+const SHADOW: &str = " (Shadow)";
 
 const LIMITS: &str = "Each number is one battle between two Pokémon. It is not a team win rate.";
 
@@ -97,6 +98,15 @@ fn number(k: &Kit, text: String, width: f32) -> El {
 }
 
 impl Grid<'_> {
+    /// The width of the names. A wide window has space for the full name of most forms.
+    fn name_width(&self) -> f32 {
+        if self.v.app.width < 1280.0 {
+            136.0
+        } else {
+            184.0
+        }
+    }
+
     fn name(&self, i: usize) -> &str {
         &self.run.report.rows[i].name
     }
@@ -104,7 +114,7 @@ impl Grid<'_> {
     /// The left columns stay in place while the opponents scroll.
     fn fixed(&self, fill: Color, children: Vec<El>) -> El {
         row()
-            .w(FIXED)
+            .w(FIXED + self.name_width())
             .items_center()
             .gap(GAP)
             .fill(fill)
@@ -168,7 +178,7 @@ impl Grid<'_> {
         let third = if self.covers() {
             row().w(AVERAGE).justify_end().child(
                 ts(k, "Covers", 12.0, Some(MEDIUM))
-                    .help("The open opponents that this Pokémon beats."),
+                    .help("The open opponents that this Pokémon beats. A dash marks a Pokémon that your team rules do not permit with the core."),
             )
         } else {
             self.sort_button("grid-sort-average", "Avg", Sort::Average, AVERAGE)
@@ -177,7 +187,7 @@ impl Grid<'_> {
             self.sort_button("grid-sort-rank", "Rank", Sort::Rank, TICK + RANK + GAP),
             ts(k, "Pokémon", 12.0, Some(MEDIUM))
                 .color(k.c.text_muted)
-                .w(NAME),
+                .w(self.name_width()),
             self.sort_button("grid-sort-wins", "W–T–L", Sort::Wins, RECORD),
             third,
         ]);
@@ -229,6 +239,12 @@ impl Grid<'_> {
     /// True while the third column counts the open opponents that a row beats.
     fn covers(&self) -> bool {
         !self.core.is_empty() && self.core.len() < CORE
+    }
+
+    /// Whether the team rules permit the core with `form`.
+    fn permitted(&self, form: usize) -> bool {
+        let rules = &self.v.app.board.rules;
+        rules.broken(&[&self.core[..], &[form]].concat()).is_none()
     }
 
     fn cell(&self, row_index: usize, a: usize, o: usize, tab: bool) -> El {
@@ -305,7 +321,7 @@ impl Grid<'_> {
             .build(k);
         let result = self.matrix.map(|matrix| totals(matrix, a, &self.opponents));
         let third = match self.matrix {
-            Some(matrix) if self.covers() && !ticked => {
+            Some(matrix) if self.covers() && !ticked && self.permitted(a) => {
                 let left = open(matrix, &[a], &self.open).len();
                 (self.open.len() - left).to_string()
             }
@@ -318,10 +334,17 @@ impl Grid<'_> {
             "–".into()
         };
         let id = entry.id.clone();
+        // A short column cuts the species, because "Shadow" tells two rows of one species apart.
+        let (species, shadow) = match entry.name.strip_suffix(SHADOW) {
+            Some(species) => (species, SHADOW),
+            None => (&entry.name[..], ""),
+        };
+        let part = |words: &str| ts(k, words.to_owned(), 13.0, Some(MEDIUM));
+        let name = [part(species).truncate().min_w(0.0).shrink(), part(shadow)];
         let name = k.interactive(
             row()
                 .key(format!("grid-name-{id}"))
-                .w(NAME)
+                .w(self.name_width())
                 .h(ROW)
                 .items_center()
                 .radius(4.0)
@@ -331,7 +354,7 @@ impl Grid<'_> {
                 .tab_index(-1)
                 .press_on_return()
                 .on_press_tx(move |s: &mut Studio, _: &mut Tx| s.inspect(id.clone()))
-                .child(ts(k, entry.name.clone(), 13.0, Some(MEDIUM)).truncate()),
+                .children(name),
         );
         let left = vec![
             keyed(tick, format!("grid-tick-{}", entry.id))
@@ -394,7 +417,7 @@ impl Grid<'_> {
         let title = format!("Best of {}", self.core.len());
         let left = vec![
             row().w(TICK + RANK + GAP),
-            label(k, title).w(NAME),
+            label(k, title).w(self.name_width()),
             record(k, Some(sum)),
             row().w(AVERAGE),
         ];
@@ -414,7 +437,7 @@ impl Grid<'_> {
         let mut rows = vec![self.header()];
         rows.extend(self.rows.iter().enumerate().map(|(i, &a)| self.row(i, a)));
         rows.extend(self.core_row());
-        let width = FIXED + CELL * self.opponents.len() as f32;
+        let width = FIXED + self.name_width() + CELL * self.opponents.len() as f32;
         col()
             .key("grid")
             .w_full()
@@ -498,7 +521,7 @@ impl Grid<'_> {
                 k,
                 "Tick up to three Pokémon to see the opponents that they do not beat.",
             ));
-            let found = pairs(matrix, &self.rows, &self.opponents);
+            let found = pairs(matrix, &self.rows, &self.opponents, &app.board.rules);
             let found = found
                 .into_iter()
                 .take(3)
@@ -512,12 +535,21 @@ impl Grid<'_> {
                         vec![id(a), id(b)],
                     )
                 });
-            out.push(chips(
-                "Pairs with the fewest open opponents",
-                found.collect(),
-            ));
+            let found: Vec<_> = found.collect();
+            if !found.is_empty() {
+                out.push(chips("Pairs with the fewest open opponents", found));
+            }
             out.push(note(k, LIMITS));
             return self.panel(out);
+        }
+        if let Some(rule) = app.board.rules.broken(&self.core) {
+            let words = format!("No team can have this core. {rule}");
+            out.push(
+                note(k, words)
+                    .key("core-broken")
+                    .color(k.c.warning.fg)
+                    .role("status"),
+            );
         }
         out.push(if self.open.is_empty() {
             label(k, "No open opponents").help(help)
@@ -549,7 +581,7 @@ impl Grid<'_> {
         out.push(note(k, counts.join("  ·  ")).key("core-shields"));
         if self.covers() && !self.open.is_empty() {
             let all: Vec<_> = (0..self.run.report.rows.len()).collect();
-            let found = partners(matrix, &self.core, &self.opponents, &all);
+            let found = partners(matrix, &self.core, &self.opponents, &all, &app.board.rules);
             let found = found.into_iter().take(3).map(|partner| {
                 let form = &self.run.report.rows[partner.form];
                 let rank = form
@@ -563,7 +595,10 @@ impl Grid<'_> {
                     vec![form.id.clone()],
                 )
             });
-            out.push(chips("Beat the most of them", found.collect()));
+            let found: Vec<_> = found.collect();
+            if !found.is_empty() {
+                out.push(chips("Beat the most of them", found));
+            }
         }
         out.push(note(k, LIMITS));
         self.panel(out)

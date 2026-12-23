@@ -189,7 +189,7 @@ export const guides: Guide[] = [
         steps: [
           "In **Matchups**, tick up to three Pokémon. For two or three, the **Best of** row shows the best result of the core against each opponent.",
           "Read **Core** below the grid. It lists the open opponents, which no member beats, and counts them at each shield count.",
-          "Under **Beat the most of them**, select a Pokémon to add it to the core. Without a core, select one of the pairs with the fewest open opponents.",
+          "Under **Beat the most of them**, select a Pokémon to add it to the core. Without a core, select one of the pairs with the fewest open opponents. Studio offers only Pokémon that your team rules permit together, and tells you when a core breaks a rule.",
           "Select **Show less** to see more rows of the grid. Select **Show more** to see the advice again."
         ],
         note: "Each number is one battle between two Pokémon. It is not a team win rate."

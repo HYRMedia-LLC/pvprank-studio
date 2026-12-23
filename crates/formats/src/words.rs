@@ -1,6 +1,6 @@
 //! The rules of a cup in plain words, for people who do not read JSON.
 
-use super::{Draft, Filter, GameMaster, PointValue, TeamRules, snapshot};
+use super::{Conditions, Draft, Filter, GameMaster, Limit, PointValue, TeamRules, snapshot};
 
 pub(super) fn capital(name: &str) -> String {
     let word = |word: &str| {
@@ -74,12 +74,7 @@ impl Draft {
             if advanced.stat_product_floor {
                 lines.push("Pokémon with a low stat product for the league cannot enter.".into());
             }
-            if let Some(rule) = &advanced.eligibility {
-                lines.push(format!(
-                    "Each Pokémon must match this condition: {}.",
-                    rule.describe()
-                ));
-            }
+            lines.extend(self.conditions());
         }
         if !self.bans.is_empty() {
             let regular = self.bans.iter().any(|id| !id.ends_with("_shadow"));
@@ -105,6 +100,14 @@ impl Draft {
             ));
         }
         lines
+    }
+}
+
+impl Draft {
+    /// Each condition as a sentence, as the rules pane shows it.
+    pub(super) fn conditions(&self) -> Vec<String> {
+        let lines = Conditions::of(self).lines();
+        lines.iter().map(|line| format!("{}.", line.text)).collect()
     }
 }
 
@@ -193,6 +196,18 @@ pub fn points(value: PointValue) -> String {
     format!("{n} point{}", if n == 1.0 { "" } else { "s" })
 }
 
+impl Limit {
+    /// The limit in words, for example "Steel: at most 1."
+    pub fn describe(&self) -> String {
+        let pool = self.filter.describe();
+        let count = range(self.min, self.max);
+        match &self.name {
+            Some(name) if *name != pool => format!("{name}: {count}. {pool}."),
+            _ => format!("{pool}: {count}."),
+        }
+    }
+}
+
 impl TeamRules {
     /// One sentence for each rule.
     pub fn describe(&self) -> Vec<String> {
@@ -203,14 +218,7 @@ impl TeamRules {
         if self.no_shared_types {
             lines.push("No two Pokémon can share a type.".into());
         }
-        for limit in &self.limits {
-            let pool = limit.filter.describe();
-            let count = range(limit.min, limit.max);
-            lines.push(match &limit.name {
-                Some(name) if *name != pool => format!("{name}: {count}. {pool}."),
-                _ => format!("{pool}: {count}."),
-            });
-        }
+        lines.extend(self.limits.iter().map(Limit::describe));
         for (i, types) in self.factions.iter().enumerate() {
             let types: Vec<_> = types.iter().map(|t| capital(t)).collect();
             let name = self.faction_names.get(i).cloned();
@@ -283,7 +291,7 @@ mod tests {
                 "Shadow Pokémon are allowed.",
                 "Mega and Primal Pokémon are not allowed.",
                 "Pokémon with a low stat product for the league cannot enter.",
-                "Each Pokémon must match this condition: not Legendary.",
+                "No Legendary.",
                 "Banned: Ninetales (Alolan), Machamp (Shadow). A ban of a regular form also bans its Shadow form.",
                 "Exceptions: Gardevoir (Shadow). They can enter although a type, a ban or a condition excludes them.",
             ]

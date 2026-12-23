@@ -7,7 +7,9 @@ pub use official::{League, custom_setup, league, leagues, official_cup, ranking_
 mod pvpoke;
 mod pvprank;
 pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
+mod part;
 pub mod quick_add;
+pub use part::Part;
 mod roster;
 pub mod team;
 pub use roster::{Need, roster_needs};

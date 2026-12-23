@@ -148,9 +148,10 @@ fn suggestions(v: &V) -> Vec<(String, Vec<Filter>)> {
     }
     if app.team_search_is_list() {
         let (choices, _) = app.team.listed();
-        return match choices.len() {
-            0 => vec![],
-            n => vec![(format!("Add {n} Pokémon and groups"), choices)],
+        return match &choices[..] {
+            [] => vec![],
+            [one] => vec![(one.describe(), choices)],
+            _ => vec![(format!("{} Pokémon and groups", choices.len()), choices)],
         };
     }
     let query = text.to_lowercase();

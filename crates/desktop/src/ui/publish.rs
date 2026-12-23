@@ -285,6 +285,23 @@ pub fn publish(v: &V, run: &Run) -> El {
     }
     if let Some(proposal) = proposal {
         let (changes, accepted) = (proposal.changes, &proposal.draft);
+        // The button comes before the rules, so that a long list cannot hide it.
+        if changes && !published {
+            let what = match &proposal.added[..] {
+                [] => "PvPRank needs a name for each limit and faction.".to_owned(),
+                added => format!("PvPRank needs these team rules: {}", added.join(" ")),
+            };
+            let what = format!("{what} Apply them to your draft before you save the revision.");
+            out.push(note(k, what).color(k.c.warning.fg).max_lines(4));
+            out.push(
+                row().child(
+                    button(k, "adopt", "Apply team rules")
+                        .variant(ButtonVariant::Submit)
+                        .disabled(busy)
+                        .on(|s, _| s.adopt()),
+                ),
+            );
+        }
         let mut card = vec![
             label(k, draft.name.clone()).font(sized(k.ty.small_medium, 14.0, Some(MEDIUM))),
             text(format!("{}  ·  Local simulation", scenario(&draft))),
@@ -292,14 +309,6 @@ pub fn publish(v: &V, run: &Run) -> El {
         card.extend(rule_lines(k, accepted));
         for text in &proposal.notes {
             card.push(note(k, text.clone()).color(k.c.warning.fg).max_lines(4));
-        }
-        if changes {
-            let what = match &proposal.added[..] {
-                [] => "PvPRank needs a name for each limit and faction.".to_owned(),
-                added => format!("PvPRank needs these team rules: {}", added.join(" ")),
-            };
-            let what = format!("{what} Apply them to your draft before you save the revision.");
-            card.push(note(k, what).color(k.c.warning.fg).max_lines(4));
         }
         out.push(
             col()
@@ -310,17 +319,8 @@ pub fn publish(v: &V, run: &Run) -> El {
                 .fill(k.c.layer_01)
                 .children(card),
         );
-        if !published {
-            if changes {
-                out.push(
-                    row().child(
-                        button(k, "adopt", "Apply team rules")
-                            .variant(ButtonVariant::Submit)
-                            .disabled(busy)
-                            .on(|s, _| s.adopt()),
-                    ),
-                );
-            } else if !current {
+        if !published && !changes {
+            if !current {
                 out.push(
                     row().child(
                         button(k, "save-for-publish", "Save revision locally")

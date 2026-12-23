@@ -184,10 +184,16 @@ fn workspace(v: &V) -> El {
         body.push(center().key("notice").children(notice));
     }
     if stale.is_some() {
+        // After an error, a new run of the same rules cannot help.
+        let next = if app.error.is_empty() {
+            " Select Run rankings."
+        } else {
+            ""
+        };
         body.push(
             note(
                 k,
-                "Out of date  ·  The rules changed after this run. Select Run rankings.",
+                format!("Out of date  ·  The rules changed after this run.{next}"),
             )
             .color(k.c.warning.fg)
             .font(sized(k.ty.small, 12.0, Some(MEDIUM))),

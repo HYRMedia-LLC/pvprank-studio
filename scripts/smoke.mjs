@@ -354,6 +354,22 @@ function checkMatchups(base) {
   core.has(`${open.length} of ${opponents.length} open`)
   const nameOf = id => base.report.rows.find(row => row.id === id).name
   assert.equal(core.element("core-open").text, open.map(nameOf).join(", "))
+  // The advice obeys the team rules, and names the rule that a core breaks.
+  const [a, b] = base.report.rows.filter(row => row.types.includes("dark"))
+  const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "dark"), press(3.2, "Enter"), click(3.8, "tabs/segment1")]
+  const ticks = [{ t: 4.2, type: "move", key: "grid-shields", wait_s: 90 }, click(4.6, "grid-tick-" + a.id)]
+  const limits = { roster: { limits: [{ filter: { type: "dark" }, max: 1 }] } }
+  const limited = names => cli(["core", "-", "--names", names, "--top", "12"], JSON.stringify({ ...read("examples/willpower.json"), advanced: limits }))
+  const advice = render("board-rules", [...limit, ...ticks], 5.6)
+  const { partners, brokenRule } = limited(a.id)
+  assert.equal(brokenRule, null)
+  for (const { id } of partners.slice(0, 3)) {
+    assert(!base.report.rows.find(row => row.id === id).types.includes("dark"))
+    assert(advice.element("core-add-" + id), id)
+  }
+  const rule = limited(`${a.id}, ${b.id}`).brokenRule
+  assert.equal(rule, "Dark: at most 1.")
+  render("board-broken", [...limit, ...ticks, click(5, "grid-tick-" + b.id)], 5.8).has("No team can have this core. " + rule)
   const opened = render("board-details", [...board, click(2.3, `cell-0-${second.id}`), { t: 2.7, type: "move", key: "evidence", wait_s: 30 }], 3.6)
   opened.has("vs. #2 " + second.name, `${base.report.matrix[0][1]}  /  ${base.report.matrix[1][0]}`, "0 shields", "2 shields")
 }

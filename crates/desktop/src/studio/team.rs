@@ -220,7 +220,13 @@ impl Studio {
         });
         self.team.open = Some(item);
         self.team.index = 0;
-        set_text(&mut self.team.search, "");
+        // The names without a match stay, and the last comma keeps them a list.
+        let unknown = match self.team_search_is_list() {
+            true => self.team.listed().1,
+            false => vec![],
+        };
+        let rest: String = unknown.iter().map(|name| format!("{name}, ")).collect();
+        set_text(&mut self.team.search, &rest);
     }
 
     /// Removes a choice of the open limit or cost, and the rule with its last choice.
@@ -425,6 +431,21 @@ mod tests {
         assert_eq!((s.editor.draft.advanced.clone(), s.team.open), (None, None));
         s.undo();
         assert_eq!(words(&s), ["Water: at least 1."]);
+    }
+
+    #[test]
+    fn a_pasted_name_without_a_match_stays_in_the_search() {
+        let mut s = studio();
+        s.open_team_item(Some(TeamItem::Cost(0)));
+        set_text(&mut s.team.search, "medicham; zzyzx, machamp");
+        let (choices, unknown) = s.team.listed();
+        assert_eq!(
+            (choices.len(), &unknown[..]),
+            (2, &["zzyzx".to_owned()][..])
+        );
+        s.add_team_choices(&choices);
+        assert_eq!(s.team.search.text, "zzyzx, ");
+        assert_eq!(s.team.listed(), (vec![], unknown));
     }
 
     #[test]

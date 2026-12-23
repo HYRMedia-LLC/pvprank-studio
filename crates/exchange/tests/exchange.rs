@@ -168,7 +168,7 @@ fn a_rulesheet_has_each_rule_in_words() {
         "# Tournament rules for Willpower Six",
         "CP limit 1,500. Level limit 40.",
         "- Allowed types: Dark, Psychic, Fighting. One allowed type is sufficient.",
-        "- Each Pokémon must match this condition: not Legendary.",
+        "- No Legendary.",
         "- Banned: Gardevoir, Zorua, Zoroark. A ban of a regular form also bans its Shadow form.",
         "## Team of six",
         "- The team can cost 6 points.",

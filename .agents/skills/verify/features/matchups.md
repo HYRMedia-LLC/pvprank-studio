@@ -6,6 +6,8 @@ A designer can read the battles between a group and its opponents, and can find 
 
 - `board` checks a cell of the grid.
 - `board-core` checks the open opponents of a core.
+- `board-rules` checks that the advice obeys the team rules.
+- `board-broken` checks a core that breaks a team rule.
 - `board-details` opens a battle from a cell.
 
 ## How to get to it (user POV)
@@ -17,6 +19,8 @@ Open a cup and wait for **Complete**. Select **Matchups**.
 Run `npm test`. The replay compares the grid with `analyze --matrix`, and the open opponents with `core --top 12`.
 
 - `board-core` must show **Best of 2** and the note that a number is not a team win rate.
+- `board-rules` must offer no second Dark Pokémon with **Dark: at most 1**. `core` gives the same partners.
+- `board-broken` must show **No team can have this core. Dark: at most 1.**
 - `board-details` must show the results at 0, 1 and 2 shields.
 
 ## Gotchas

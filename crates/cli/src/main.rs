@@ -12,7 +12,7 @@ use std::{
 };
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze, matchups};
 use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
-use studio_formats::{Draft, eligible, export_pvpoke, import_pvpoke, league};
+use studio_formats::{Draft, Part, eligible, export_pvpoke, import_pvpoke, league};
 use studio_library::{Library, MAX_PROJECT_BYTES};
 use studio_optimizer::{MAX_EDITS, Options, forms_to_keep, optimize_with_report};
 
@@ -65,7 +65,8 @@ enum Operation {
         /// The Studio draft, or - for stdin.
         file: PathBuf,
     },
-    /// Find the opponents that a core of one to three Pokémon does not beat.
+    /// Find the opponents that a core of one to three Pokémon does not beat. The output names a
+    /// team rule that the core breaks, and offers only partners that the team rules permit.
     Core {
         /// The Studio draft, or - for stdin. Its shield count applies.
         file: PathBuf,
@@ -309,6 +310,8 @@ fn run(command: Operation) -> Result<(), String> {
             let core = names.iter().map(row).collect::<Result<Vec<_>, _>>()?;
             let opponents: Vec<_> = (0..rows.len().min(top.into())).collect();
             let all: Vec<_> = (0..rows.len()).collect();
+            let field: Vec<_> = rows.iter().map(|row| row.id.clone()).collect();
+            let rules = Part::new(&draft, &field)?;
             let open = matchups::open(&matrix, &core, &opponents);
             let ids = |forms: &[usize]| -> Vec<_> { forms.iter().map(|&i| &rows[i].id).collect() };
             let results: Vec<_> = opponents
@@ -321,14 +324,14 @@ fn run(command: Operation) -> Result<(), String> {
                     )
                 })
                 .collect();
-            let partners: Vec<_> = matchups::partners(&matrix, &core, &opponents, &all)
+            let partners: Vec<_> = matchups::partners(&matrix, &core, &opponents, &all, &rules)
                 .into_iter()
                 .take(5)
                 .map(|p| json!({"id":rows[p.form].id,"open":ids(&p.open)}))
                 .collect();
             write(
                 &json!({"source":source,"draft":draft,"core":ids(&core),"opponents":results,
-                "open":ids(&open),"partners":partners}),
+                "open":ids(&open),"brokenRule":rules.broken(&core),"partners":partners}),
             )
         }
         Operation::PreparePvprank { file } => {

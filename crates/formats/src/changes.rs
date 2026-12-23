@@ -86,15 +86,11 @@ pub fn changes(before: &Draft, after: &Draft) -> Vec<String> {
         on(before.expand_exceptions()),
         on(after.expand_exceptions()),
     );
-    let condition = |rule: &Option<Filter>| {
-        rule.as_ref()
-            .map_or_else(|| "none".into(), Filter::describe)
+    let conditions = |draft: &Draft| match &draft.conditions()[..] {
+        [] => String::from("none"),
+        lines => lines.join(" "),
     };
-    turned(
-        "Condition",
-        condition(&old.eligibility),
-        condition(&new.eligibility),
-    );
+    turned("Conditions", conditions(before), conditions(after));
 
     let mut listed = |rule: &str, names: Vec<String>| {
         if !names.is_empty() {
@@ -133,8 +129,8 @@ pub fn changes(before: &Draft, after: &Draft) -> Vec<String> {
     }
     let rules = |team: &Option<TeamRules>| team.as_ref().map_or_else(Vec::new, TeamRules::describe);
     for (team, old, new) in [
-        ("Roster", rules(&old.roster), rules(&new.roster)),
-        ("Selected team", rules(&old.selected), rules(&new.selected)),
+        ("Team", rules(&old.roster), rules(&new.roster)),
+        ("Battle team", rules(&old.selected), rules(&new.selected)),
     ] {
         for (what, lines) in [
             ("rule added", without(&new, &old)),
@@ -184,17 +180,17 @@ mod tests {
                 "Level cap: 50 → 40",
                 "Allowed types: Dark, Fighting, Psychic → Dark, Psychic",
                 "Shadow forms: allowed → not allowed",
-                "Condition: none → not Steel",
+                "Conditions: none → No Steel.",
                 "Banned: Gardevoir (Shadow), Muk (Alolan) and its Shadow",
                 "Ban removed: Gardevoir and its Shadow",
                 "Exception added: Swalot (swalotm)",
                 "Moves of Gardevoir: Charm, Triple Axel",
-                "Roster rule added: Use each species one time.",
+                "Team rule added: Use each species one time.",
             ]
         );
         let back = changes(&after, &before);
         assert!(back.contains(&"Moves of Gardevoir: chosen by PvPRank".into()));
-        assert!(back.contains(&"Roster rule removed: Use each species one time.".into()));
+        assert!(back.contains(&"Team rule removed: Use each species one time.".into()));
     }
 
     #[test]
