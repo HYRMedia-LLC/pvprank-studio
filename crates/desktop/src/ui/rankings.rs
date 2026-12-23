@@ -102,7 +102,6 @@ fn listed(run: &Run, role: Role) -> Vec<(&Entry, &Scored)> {
         .map(|row| (row.id.as_str(), row))
         .collect();
     let list = run.report.rankings.list(role).iter();
-    let list = list.filter(|scored| scored.score.is_some());
     list.filter_map(|scored| Some((*rows.get(scored.id.as_str())?, scored)))
         .collect()
 }
@@ -239,7 +238,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
     let mut results: Vec<Ranked> = now
         .iter()
         .enumerate()
-        .map(|(i, (row, scored))| ranked(row, i as i64, scored.score, true))
+        .map(|(i, (row, scored))| ranked(row, i as i64, Some(scored.score), true))
         .collect();
     let placed: HashSet<&str> = now.iter().map(|(row, _)| row.id.as_str()).collect();
     if compare {
@@ -302,20 +301,8 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
             );
         }
         out.push(center().children(line));
-        if placed.is_empty() {
-            let others = Role::ALL
-                .into_iter()
-                .filter(|r| !listed(run, *r).is_empty());
-            let others: Vec<_> = others.map(Role::label).collect();
-            let look = if others.is_empty() {
-                String::new()
-            } else {
-                format!("These lists have scores: {}. ", others.join(", "))
-            };
-            let text = format!(
-                "The PvPRank method gives no {} scores to a cup with so few strong Pokémon. {look}Matchups shows each battle.",
-                role.label()
-            );
+        if let Some(reason) = run.report.rankings.empty(role) {
+            let text = format!("{reason} Matchups shows each battle.");
             out.push(warning(k, text).key("no-ranking"));
         }
         if let Some(text) =

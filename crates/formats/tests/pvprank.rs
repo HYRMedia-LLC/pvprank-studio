@@ -297,6 +297,17 @@ fn publication_completes_the_team_rules_of_the_editor() {
             vec![mega],
         ),
         (
+            serde_json::json!({"uniqueDex": true, "limits": [{"min": 2, "max": 3, "filter": {"tag": "mega"}}]}),
+            vec!["Mega or Primal: at most 3."],
+        ),
+        // Only the shape is different, so the draft stays.
+        (
+            serde_json::json!({"uniqueDex": true, "limits": [
+                {"name": "Night", "max": 1, "filter": {"type": "dark"}}, {"max": 1, "filter": {"tag": "mega"}},
+            ]}),
+            vec![],
+        ),
+        (
             serde_json::json!({"factions": [["dark"], ["psychic"]]}),
             vec![unique, mega],
         ),
@@ -307,6 +318,7 @@ fn publication_completes_the_team_rules_of_the_editor() {
         };
         let proposal = prepare_pvprank(&draft).unwrap();
         assert_eq!(proposal.added, added, "{roster}");
+        assert_eq!(proposal.draft == draft, added.is_empty(), "{roster}");
         let again = prepare_pvprank(&proposal.draft).unwrap();
         assert_eq!(again.draft, proposal.draft);
         assert!(again.added.is_empty());

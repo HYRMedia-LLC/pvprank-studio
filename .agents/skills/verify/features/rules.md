@@ -5,7 +5,10 @@ An organizer can permit or exclude groups of forms, and can limit the combinatio
 ## Sub-features
 
 - `conditions`, `conditions-run` and `conditions-removed` check one condition and its count.
-- `team-limit` checks a limit as a sentence.
+- `conditions-again` checks that the count changes when another rule changes while **Conditions** is open.
+- `small-cup` checks a cup with too few strong forms for an Overall score.
+- `team-limit` checks a limit as a sentence and its number of forms.
+- `publish-team` checks the team rules that **Publish** offers for PvPRank.
 - `level-cap` checks the level select.
 
 ## How to get to it (user POV)
@@ -18,7 +21,10 @@ Run `npm test`. The replay opens Willpower Cup with 334 eligible forms.
 
 - `conditions` must show the number of forms that the CLI command `analyze` gives for the same draft.
 - `conditions-run` must show the same number after a ranking run.
-- `team-limit` must show **Steel: at most 1**.
+- `conditions-again` must show a number and no `…` after a click on **Shadows**.
+- `small-cup` must show no ranks. It must name the lists that have scores.
+- `team-limit` must show **Steel: at most 1** and the number of Steel forms.
+- `publish-team` must show the limit, **Mega or Primal: at most 1**, and **Apply team rules**.
 
 ## Gotchas
 

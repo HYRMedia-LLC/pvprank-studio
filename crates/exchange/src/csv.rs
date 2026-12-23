@@ -46,7 +46,7 @@ pub(super) fn render(
     let gm = studio_formats::snapshot()?;
     let scores = Role::ALL.map(|role| {
         let list = report.rankings.list(role).iter();
-        list.filter_map(|entry| Some((entry.id.as_str(), entry.score?)))
+        list.map(|entry| (entry.id.as_str(), entry.score))
             .collect::<HashMap<_, _>>()
     });
     for (i, row) in report.rows.iter().enumerate() {

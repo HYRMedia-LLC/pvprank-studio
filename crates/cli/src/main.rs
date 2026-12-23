@@ -12,7 +12,7 @@ use std::{
 };
 use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze, matchups};
 use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
-use studio_formats::{Draft, export_pvpoke, import_pvpoke, league};
+use studio_formats::{Draft, eligible, export_pvpoke, import_pvpoke, league};
 use studio_library::{Library, MAX_PROJECT_BYTES};
 use studio_optimizer::{MAX_EDITS, Options, forms_to_keep, optimize_with_report};
 
@@ -367,6 +367,7 @@ fn run(command: Operation) -> Result<(), String> {
             exceptions,
         } => {
             let original = draft(&file)?;
+            eligible(&original)?;
             let list = if exceptions {
                 SpeciesList::Exceptions
             } else {

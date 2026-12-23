@@ -1,4 +1,4 @@
-use studio_analysis::{Report, analyze, shield_balances};
+use studio_analysis::{Report, Role, analyze, compare, shield_balances};
 use studio_formats::{Draft, MoveOverride};
 
 fn rank(report: &Report, id: &str) -> usize {
@@ -124,7 +124,16 @@ fn a_total_of_zero_for_each_form_is_not_a_rank() {
         ..Draft::default()
     };
     let report = analyze(&draft).unwrap();
-    assert!(report.rankings.overall.iter().all(|r| r.score.is_none()));
-    assert!(report.rankings.leads.iter().any(|r| r.score.is_some()));
     assert!(report.rows.iter().all(|r| r.score.is_none()));
+    assert_eq!(report.rank(0), None);
+    let lists = &report.rankings;
+    assert_eq!(lists.place(Role::Overall, "moltres_galarian"), None);
+    assert!(lists.place(Role::Leads, "moltres_galarian").is_some());
+    let reason = lists.empty(Role::Overall).unwrap();
+    assert!(
+        reason.contains("These lists have scores: Leads"),
+        "{reason}"
+    );
+    assert_eq!(lists.empty(Role::Leads), None);
+    assert!(compare(&report, &report).is_empty());
 }

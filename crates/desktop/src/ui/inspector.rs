@@ -68,7 +68,7 @@ fn move_row(k: &Kit, key: String, i: usize, entry: &Entry, weight: f32) -> El {
 fn scores(k: &Kit, run: &Run, entry: &Entry, role: Role) -> El {
     let cell = |r: Role| {
         let score = run.report.rankings.place(r, &entry.id);
-        let score = score.and_then(|(_, score)| score);
+        let score = score.map(|(_, score)| score);
         let color = if r == role {
             k.c.text_accent
         } else {

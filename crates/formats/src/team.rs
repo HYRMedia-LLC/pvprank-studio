@@ -186,6 +186,19 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
             ));
         }
     }
+    for (i, limit) in rules.limits.iter().enumerate() {
+        let least = limit.min.unwrap_or(0);
+        let same = |other: &super::Limit| any(&other.filter) == any(&limit.filter);
+        let mut others = rules.limits.iter().enumerate().filter(|(j, _)| *j != i);
+        let clash =
+            others.find_map(|(_, other)| other.max.filter(|max| same(other) && *max < least));
+        if let Some(max) = clash {
+            survey.problems.push(format!(
+                "{}: the team needs {least}, but another limit permits {max}.",
+                limit.filter.describe()
+            ));
+        }
+    }
     for p in &field {
         match rules.points.iter().position(|r| r.filter.matches(gm, p)) {
             Some(i) => survey.points[i] += 1,
@@ -223,7 +236,7 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use serde_json::{Value, json};
 
     fn cost(n: f64) -> PointValue {
         n.try_into().unwrap()
@@ -321,7 +334,30 @@ mod tests {
     }
 
     #[test]
+    fn two_limits_of_one_group_must_agree() {
+        let source = draft(json!({"limits": [
+            {"min": 2, "max": 3, "filter": {"type": "water"}},
+            {"max": 1, "filter": {"or": [{"type": "water"}]}}
+        ]}));
+        assert_eq!(
+            survey(&source, Team::Six).unwrap().problems,
+            ["Water: the team needs 2, but another limit permits 1."]
+        );
+    }
+
+    #[test]
     fn a_search_result_depends_on_the_minimum_limits() {
+        let selected = |six: Value, three: Value| -> Draft {
+            Draft {
+                advanced: serde_json::from_value(json!({"roster": six, "selected": three}))
+                    .unwrap(),
+                ..Draft::default()
+            }
+        };
+        let pair = json!({"limits": [{"min": 2, "filter": {"baseForm": "machamp"}}]});
+        let unique = selected(json!({"uniqueDex": true}), pair.clone());
+        assert!(!selected(json!({}), pair).same_search(&unique));
+
         let limits = |min: Option<u8>, budget: u8| {
             draft(
                 json!({"budget": budget, "limits": [{"min": min, "max": 6, "filter": {"type": "water"}}]}),

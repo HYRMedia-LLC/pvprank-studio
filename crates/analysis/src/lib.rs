@@ -188,7 +188,7 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
         .overall
         .iter()
         .enumerate()
-        .map(|(i, entry)| (entry.id.as_str(), (i, entry.score)))
+        .map(|(i, entry)| (entry.id.as_str(), (i, Some(entry.score))))
         .collect();
     let rank = |id: &String| scores.get(id.as_str()).map(|(rank, _)| *rank);
     let mut order: Vec<_> = (0..battles.ids.len()).collect();

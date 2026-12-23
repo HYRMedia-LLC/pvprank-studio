@@ -48,11 +48,11 @@ impl Role {
 #[derive(Clone, Debug, PartialEq, Serialize)]
 pub struct Scored {
     pub id: String,
-    /// The method gives no score if no opponent counts, for example in a very small cup.
-    pub score: Option<f64>,
+    pub score: f64,
 }
 
-/// The seven official lists. The order of a list gives the ranks.
+/// The seven official lists. The order of a list gives the ranks. A form without a score has no
+/// place in a list.
 #[derive(Clone, Debug, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Rankings {
@@ -83,20 +83,41 @@ impl Rankings {
 
 impl Rankings {
     /// The rank from 1 and the score of a form in one list.
-    pub fn place(&self, role: Role, id: &str) -> Option<(usize, Option<f64>)> {
+    pub fn place(&self, role: Role, id: &str) -> Option<(usize, f64)> {
         let list = self.list(role);
         let i = list.iter().position(|entry| entry.id == id)?;
         Some((i + 1, list[i].score))
     }
+
+    /// The reason that the list of `role` is empty.
+    pub fn empty(&self, role: Role) -> Option<String> {
+        if !self.list(role).is_empty() {
+            return None;
+        }
+        let full = Role::ALL.into_iter().filter(|r| !self.list(*r).is_empty());
+        let full: Vec<_> = full.map(Role::label).collect();
+        let mut text = format!(
+            "The PvPRank method gives no {} scores to a cup with so few strong Pokémon.",
+            role.label()
+        );
+        if !full.is_empty() {
+            text += &format!(" These lists have scores: {}.", full.join(", "));
+        }
+        Some(text)
+    }
 }
 
-fn scored<'a>(list: impl IntoIterator<Item = (&'a String, Option<f64>)>) -> Vec<Scored> {
-    list.into_iter()
-        .map(|(id, score)| Scored {
-            id: id.clone(),
-            score,
-        })
-        .collect()
+/// The method combines the role scores into a total. In a small cup, a role without a score makes
+/// each total zero, and the order is then the order of the names. That is not a ranking.
+fn totals(entries: &[ranker::OverallEntry]) -> Vec<Scored> {
+    if entries.iter().all(|e| e.score == 0.0) {
+        return vec![];
+    }
+    let scored = |e: &ranker::OverallEntry| Scored {
+        id: e.species_id.clone(),
+        score: e.score,
+    };
+    entries.iter().map(scored).collect()
 }
 
 pub(super) fn rankings(gm: &GameMaster, draft: &Draft) -> Result<Rankings, String> {
@@ -123,26 +144,22 @@ pub(super) fn rankings(gm: &GameMaster, draft: &Draft) -> Result<Rankings, Strin
     let role = |slug: &str| {
         let entries = run.scenarios.iter().find(|s| s.slug == slug);
         let entries: &[RankEntry] = entries.map_or(&[], |s| &s.entries);
-        scored(entries.iter().map(|e| (&e.species_id, e.score)))
-    };
-    // The method combines the role scores. In a small cup, a role without a score makes each total
-    // zero, and the order is then the order of the names. That is not a ranking.
-    let total = |entries: &[ranker::OverallEntry]| {
-        let none = entries.iter().all(|e| e.score == 0.0);
-        scored(
-            entries
-                .iter()
-                .map(|e| (&e.species_id, (!none).then_some(e.score))),
-        )
+        let scored = |e: &RankEntry| {
+            Some(Scored {
+                id: e.species_id.clone(),
+                score: e.score?,
+            })
+        };
+        entries.iter().filter_map(scored).collect()
     };
     Ok(Rankings {
         cup,
-        overall: total(&overall.overall),
+        overall: totals(&overall.overall),
         leads: role("leads"),
         closers: role("closers"),
         switches: role("switches"),
         chargers: role("chargers"),
         attackers: role("attackers"),
-        consistency: total(&overall.consistency),
+        consistency: totals(&overall.consistency),
     })
 }

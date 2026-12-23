@@ -8,7 +8,7 @@ mod import;
 pub use community::{Community, community};
 pub use import::{Import, read_import};
 use std::{collections::BTreeSet, fmt::Write};
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze};
+use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, Role, analyze};
 use studio_formats::{
     Draft, PVPOKE_LICENSE, PVPOKE_SOURCE, TeamRules, eligible, form_name, snapshot, thousands,
 };
@@ -122,14 +122,17 @@ fn summary(draft: &Draft, report: &Report) -> String {
     let mut text = format!(
         "## Official ranking\n\n\
         This is {source}. It combines leads, closers, switches, chargers, attackers and consistency. \
-        It has {} of the {} eligible forms. The official method leaves the others out.\n\n\
-        Rank | Pokémon | Moves | Overall score\n---: | --- | --- | ---:\n",
+        It has {} of the {} eligible forms. The official method leaves the others out.\n\n",
         report.rankings.overall.len(),
         report.rows.len(),
     );
+    match report.rankings.empty(Role::Overall) {
+        Some(reason) => writeln!(text, "{reason}").unwrap(),
+        None => text += "Rank | Pokémon | Moves | Overall score\n---: | --- | --- | ---:\n",
+    }
     let ranked = report.rows.iter().zip(&report.rankings.overall);
     for (rank, (row, entry)) in (1..=10).zip(ranked) {
-        let score = entry.score.map_or("none".into(), |s| s.to_string());
+        let score = entry.score;
         writeln!(
             text,
             "{rank} | {} | {} | {score}",

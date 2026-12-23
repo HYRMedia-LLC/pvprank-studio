@@ -391,8 +391,14 @@ impl Draft {
                 let rules = team.rules(draft);
                 let minimums = rules.limits.into_iter().filter(|l| l.min.is_some());
                 let needs: Vec<_> = minimums.map(|l| (l.filter, l.min)).collect();
-                (rules.unique_dex && !needs.is_empty(), needs)
+                (rules.unique_dex, needs)
             })
+        };
+        // Without a minimum, the rule for species does not change the search.
+        let limits = |draft: &Self| {
+            let limits = limits(draft);
+            let some = limits.iter().any(|(_, needs)| !needs.is_empty());
+            some.then_some(limits)
         };
         self.same_results(other) && limits(self) == limits(other)
     }
@@ -414,9 +420,15 @@ pub fn roster_needs(draft: &Draft, ids: &[String]) -> Result<Vec<Need>, String> 
     let Some(advanced) = &draft.advanced else {
         return Ok(needs);
     };
-    let unique_dex = advanced.roster.as_ref().is_some_and(|r| r.unique_dex);
+    let six = advanced.roster.as_ref().is_some_and(|r| r.unique_dex);
     let rules = [&advanced.roster, &advanced.selected].into_iter().flatten();
-    for limit in rules.flat_map(|r| &r.limits) {
+    // The selected three are a part of the six, so the rule of the six applies to them too.
+    let limits = rules.flat_map(|r| {
+        r.limits
+            .iter()
+            .map(move |limit| (limit, six || r.unique_dex))
+    });
+    for (limit, unique_dex) in limits {
         let forms = ids.iter().zip(&team).enumerate();
         needs.push(Need {
             forms: forms

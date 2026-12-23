@@ -111,6 +111,9 @@ impl Pool {
     }
 }
 
+/// The name of the Mega limit, which PvPRank writes as a number.
+const MEGA: &str = "Mega or Primal";
+
 /// The longest name of a team rule.
 const NAME: usize = 40;
 
@@ -136,7 +139,7 @@ impl Team {
         let mut roster = TeamRules {
             unique_dex: true,
             limits: vec![Limit {
-                name: Some("Mega or Primal".into()),
+                name: Some(MEGA.into()),
                 filter: Filter::Tag("mega".into()),
                 min: None,
                 max: Some(self.max_megas.unwrap_or(1)),
@@ -266,45 +269,70 @@ fn public_pool(filter: &Filter) -> Result<Value, String> {
     Ok(json!({"kind":kind.ok_or_else(unsupported)?, "values":values}))
 }
 
-fn is_mega(filter: &Filter) -> bool {
-    matches!(any(filter), [Filter::Tag(tag)] if tag == "mega")
-}
-
-/// `team` as PvPRank writes it: each limit has a name and a maximum, each faction has a name, and
-/// the Mega limit is first. PvPRank always has that limit, and one form of each species. These two
-/// rules are the only ones that this adds.
-fn pvprank_rules(team: &TeamRules) -> TeamRules {
+/// `team` in the shape that PvPRank writes. Each group is a list, and the Mega limit is first. The
+/// meaning stays the same.
+fn in_shape(team: &TeamRules) -> TeamRules {
     let mut team = team.clone();
-    team.unique_dex = true;
     team.floor = team.budget.and(Some(team.floor.unwrap_or_default()));
-    if team.faction_names.is_empty() {
-        let names = 1..=team.factions.len();
-        team.faction_names = names.map(|n| n.to_string()).collect();
-    }
-    let mega = |limit: &Limit| is_mega(&limit.filter) && limit.min.is_none();
-    let mega = match team.limits.iter().position(mega) {
-        Some(at) => team.limits.remove(at).max,
-        None => Some(1),
-    };
+    let mega = |limit: &Limit| is_mega_group(&limit.filter) && limit.min.is_none();
+    let mega = team.limits.iter().position(mega);
+    let mega = mega.map(|at| team.limits.remove(at));
     for limit in &mut team.limits {
-        let group = limit.filter.describe();
-        let name = limit.name.take();
-        limit.name = name.or_else(|| Some(group.chars().take(NAME).collect()));
-        limit.max = limit.max.or(Some(team::Team::Six.size()));
         limit.filter = Filter::Or(any(&limit.filter).to_vec());
     }
     for rule in &mut team.points {
         rule.filter = Filter::Or(any(&rule.filter).to_vec());
     }
-    team.limits.insert(
-        0,
-        Limit {
-            name: Some("Mega or Primal".into()),
-            filter: Filter::Tag("mega".into()),
-            min: None,
-            max: mega,
-        },
-    );
+    if let Some(Limit { name, max, .. }) = mega {
+        let name = name.unwrap_or_else(|| MEGA.into());
+        team.limits.insert(0, mega_limit(name, max));
+    }
+    team
+}
+
+fn is_mega_group(filter: &Filter) -> bool {
+    matches!(any(filter), [Filter::Tag(tag)] if tag == "mega")
+}
+
+fn mega_limit(name: String, max: Option<u8>) -> Limit {
+    Limit {
+        name: Some(name),
+        filter: Filter::Tag("mega".into()),
+        min: None,
+        max,
+    }
+}
+
+/// `team` with what PvPRank needs: a name and a maximum for each limit, and a name for each faction.
+/// PvPRank always has a Mega limit and one form of each species. These two rules are the only ones
+/// that this adds.
+fn pvprank_rules(team: &TeamRules) -> TeamRules {
+    let mut team = in_shape(team);
+    team.unique_dex = true;
+    if team.faction_names.is_empty() {
+        let names = 1..=team.factions.len();
+        team.faction_names = names.map(|n| n.to_string()).collect();
+    }
+    let is_mega = |limit: &Limit| limit.filter == Filter::Tag("mega".into());
+    let mega = team.limits.iter().position(is_mega);
+    let mega = mega.map(|at| team.limits.remove(at));
+    // A Mega limit with a minimum stays in the list, and gives its maximum.
+    let least = |limit: &&Limit| is_mega_group(&limit.filter);
+    let mega = mega.as_ref().or_else(|| team.limits.iter().find(least));
+    let size = team::Team::Six.size();
+    let max = Some(mega.map_or(1, |limit| limit.max.unwrap_or(size)));
+    for (i, limit) in team.limits.iter_mut().enumerate() {
+        let group = limit.filter.describe();
+        let short = group.chars().count() <= NAME;
+        let name = if short {
+            group
+        } else {
+            format!("Limit {}", i + 1)
+        };
+        limit.name.get_or_insert(name);
+        limit.max = limit.max.or(Some(size));
+    }
+    team.limits.insert(0, mega_limit(MEGA.into(), max));
     team
 }
 
@@ -434,7 +462,9 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     let mut added = theirs.describe();
     added.retain(|line| !before.contains(line));
     let mut proposal = draft.clone();
-    proposal.advanced.get_or_insert_default().roster = Some(theirs);
+    if in_shape(&team::Team::Six.rules(draft)) != theirs {
+        proposal.advanced.get_or_insert_default().roster = Some(theirs);
+    }
     Ok(Proposal {
         draft: proposal,
         format,

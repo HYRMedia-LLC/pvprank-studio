@@ -169,6 +169,8 @@ function checkQuickAdd() {
   assert.equal(groups.bans.length, 110)
   assert.equal(groups.bans.at(-1), "machamp_shadow")
   assert.throws(() => cli(["quick-add", willpower, "--names", "Lugia, Giratina"]), /Giratina \(Altered\), Giratina \(Origin\)/)
+  const unknown = JSON.stringify({ ...JSON.parse(readFileSync(willpower)), bans: ["nosuch"] })
+  assert.throws(() => cli(["quick-add", "-", "--top", "1"], unknown), /Unknown form 'nosuch'/)
   assert.equal(cli(["history"]).length, 0)
 }
 
