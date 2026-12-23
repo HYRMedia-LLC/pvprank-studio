@@ -173,7 +173,9 @@ mod tests {
                 .unwrap(),
             ..Draft::default()
         };
-        let ids = ["machamp", "medicham", "umbreon"].map(String::from);
+        let ids = ["machamp", "medicham", "umbreon", "azumarill", "skarmory"];
+        let ids = [&ids[..], &["swampert", "charizard"]].concat();
+        let ids: Vec<_> = ids.into_iter().map(String::from).collect();
         let rules = Part::new(&draft, &ids).unwrap();
         // Each form beats the next one.
         let matrix = vec![

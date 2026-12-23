@@ -554,7 +554,7 @@ impl Grid<'_> {
             return self.panel(out);
         }
         if let Some(rule) = app.board.rules.broken(&self.core) {
-            let words = format!("No team can have this core. {rule}");
+            let words = format!("No full team can have this core. {rule}");
             out.push(
                 note(k, words)
                     .key("core-broken")

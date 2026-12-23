@@ -3,7 +3,73 @@
 use super::roster::{fits, over};
 use super::{Draft, eligibility, snapshot, team::Team};
 use pvpoke_rust::damage::Type;
-use std::collections::HashSet;
+use pvpoke_rust::pokemon::Pokemon;
+use std::cell::RefCell;
+use std::collections::{BTreeSet, HashSet};
+use std::rc::Rc;
+
+/// A search for forms that share no type. It does not use the rule for species.
+#[derive(Default)]
+pub(crate) struct Apart {
+    /// The types of each form, with one bit for each type.
+    forms: Vec<u32>,
+    sets: BTreeSet<u32>,
+    /// The types that no member uses and the open places of each search without a result.
+    failed: RefCell<HashSet<(u32, usize)>>,
+}
+
+impl Apart {
+    pub fn new(forms: impl Iterator<Item = [Type; 2]>) -> Self {
+        let bit = |t: &Type| Type::ALL.iter().position(|other| other == t);
+        let set = |types: [Type; 2]| {
+            let real = types.iter().filter(|t| **t != Type::None);
+            real.filter_map(bit).fold(0, |set, i| set | 1 << i)
+        };
+        let forms: Vec<u32> = forms.map(set).collect();
+        Self {
+            sets: forms.iter().copied().collect(),
+            forms,
+            failed: RefCell::default(),
+        }
+    }
+
+    /// Whether a team of `size` with all of `members` can have no shared type.
+    pub fn fits(&self, members: &[usize], size: usize) -> bool {
+        let mut used = 0;
+        for i in members {
+            if used & self.forms[*i] != 0 {
+                return false;
+            }
+            used |= self.forms[*i];
+        }
+        let all = self.sets.iter().fold(0, |all, set| all | set);
+        self.fill(all & !used, size.saturating_sub(members.len()))
+    }
+
+    fn fill(&self, free: u32, places: usize) -> bool {
+        if places == 0 {
+            return true;
+        }
+        if free == 0 || self.failed.borrow().contains(&(free, places)) {
+            return false;
+        }
+        let first = free.isolate_lowest_one();
+        // A form that has only the first type uses the least. Without one, try each partner, or no
+        // form with this type.
+        let found = if self.sets.contains(&first) {
+            self.fill(free & !first, places - 1)
+        } else {
+            let mut sets = self.sets.iter();
+            sets.any(|set| {
+                set & first != 0 && set & !free == 0 && self.fill(free & !set, places - 1)
+            }) || self.fill(free & !first, places)
+        };
+        if !found {
+            self.failed.borrow_mut().insert((free, places));
+        }
+        found
+    }
+}
 
 /// One rule, as the forms of a cup that go against it and the number that a team can have.
 enum Test {
@@ -11,6 +77,10 @@ enum Test {
     Marked {
         marks: Vec<bool>,
         most: usize,
+        /// The forms of a team without a mark, and the group of each. A team has one form of a group.
+        plain: HashSet<usize>,
+        /// The groups in which each form has a mark.
+        marked: HashSet<usize>,
     },
     /// The members fit one of the lists.
     OneOf(Vec<Vec<bool>>),
@@ -20,21 +90,25 @@ enum Test {
         costs: Vec<f64>,
         order: Vec<usize>,
         budget: f64,
-        size: usize,
-        /// A team can have one form of each species.
-        species: bool,
     },
-    Species,
-    Types,
+    /// The cup has enough species, or not.
+    Species(bool),
+    Types(Apart),
+}
+
+/// A rule of one team.
+struct Rule {
+    words: String,
+    size: usize,
+    /// The group of each form. A team can have one form of each group.
+    groups: Rc<Vec<usize>>,
+    test: Test,
 }
 
 /// The team rules of a draft for the forms of its cup.
 #[derive(Default)]
 pub struct Part {
-    dex: Vec<u32>,
-    types: Vec<[Type; 2]>,
-    /// Each rule in words, and its test.
-    rules: Vec<(String, Test)>,
+    rules: Vec<Rule>,
 }
 
 impl Part {
@@ -49,48 +123,70 @@ impl Part {
             .iter()
             .map(|id| eligibility::build(gm, draft, id))
             .collect::<Result<Vec<_>, _>>()?;
-        let mut part = Self {
-            dex: forms.iter().map(|p| p.data.dex as u32).collect(),
-            types: forms.iter().map(|p| p.data.types).collect(),
-            rules: vec![],
-        };
+        let mut part = Self::default();
         let species = teams[0].1.unique_dex;
         for (team, rules) in teams {
             let size = usize::from(team.size());
+            // The three are a part of the six.
+            let one = species || rules.unique_dex;
+            let group = |(i, p): (usize, &Pokemon<'_>)| if one { p.data.dex as usize } else { i };
+            let groups = Rc::new(forms.iter().enumerate().map(group).collect::<Vec<_>>());
+            let count = |marks: &[bool]| {
+                let marked = groups.iter().zip(marks).filter(|(_, mark)| **mark);
+                marked.map(|(group, _)| *group).collect::<HashSet<_>>()
+            };
             let mut add = |words: String, test| {
                 let words = match team {
                     Team::Six => words,
                     Team::Three => format!("In battle: {words}"),
                 };
-                part.rules.push((words, test));
+                let groups = groups.clone();
+                part.rules.push(Rule {
+                    words,
+                    size,
+                    groups,
+                    test,
+                });
             };
             if rules.unique_dex {
-                add("Use each species one time.".into(), Test::Species);
+                let enough = count(&vec![true; forms.len()]).len() >= size;
+                add("Use each species one time.".into(), Test::Species(enough));
             }
             if rules.no_shared_types {
-                add("No two Pokémon can share a type.".into(), Test::Types);
+                let types = Apart::new(forms.iter().map(|p| p.data.types));
+                add(
+                    "No two Pokémon can share a type.".into(),
+                    Test::Types(types),
+                );
             }
+            let at_most = |marks: Vec<bool>, most| {
+                let plain = count(&marks.iter().map(|mark| !mark).collect::<Vec<_>>());
+                let marked = &count(&marks) - &plain;
+                Test::Marked {
+                    marks,
+                    most,
+                    plain,
+                    marked,
+                }
+            };
             for limit in &rules.limits {
                 let marks: Vec<_> = forms.iter().map(|p| limit.filter.matches(gm, p)).collect();
                 if let Some(min) = limit.min {
                     let marks = marks.iter().map(|mark| !mark).collect();
                     let most = size.saturating_sub(min.into());
-                    add(limit.describe(), Test::Marked { marks, most });
+                    add(limit.describe(), at_most(marks, most));
                 }
                 if let Some(max) = limit.max {
-                    let most = max.into();
-                    add(limit.describe(), Test::Marked { marks, most });
+                    add(limit.describe(), at_most(marks, max.into()));
                 }
             }
             if !rules.factions.is_empty() {
-                let fits = |types: &Vec<String>| forms.iter().map(|p| fits(types, p)).collect();
-                // A faction that cannot fill a team is not an option.
-                let one = species || rules.unique_dex;
-                let key = |i: usize| if one { part.dex[i] as usize } else { i };
-                let fills = |marks: &Vec<bool>| {
-                    let marked = (0..marks.len()).filter(|i| marks[*i]);
-                    marked.map(key).collect::<HashSet<_>>().len() >= size
+                let fits = |types: &Vec<String>| {
+                    let marks = forms.iter().map(|p| fits(types, p));
+                    marks.collect::<Vec<_>>()
                 };
+                // A faction that cannot fill a team is not an option.
+                let fills = |marks: &Vec<bool>| count(marks).len() >= size;
                 let lists = rules.factions.iter().map(fits).filter(fills).collect();
                 add(
                     "The whole team must fit one faction.".into(),
@@ -102,63 +198,68 @@ impl Part {
                 let mut order: Vec<_> = (0..costs.len()).collect();
                 order.sort_by(|a, b| costs[*a].total_cmp(&costs[*b]));
                 let words = format!("The team can cost {}.", super::points(budget));
-                let test = Test::Cost {
-                    costs,
-                    order,
-                    budget: budget.value(),
-                    size,
-                    // The three are a part of the six.
-                    species: species || rules.unique_dex,
-                };
-                add(words, test);
+                let budget = budget.value();
+                add(
+                    words,
+                    Test::Cost {
+                        costs,
+                        order,
+                        budget,
+                    },
+                );
             }
         }
         Ok(part)
     }
 
-    fn one_species(&self, a: usize, b: usize) -> bool {
-        self.dex[a] > 0 && self.dex[a] == self.dex[b]
-    }
-
     /// A rule that no team with all of `members` can obey, in words. A member is a position in the
     /// forms of the cup. Each rule is tested alone.
     pub fn broken(&self, members: &[usize]) -> Option<&str> {
-        let pair = |clash: &dyn Fn(usize, usize) -> bool| {
-            let mut later = members.iter().enumerate();
-            later.any(|(i, a)| members[..i].iter().any(|b| clash(*a, *b)))
-        };
-        let breaks = |test: &Test| match test {
-            Test::Marked { marks, most } => members.iter().filter(|i| marks[**i]).count() > *most,
+        let mut rules = self.rules.iter();
+        let rule = rules.find(|rule| rule.breaks(members));
+        rule.map(|rule| rule.words.as_str())
+    }
+}
+
+impl Rule {
+    fn breaks(&self, members: &[usize]) -> bool {
+        let used: HashSet<_> = members.iter().map(|i| self.groups[*i]).collect();
+        let open = self.size.saturating_sub(members.len());
+        match &self.test {
+            Test::Marked {
+                marks,
+                most,
+                plain,
+                marked,
+            } => {
+                let now = members.iter().filter(|i| marks[**i]).count();
+                let left = |of: &HashSet<usize>| {
+                    of.len() - used.iter().filter(|group| of.contains(group)).count()
+                };
+                now > *most || left(plain) + left(marked).min(most - now) < open
+            }
             Test::OneOf(lists) => !lists.iter().any(|fits| members.iter().all(|i| fits[*i])),
             Test::Cost {
                 costs,
                 order,
                 budget,
-                size,
-                species,
             } => {
-                let mut team = members.to_vec();
+                let mut cost: f64 = members.iter().map(|i| costs[*i]).sum();
+                let (mut used, mut open) = (used, open);
                 for form in order {
-                    if team.len() >= *size {
+                    if open == 0 {
                         break;
                     }
-                    let same = |i: &usize| i == form || *species && self.one_species(*i, *form);
-                    if !team.iter().any(same) {
-                        team.push(*form);
+                    if used.insert(self.groups[*form]) {
+                        cost += costs[*form];
+                        open -= 1;
                     }
                 }
-                over(team.iter().map(|i| costs[*i]).sum(), *budget)
+                over(cost, *budget)
             }
-            Test::Species => pair(&|a, b| self.one_species(a, b)),
-            Test::Types => pair(&|a, b| {
-                let mut own = self.types[a].iter();
-                own.any(|t| *t != Type::None && self.types[b].contains(t))
-            }),
-        };
-        let mut rules = self.rules.iter();
-        rules
-            .find(|(_, test)| breaks(test))
-            .map(|(words, _)| words.as_str())
+            Test::Species(enough) => !enough || used.len() < members.len(),
+            Test::Types(types) => !types.fits(members, self.size),
+        }
     }
 }
 
@@ -204,7 +305,8 @@ mod tests {
             broken(types.clone(), &[0, 4, 2]).unwrap(),
             "In battle: No two Pokémon can share a type."
         );
-        assert_eq!(broken(types, &[0, 4]), None);
+        // Each form has the Fire or the Fighting type, so these two leave none for a third.
+        assert!(broken(types, &[0, 4]).is_some());
         let limit = |limit| six(json!({"limits": [limit]}));
         let most = limit(json!({"max": 1, "filter": {"type": "fighting"}}));
         assert_eq!(
@@ -212,6 +314,9 @@ mod tests {
             "Fighting: at most 1."
         );
         assert_eq!(broken(most, &[0, 4]), None);
+        // This cup has few forms that are not Fire, and a team can have one that is.
+        let one = limit(json!({"max": 1, "filter": {"not": {"type": "electric"}}}));
+        assert!(broken(one, &[5]).is_some());
         // Four places for other types remain, and each member can use one.
         let least = json!({"min": 2, "filter": {"type": "fire"}});
         assert_eq!(broken(limit(least.clone()), &[0, 2, 3]), None);

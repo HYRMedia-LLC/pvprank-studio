@@ -5,7 +5,8 @@ use std::sync::Arc;
 use studio_analysis::Report;
 use studio_analysis::matchups::{ratings, totals};
 
-use studio_formats::{Advanced, Need, Part, roster_needs};
+use studio_formats::team::problems;
+use studio_formats::{Advanced, Part};
 
 use super::cup::compute;
 use super::quick_add::{Names, one_line};
@@ -59,8 +60,8 @@ pub struct Board {
     loading: bool,
     /// The team rules for the forms of the run.
     pub rules: Part,
-    /// No roster of the forms of the run can be legal.
-    pub no_roster: bool,
+    /// Why no team of the forms of the run can be legal.
+    pub no_team: Option<String>,
     /// What `rules` comes from. A member of a core is a row of this report.
     ruled: Option<(Arc<Report>, Option<Advanced>)>,
 }
@@ -82,7 +83,7 @@ impl Default for Board {
             report: None,
             loading: false,
             rules: Part::default(),
-            no_roster: false,
+            no_team: None,
             ruled: None,
         }
     }
@@ -287,8 +288,8 @@ impl Studio {
             let draft = run.draft.clone().with_team_rules(&self.editor.draft);
             let ids: Vec<_> = run.report.rows.iter().map(|row| row.id.clone()).collect();
             let rules = Part::new(&draft, &ids);
-            let needs = roster_needs(&draft, &ids);
-            self.board.no_roster = needs.is_ok_and(|needs| !needs.iter().all(Need::met));
+            let problems = problems(&draft, &ids).unwrap_or_default();
+            self.board.no_team = problems.into_iter().next();
             self.board.ruled = Some((run.report.clone(), advanced.clone()));
             self.board.rules = rules.unwrap_or_else(|e| {
                 self.error = e;
@@ -408,7 +409,7 @@ mod tests {
         });
         follow(&mut s, Tab::Rankings);
         follow(&mut s, Tab::Matchups);
-        assert!(!s.board.no_roster);
+        assert_eq!(s.board.no_team, None);
         let rows = s.run.as_ref().unwrap().report.rows.len();
         let dark = dark(&s);
         for i in (0..rows).filter(|i| *i != dark[0]) {
@@ -422,14 +423,17 @@ mod tests {
         let mut s = with_run();
         s.tab = Tab::Balance;
         s.follow_board();
-        assert!(!s.board.no_roster);
+        assert_eq!(s.board.no_team, None);
         let limit = serde_json::json!({"filter": {"baseForm": "machamp"}, "min": 2});
         s.editor.draft.advanced = serde_json::from_value(
             serde_json::json!({"roster": {"uniqueDex": true, "limits": [limit]}}),
         )
         .unwrap();
         s.follow_board();
-        assert!(s.board.no_roster);
+        assert_eq!(
+            s.board.no_team.as_deref(),
+            Some("Machamp and its Shadow: the team needs 2, but the cup has 1.")
+        );
     }
 
     #[test]

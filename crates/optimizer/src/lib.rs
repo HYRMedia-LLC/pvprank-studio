@@ -4,7 +4,8 @@ use serde::Serialize;
 use std::{cmp::Ordering, collections::HashSet, panic::resume_unwind, thread};
 use studio_analysis::{Balance, Battles, Field, Report, analyze};
 use studio_formats::quick_add::{NameResult, match_names};
-use studio_formats::{Draft, Need, eligible, official_cup, roster_needs, snapshot};
+use studio_formats::team::problems;
+use studio_formats::{Draft, eligible, official_cup, roster_needs, snapshot};
 
 /// More changes than this make a different cup.
 pub const MAX_EDITS: usize = 10;
@@ -529,7 +530,7 @@ pub fn optimize_until(
         trials: vec![],
     };
     let inside = eligible(draft)?;
-    if !roster_needs(draft, &inside)?.iter().all(Need::met) {
+    if !problems(draft, &inside)?.is_empty() {
         search.stop = Stop::NoRoster;
         return Ok((base, search));
     }
@@ -658,6 +659,16 @@ mod tests {
             }),
             ..Default::default()
         }
+    }
+
+    /// A small field in which a team uses each species one time.
+    fn unique(ids: &[&str]) -> Draft {
+        let mut draft = small_field(ids);
+        draft.advanced.as_mut().unwrap().roster = Some(TeamRules {
+            unique_dex: true,
+            ..Default::default()
+        });
+        draft
     }
 
     fn nightfall() -> Draft {
@@ -817,13 +828,14 @@ mod tests {
     #[test]
     fn a_result_always_leaves_a_legal_roster() {
         let ids = ["murkrow", "drapion", "bulbasaur", "lugia", "mew", "pichu"];
-        // The Shadow form is not a sixth species.
+        // The Shadow form is a sixth Pokémon, but not a sixth species.
         let five = [&ids[..5], &["murkrow_shadow"]].concat();
-        let (_, small) = optimize(&small_field(&five));
+        assert_ne!(optimize(&small_field(&five)).1.stop, Stop::NoRoster);
+        let (_, small) = optimize(&unique(&five));
         assert_eq!(small.stop, Stop::NoRoster);
         assert!(small.trials.is_empty());
         // Each ban leaves five species.
-        let (_, stalled) = optimize(&small_field(&ids));
+        let (_, stalled) = optimize(&unique(&ids));
         assert_eq!((stalled.stop, stalled.tested), (Stop::NoImprovement, 0));
         assert!(!stalled.improved && stalled.trials.is_empty());
 
@@ -953,7 +965,7 @@ mod tests {
             "slowbro",
             "braviary_hisuian",
         ];
-        let (_, search) = optimize(&small_field(&ids));
+        let (_, search) = optimize(&unique(&ids));
         assert_eq!(search.stop, Stop::NoImprovement);
         assert!(search.tested > 0);
         assert!(!search.improved && search.trials.is_empty());

@@ -334,11 +334,11 @@ function checkRules(report) {
   small.has("Complete", "14 eligible forms have no rank")
   assert(small.element("no-ranking").text.includes("These lists have scores: Leads"))
   // Three forms can meet each balance target, but they cannot make a roster of six.
-  const roster = render("no-roster", [
+  const team = render("no-team", [
     open, click(2, "condition-search"), type(2.2, "paldean"), click(3, "only-paldean"), click(3.6, "run"), awaitField(4, 3),
     click(4.4, "tabs/segment2")
   ], 5.4)
-  assert(roster.element("no-roster").text.startsWith("This cup has no legal roster."))
+  assert.equal(team.element("no-team").text, "This cup has no legal team. The team needs 6 Pokémon, but the cup has 3. Change the rules first.")
   const separate = render("no-separate-types", [click(1.5, "edit-team"), click(2, "no-shared-types")], 3.4)
   assert.equal(separate.element("team-problem-0").text, "⚠  The cup does not have 6 Pokémon without a shared type.")
   const limit = [click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter")]
@@ -378,7 +378,7 @@ function checkMatchups(base) {
   }
   const rule = limited(`${a.id}, ${b.id}`).brokenRule
   assert.equal(rule, "Dark: at most 1.")
-  render("board-broken", [...limit, ...ticks, click(5, "grid-tick-" + b.id)], 5.8).has("No team can have this core. " + rule)
+  render("board-broken", [...limit, ...ticks, click(5, "grid-tick-" + b.id)], 5.8).has("No full team can have this core. " + rule)
   // The next run has other forms, and ends while Matchups is closed.
   const megas = { ...read("examples/willpower.json"), advanced: limits, megas: true }
   const more = cli(["core", "-", "--names", a.id, "--top", "12"], JSON.stringify(megas)).partners.slice(0, 3)

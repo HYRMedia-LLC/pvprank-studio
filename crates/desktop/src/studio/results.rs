@@ -434,11 +434,11 @@ mod tests {
             };
             s.ranked(s.version, report.clone(), Some(Arc::new(search)));
             assert_eq!(s.trial().is_some(), improved);
-            // A new minimum can make each result of the search illegal.
+            // The search does not use a budget. A new limit can make each result illegal.
+            s.edit_team(|rules| rules.budget = Some(100.0.try_into().unwrap()));
+            assert!(s.suggestions.is_some());
             s.open_team_item(Some(super::super::TeamItem::Limit(0)));
             s.add_team_choices(&[studio_formats::Filter::Type("water".into())]);
-            assert!(s.suggestions.is_some());
-            s.edit_team(|rules| rules.limits[0].min = Some(1));
             assert!(s.suggestions.is_none() && s.run.is_some());
         }
     }

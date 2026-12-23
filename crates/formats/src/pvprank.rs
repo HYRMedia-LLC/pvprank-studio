@@ -471,6 +471,10 @@ pub fn prepare_pvprank(draft: &Draft) -> Result<Proposal, String> {
     if in_shape(&team::Team::Six.rules(draft)) != theirs {
         proposal.advanced.get_or_insert_default().roster = Some(theirs);
     }
+    if let Some(problem) = team::problems(&proposal, &local)?.first() {
+        let note = format!("No team can obey the rules of this cup on PvPRank. {problem}");
+        notes.push(note);
+    }
     Ok(Proposal {
         draft: proposal,
         format,

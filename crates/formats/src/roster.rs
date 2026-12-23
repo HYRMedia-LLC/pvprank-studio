@@ -385,60 +385,60 @@ impl Need {
 }
 
 impl Draft {
-    /// Whether a search of both drafts has the same results. The search uses the limits of the
-    /// team rules, but not the name, the costs and the factions.
+    /// Whether a search of both drafts has the same results. The search uses `roster_needs`, and
+    /// not the name, the costs and the factions.
     pub fn same_search(&self, other: &Self) -> bool {
-        let limits = |draft: &Self| {
+        let needs = |draft: &Self| {
             [Team::Six, Team::Three].map(|team| {
                 let rules = team.rules(draft);
-                let minimums = rules.limits.into_iter().filter(|l| l.min.is_some());
-                let needs: Vec<_> = minimums.map(|l| (l.filter, l.min)).collect();
-                (rules.unique_dex, needs)
+                let limits = rules.limits.into_iter().map(|limit| {
+                    let max = limit.max.filter(|max| *max < team.size());
+                    (limit.filter, limit.min.filter(|min| *min > 0), max)
+                });
+                let limits = limits.filter(|(_, min, max)| min.or(*max).is_some());
+                (rules.unique_dex, limits.collect::<Vec<_>>())
             })
         };
-        // Without a minimum, the rule for species does not change the search.
-        let limits = |draft: &Self| {
-            let limits = limits(draft);
-            let some = limits.iter().any(|(_, needs)| !needs.is_empty());
-            some.then_some(limits)
-        };
-        self.same_results(other) && limits(self) == limits(other)
+        self.same_results(other) && needs(self) == needs(other)
     }
 }
 
-/// What the forms `ids` of a cup must supply for a legal roster: six species, and the minimum of
-/// each limit of the team rules. Point budgets, maximums and factions are not here.
+/// What the forms `ids` of a cup must supply for a legal roster: enough Pokémon for each team, the
+/// minimum of each limit, and the other Pokémon that a maximum needs. Point budgets, factions and
+/// shared types are not here.
 pub fn roster_needs(draft: &Draft, ids: &[String]) -> Result<Vec<Need>, String> {
     let gm = snapshot()?;
-    let team = ids
+    let field = ids
         .iter()
         .map(|id| build(gm, draft, id))
         .collect::<Result<Vec<_>, _>>()?;
-    let dex = |p: &Pokemon<'_>| p.data.dex as usize;
-    let mut needs = vec![Need {
-        forms: ids.iter().cloned().zip(team.iter().map(dex)).collect(),
-        count: 6,
-    }];
-    let Some(advanced) = &draft.advanced else {
-        return Ok(needs);
-    };
-    let six = advanced.roster.as_ref().is_some_and(|r| r.unique_dex);
-    let rules = [&advanced.roster, &advanced.selected].into_iter().flatten();
-    // The selected three are a part of the six, so the rule of the six applies to them too.
-    let limits = rules.flat_map(|r| {
-        r.limits
-            .iter()
-            .map(move |limit| (limit, six || r.unique_dex))
-    });
-    for (limit, unique_dex) in limits {
-        let forms = ids.iter().zip(&team).enumerate();
-        needs.push(Need {
-            forms: forms
-                .filter(|(_, (_, p))| limit.filter.matches(gm, p))
-                .map(|(i, (id, p))| (id.clone(), if unique_dex { dex(p) } else { i }))
-                .collect(),
-            count: usize::from(limit.min.unwrap_or(0)),
-        });
+    let mut needs = vec![];
+    let species = Team::Six.rules(draft).unique_dex;
+    for team in [Team::Six, Team::Three] {
+        let rules = team.rules(draft);
+        let size = usize::from(team.size());
+        // The three are a part of the six, so the species rule of the six applies to them too.
+        let one = species || rules.unique_dex;
+        let mut need = |count: usize, wanted: &dyn Fn(&Pokemon<'_>) -> bool| {
+            let forms = ids.iter().zip(&field).enumerate();
+            let forms = forms
+                .filter(|(_, (_, p))| wanted(p))
+                .map(|(i, (id, p))| (id.clone(), if one { p.data.dex as usize } else { i }))
+                .collect();
+            needs.push(Need { forms, count });
+        };
+        // A cup with enough Pokémon for the six has enough for the three.
+        if team == Team::Six || one != species {
+            need(size, &|_| true);
+        }
+        for limit in &rules.limits {
+            if let Some(min) = limit.min {
+                need(min.into(), &|p| limit.filter.matches(gm, p));
+            }
+            if let Some(max) = limit.max.map(usize::from).filter(|max| *max < size) {
+                need(size - max, &|p| !limit.filter.matches(gm, p));
+            }
+        }
     }
     Ok(needs)
 }

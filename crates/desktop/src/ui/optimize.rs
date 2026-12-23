@@ -6,7 +6,7 @@ use studio_analysis::Balance;
 use studio_optimizer::{MAX_EDITS, Options, Search, Stop, Trial};
 
 use super::balance::{
-    METRICS, NO_ROSTER, comparison, difference, end, no_roster, reading, roster_note, rule_changes,
+    METRICS, comparison, difference, end, no_team, reading, roster_note, rule_changes,
     select_trial, target_details, target_help, targets, test_button, text_label,
 };
 use super::*;
@@ -17,7 +17,7 @@ fn outcome(s: &Search) -> String {
     match s.stop {
         Stop::TargetsMet if s.improved => "Found a change that meets all three targets.".into(),
         Stop::TargetsMet => "All three targets are met. Keep the current rules.".into(),
-        Stop::NoRoster => NO_ROSTER.into(),
+        Stop::NoRoster => "No test ran, because the cup has no legal team.".into(),
         Stop::NoImprovement if s.improved => {
             "No more combinations to test. The first one gives the most for its number of edits."
                 .into()
@@ -322,8 +322,7 @@ pub fn optimize(v: &V, run: &Run) -> El {
                 head.push(targets(k, balance.met));
             }
             out.push(center().children(head));
-            // The outcome of a search has the same words.
-            out.extend(no_roster(k, app).filter(|_| suggestions.is_none()));
+            out.extend(no_team(k, app));
         }
     }
     let mut review = Vec::new();

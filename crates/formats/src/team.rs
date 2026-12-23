@@ -1,13 +1,13 @@
 //! The team rules as a designer edits them, and what they do to the field of the cup.
 
 use super::conditions::{any, joined};
+use super::part::Apart;
 use super::roster::{self, over, tidy};
 use super::{
     Advanced, Draft, Filter, PointRule, PointValue, TeamRules, eligibility, eligible, points,
     snapshot,
 };
-use pvpoke_rust::damage::Type;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::HashMap;
 
 /// The team that a set of rules applies to.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -147,52 +147,26 @@ pub struct Survey {
     pub problems: Vec<String>,
 }
 
-/// Whether `size` of the forms can be in one team in which no two share a type.
-fn apart(forms: impl Iterator<Item = [Type; 2]>, size: usize) -> bool {
-    /// `free` has a bit for each type that no member uses. `seen` has the failed searches.
-    fn fill(
-        sets: &BTreeSet<u32>,
-        free: u32,
-        size: usize,
-        seen: &mut HashSet<(u32, usize)>,
-    ) -> bool {
-        if size == 0 {
-            return true;
-        }
-        if free == 0 || !seen.insert((free, size)) {
-            return false;
-        }
-        let first = free.isolate_lowest_one();
-        // A form that has only the first type uses the least. Without one, try each partner, or no
-        // form with this type.
-        if sets.contains(&first) {
-            return fill(sets, free & !first, size - 1, seen);
-        }
-        let mut pairs = sets
-            .iter()
-            .filter(|set| *set & first != 0 && *set & !free == 0);
-        pairs.any(|set| fill(sets, free & !set, size - 1, seen))
-            || fill(sets, free & !first, size, seen)
+/// The problems of both teams for the forms `ids` of a cup. With one problem, no team is legal.
+/// Each rule is tested alone.
+pub fn problems(draft: &Draft, ids: &[String]) -> Result<Vec<String>, String> {
+    let mut problems = survey_of(draft, Team::Six, ids)?.problems;
+    let three = survey_of(draft, Team::Three, ids)?.problems;
+    if problems.is_empty() {
+        problems = three.iter().map(|p| format!("In battle: {p}")).collect();
     }
-    let bit = |t: &&Type| Type::ALL.iter().position(|other| other == *t);
-    let set = |types: [Type; 2]| {
-        let real = types.iter().filter(|t| **t != Type::None);
-        real.filter_map(|t| bit(&t)).fold(0, |set, i| set | 1 << i)
-    };
-    let sets: BTreeSet<u32> = forms.map(set).collect();
-    fill(
-        &sets,
-        sets.iter().fold(0, |all, set| all | set),
-        size,
-        &mut HashSet::new(),
-    )
+    Ok(problems)
 }
 
 pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
+    survey_of(draft, team, &eligible(draft)?)
+}
+
+fn survey_of(draft: &Draft, team: Team, ids: &[String]) -> Result<Survey, String> {
     let gm = snapshot()?;
     let rules = team.rules(draft);
     let size = usize::from(team.size());
-    let field = eligible(draft)?
+    let field = ids
         .iter()
         .map(|id| eligibility::build(gm, draft, id))
         .collect::<Result<Vec<_>, _>>()?;
@@ -215,11 +189,29 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
         }
         cheapest.into_values().collect::<Vec<_>>()
     };
+    let count = |forms: &[usize]| distinct(&mut forms.iter().map(|i| (*i, 0.0))).len();
+    let all = count(&(0..field.len()).collect::<Vec<_>>());
+    let full = all >= size;
+    if !full {
+        let unit = if unique_dex { "species" } else { "Pokémon" };
+        let problem = format!("The team needs {size} {unit}, but the cup has {all}.");
+        survey.problems.push(problem);
+    }
     for limit in &rules.limits {
-        let matching = (0..field.len()).filter(|i| limit.filter.matches(gm, &field[*i]));
-        let forms: Vec<_> = matching.map(|i| (i, 0.0)).collect();
-        survey.limits.push(forms.len());
-        let found = distinct(&mut forms.into_iter()).len();
+        let (inside, outside): (Vec<_>, Vec<_>) =
+            (0..field.len()).partition(|i| limit.filter.matches(gm, &field[*i]));
+        survey.limits.push(inside.len());
+        let found = count(&inside);
+        if let Some(max) = limit.max.map(usize::from).filter(|max| full && *max < size) {
+            let (needs, others) = (size - max, count(&outside));
+            if others < needs {
+                let pool = limit.name.clone();
+                survey.problems.push(format!(
+                    "{}: at most {max}, so the team needs {needs} other Pokémon. The cup has {others}.",
+                    pool.unwrap_or_else(|| limit.filter.describe())
+                ));
+            }
+        }
         let least = usize::from(limit.min.unwrap_or(0));
         if found < least {
             let pool = limit.name.clone();
@@ -248,7 +240,7 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
             None => survey.others += 1,
         }
     }
-    if let Some(budget) = rules.budget {
+    if let Some(budget) = rules.budget.filter(|_| full) {
         let costs = field.iter().map(|p| rules.cost(gm, p)).enumerate();
         let mut costs = distinct(&mut costs.into_iter());
         costs.sort_by(f64::total_cmp);
@@ -261,16 +253,19 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
             ));
         }
     }
-    if rules.no_shared_types && !apart(field.iter().map(|p| p.data.types), size) {
+    if full
+        && rules.no_shared_types
+        && !Apart::new(field.iter().map(|p| p.data.types)).fits(&[], size)
+    {
         survey.problems.push(format!(
             "The cup does not have {size} Pokémon without a shared type."
         ));
     }
     let fits = |types: &Vec<String>| {
         let forms = (0..field.len()).filter(|i| roster::fits(types, &field[*i]));
-        distinct(&mut forms.map(|i| (i, 0.0))).len() >= size
+        count(&forms.collect::<Vec<_>>()) >= size
     };
-    if !rules.factions.is_empty() && !rules.factions.iter().any(fits) {
+    if full && !rules.factions.is_empty() && !rules.factions.iter().any(fits) {
         let problem = format!("No faction has {size} Pokémon in this cup.");
         survey.problems.push(problem);
     }
@@ -280,6 +275,7 @@ pub fn survey(draft: &Draft, team: Team) -> Result<Survey, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use pvpoke_rust::damage::Type;
     use serde_json::{Value, json};
 
     fn cost(n: f64) -> PointValue {
@@ -385,12 +381,15 @@ mod tests {
         assert_eq!(survey(&source, Team::Six).unwrap().problems, [apart]);
         source.types.clear();
         assert_eq!(survey(&source, Team::Six).unwrap().problems, [""; 0]);
-        let forms = |list: &[[Type; 2]], size| super::apart(list.iter().copied(), size);
+        let forms = |list: &[[Type; 2]], size| Apart::new(list.iter().copied()).fits(&[], size);
         let (a, b, c, d) = (Type::Fire, Type::Water, Type::Grass, Type::Ice);
         // The first pair that fits is not always correct.
         assert!(forms(&[[a, b], [a, c], [b, d]], 2));
         assert!(!forms(&[[a, b], [a, c], [a, d]], 2));
         assert!(forms(&[[a, b], [a, Type::None], [b, Type::None]], 2));
+        let list = [[a, b], [c, d], [c, Type::None], [d, Type::None]];
+        let apart = Apart::new(list.into_iter());
+        assert!(apart.fits(&[0, 2], 3) && !apart.fits(&[0, 1], 3) && !apart.fits(&[1, 2], 2));
     }
 
     #[test]
@@ -405,6 +404,37 @@ mod tests {
             survey(&source, Team::Three).unwrap().problems,
             ["Machamp and its Shadow: the team needs 2, but the cup has 1."]
         );
+    }
+
+    #[test]
+    fn a_cup_must_fill_each_team() {
+        let cup = |ids: &[&str], rules: Value| {
+            let forms: Vec<_> = ids.iter().map(|id| json!({"form": id})).collect();
+            let mut source = draft(json!({}));
+            source.types.clear();
+            source.advanced =
+                serde_json::from_value(json!({"eligibility": {"or": forms}, "roster": rules}))
+                    .unwrap();
+            problems(&source, &eligible(&source).unwrap()).unwrap()
+        };
+        // Six forms of five species are a legal team, unless a rule asks for six species.
+        let five = [
+            "machamp",
+            "machamp_shadow",
+            "medicham",
+            "swampert",
+            "venusaur",
+            "charizard",
+        ];
+        assert_eq!(cup(&five, json!({})), [""; 0]);
+        let species = "The team needs 6 species, but the cup has 5.";
+        assert_eq!(cup(&five, json!({"uniqueDex": true})), [species]);
+        let few = "The team needs 6 Pokémon, but the cup has 5.";
+        assert_eq!(cup(&five[1..], json!({"noSharedTypes": true})), [few]);
+        let most = |max| json!({"limits": [{"max": max, "filter": {"type": "fighting"}}]});
+        assert_eq!(cup(&five, most(3)), [""; 0]);
+        let fighting = "Fighting: at most 2, so the team needs 4 other Pokémon. The cup has 3.";
+        assert_eq!(cup(&five, most(2)), [fighting]);
     }
 
     #[test]

@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Mutex, PoisonError};
 use studio_formats::{Draft, MoveOverride};
 use studio_library::Library as Revisions;
+use studio_optimizer::Stop;
 
 use super::*;
 use crate::draft::{gardevoir_example, ids, named, project_roots};
@@ -125,6 +126,8 @@ impl Studio {
         } else if !next.same_search(&now) {
             self.suggestions = None;
         }
+        // Each team rule can make a legal team possible again.
+        self.suggestions.take_if(|s| s.stop == Stop::NoRoster);
         if self.rule_section == Some(RuleSection::Gardevoir)
             && !gardevoir_example(&inputs(&editor).types)
         {

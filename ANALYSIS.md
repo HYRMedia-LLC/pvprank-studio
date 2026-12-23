@@ -39,11 +39,17 @@ A winner at 699 and loser at 300 form one soft result. A loss cutoff of 300 woul
 The **Matchups** tab and the CLI command `core` use these classes. An opponent is open if no member of the core wins against it.
 A tie stays open. The count of open opponents describes single battles. It is not a team win rate.
 Studio does not make a rank or a score from these counts.
-The pairs and the partners that Studio offers obey the team rules. Studio tests each rule by itself, for the six and for the three.
-A team can obey each rule alone and break two rules together. **Check roster** and `check-roster` test a full team.
+The pairs and the partners that Studio offers obey the [team rules](#team-rules).
 
 Use unadjusted matrix cells for this calculation. Keep the shield bonus in the ranking calculation.
 Show remaining HP, energy, shields, and the alternate scenarios that reverse the result. Use a battle trace if the matrix lacks these details.
+
+### Team rules
+
+Studio uses one definition in **Team rules**, **Matchups**, **Balance**, **Optimize**, and the PvPRank proposal.
+Some Pokémon break a rule if no full team with all of them can obey it. With no Pokémon, the cup has no legal team.
+Studio tests each rule by itself, for the six and for the three. Each test, but not the one for shared types, also uses the rule for species.
+A team can obey each rule alone and break two rules together. **Check roster** and `check-roster` test a full team.
 
 ## Quick balance targets
 

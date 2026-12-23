@@ -33,6 +33,7 @@ It checks that the partners obey a team limit, also after a run that ends on ano
 It stops a second search during a run and checks that completed trials remain available.
 It checks that the optimizer stops without edits when Gymbreakers meets all three targets.
 The [parity tests](crates/analysis/tests/parity.rs) calculate ten rankings that PvPRank publishes. Each of the 70 files must be equal byte for byte.
+The [team rule test](crates/formats/tests/team_rules.rs) compares the messages and the core advice with each possible team of small random cups.
 The [target tests](crates/analysis/src/targets.rs) check the range limits before rounding.
 The [optimizer tests](crates/optimizer/src/lib.rs) check the search order, species counts and stop conditions.
 In the seven-form test, the best result with two edits does not lead to the best result with three edits.

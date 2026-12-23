@@ -21,7 +21,7 @@ Run `npm test`. The replay compares the grid with `analyze --matrix`, and the op
 
 - `board-core` must show **Best of 2** and the note that a number is not a team win rate.
 - `board-rules` must offer no second Dark Pokémon with **Dark: at most 1**. `core` gives the same partners.
-- `board-broken` must show **No team can have this core. Dark: at most 1.**
+- `board-broken` must show **No full team can have this core. Dark: at most 1.**
 - `board-rerun` must offer the partners that `core` gives for the cup with Megas.
 - `board-details` must show the results at 0, 1 and 2 shields.
 

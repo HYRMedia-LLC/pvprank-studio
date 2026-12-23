@@ -1,5 +1,7 @@
 use serde_json::{Value, json};
-use studio_formats::{Draft, check_roster, eligible, explain, export_pvpoke, import_pvprank};
+use studio_formats::{
+    Draft, check_roster, eligible, explain, export_pvpoke, import_pvprank, prepare_pvprank,
+};
 
 const FORMAT: &str = include_str!("../../../examples/pvprank.json");
 
@@ -323,4 +325,30 @@ fn publication_completes_the_team_rules_of_the_editor() {
         assert_eq!(again.draft, proposal.draft);
         assert!(again.added.is_empty());
     }
+}
+
+#[test]
+fn a_proposal_names_what_changes_on_pvprank() {
+    let notes = |mut draft: Value| {
+        for list in ["types", "excludedTypes", "bans", "exceptions", "moves"] {
+            draft
+                .as_object_mut()
+                .unwrap()
+                .entry(list)
+                .or_insert(json!([]));
+        }
+        draft["shields"] = json!(1);
+        draft["shadows"] = json!(true);
+        draft["megas"] = json!(draft["megas"] == json!(true));
+        let draft: Draft = serde_json::from_value(draft).unwrap();
+        prepare_pvprank(&draft).unwrap().notes.join(" ")
+    };
+    let league = notes(json!({"name": "Open Great", "cp": 1500}));
+    assert!(league.contains("PvPRank ranks this cup as a custom format"));
+    let cup = json!({"name": "Fire Cup", "cp": 1500, "types": ["fire"]});
+    assert_eq!(notes(cup), "");
+    // PvPRank permits one Mega in a team, so no team of this cup is legal there.
+    let megas = json!({"name": "Mega Cup", "cp": 1500, "megas": true,
+        "advanced": {"eligibility": {"tag": "mega"}}});
+    assert!(notes(megas).contains("No team can obey the rules of this cup on PvPRank."));
 }
