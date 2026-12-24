@@ -1,12 +1,8 @@
 //! The unsaved work. A file of its own keeps the revision database readable for older builds.
 
-use super::folder;
+use super::{folder, replace_file};
 use serde::{Deserialize, Serialize};
-use std::{
-    fs,
-    io::{ErrorKind, Write},
-    path::Path,
-};
+use std::{fs, io::ErrorKind, path::Path};
 use studio_formats::Draft;
 
 const FILE: &str = "unsaved.json";
@@ -45,11 +41,7 @@ fn keep(folder: &Path, work: &[Work]) -> Result<(), String> {
                 _ => Ok(()),
             };
         }
-        let mut file = tempfile::NamedTempFile::new_in(folder)?;
-        file.write_all(&serde_json::to_vec(work)?)?;
-        file.as_file().sync_all()?;
-        file.persist(&path)?;
-        Ok(())
+        replace_file(folder, FILE, &serde_json::to_vec(work)?)
     };
     write().map_err(|e| format!("Cannot keep the unsaved changes on this device. {e}"))
 }

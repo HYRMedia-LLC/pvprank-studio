@@ -69,15 +69,20 @@ Require an explicit choice before applying it to a different revision.
 
 ## Data and storage
 
-1. Bundle an attributed game master with the application. Record its upstream commit and digest.
-2. Validate a new download before it enters the local store. Keep the last valid snapshot on failure.
-3. Pin each project to a snapshot. Compare changes on a copy before updating the project.
-4. Store hypothetical edits as a patch over the original snapshot. Label all derived output.
-5. Save the revision and its relations in one SQLite transaction. Apply schema migrations in order.
-6. Keep rebuildable results separate from project data. Remove unreferenced cache entries first.
-7. Back up the database before a destructive migration. Refuse to write a newer, unknown schema.
+1. Follow the data commit that PvPRank gives with its rankings. The desktop app checks at the start and each minute.
+   The CLI checks before a command that uses game data. Download the PvPoke files of that commit from GitHub and the league lists from pvprank.win.
+   Send no account data and no cup data. Install new data only while no analysis runs.
+2. Validate a new download before use. Keep the last valid download for work without a connection.
+   Use the built-in copy if there is no download or if the built-in copy is newer. Record the upstream commit and digest.
+3. Record the game data of each revision. The revisions of one format can use different game data.
+4. Compare the Great League list of the engine with the list of PvPRank for each new data commit.
+   If they are different, show a warning. New battle rules in PvPoke can need a new engine and a new Studio version.
+5. Store hypothetical edits as a patch over the original snapshot. Label all derived output.
+6. Save the revision and its relations in one SQLite transaction. Apply schema migrations in order.
+7. Keep rebuildable results separate from project data. Remove unreferenced cache entries first.
+8. Back up the database before a destructive migration. Refuse to write a newer, unknown schema.
 
-A portable project contains its history, inputs, provenance, and selected reports.
+A portable project contains its history, inputs, provenance, and selected reports. The file can have up to 64 MiB.
 Support a complete offline export with pinned data. Exclude credentials, host paths, and private account state.
 [Integrations](INTEGRATIONS.md) defines the exchange rules.
 

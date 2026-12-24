@@ -5,7 +5,66 @@ use rune_kit::{ButtonVariant, Checkbox, Dialog};
 
 use super::workspace::sheet;
 use super::*;
-use crate::studio::{Studio, UpdateStage};
+use crate::studio::{Studio, UpdateStage, day, rank_warning};
+
+/// The game data in use, and the last check on PvPRank.
+fn game_data(v: &V) -> El {
+    let (k, live) = (v.k, &v.app.live);
+    let data = studio_formats::data();
+    let date = day(&data.timestamp);
+    let commit = data.commit.get(..12).unwrap_or(&data.commit);
+    let waits = live.waits();
+    let (status, color) = if live.checking {
+        ("Checking PvPRank…".to_owned(), k.c.text_muted)
+    } else if waits {
+        let text = "New game data is ready. Studio uses it when the current task ends.";
+        (text.to_owned(), k.c.text_base)
+    } else if !live.error.is_empty() {
+        let text = format!("Studio uses the game data of {date}. It could not reach PvPRank.");
+        (text, k.c.warning.fg)
+    } else {
+        let text = "Studio follows the game data of PvPRank.";
+        (text.to_owned(), k.c.text_muted)
+    };
+    let mut out = kids![
+        center().children([
+            heading_at(k, "Game data", 15.0),
+            spacer(),
+            button(k, "check-data", "Check now")
+                .disabled(live.checking || waits)
+                .on(|s, _| s.check_data()),
+        ]),
+        note(k, format!("{date}  ·  PvPoke {commit}")).key("data-version"),
+        note(k, status)
+            .role("status")
+            .color(color)
+            .max_lines(3)
+            .key("data-status"),
+    ];
+    if !live.checking && !live.error.is_empty() {
+        out.push(note(k, live.error.clone()).max_lines(3).key("data-error"));
+    }
+    if let Some(time) = &live.checked {
+        out.push(note(k, format!("Last good check: {time}")).key("data-checked"));
+    }
+    if !live.keep_error.is_empty() {
+        let text = format!(
+            "Studio could not keep this data for the next start. {}",
+            live.keep_error
+        );
+        out.push(note(k, text).color(k.c.warning.fg).max_lines(3));
+    }
+    if let Some(warning) = rank_warning() {
+        out.push(
+            note(k, warning)
+                .role("alert")
+                .color(k.c.warning.fg)
+                .max_lines(3)
+                .key("data-ranks"),
+        );
+    }
+    col().key("game-data").w_full().gap(6.0).children(out)
+}
 
 pub fn updates(v: &V) -> Option<El> {
     let app = v.app;
@@ -136,6 +195,8 @@ pub fn updates(v: &V) -> Option<El> {
             );
         }
         body.push(center().children(actions));
+        body.push(line(k));
+        body.push(game_data(v));
         let dialog = Dialog::new("software-updates", "Software updates")
             .open(true)
             .width(500.0)

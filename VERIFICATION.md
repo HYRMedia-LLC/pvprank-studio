@@ -17,6 +17,10 @@ cargo test --locked --workspace
 npm test
 ```
 
+The native test and the package test set `PVPRANK_STUDIO_OFFLINE=1`. Studio then makes no data request and uses the built-in copy,
+so the results do not change with the data of PvPRank. The [CLI test](crates/cli/tests/data.rs) checks this setting.
+Before a release, [update the built-in copy](SIMULATION.md#game-data).
+
 The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune application with scripted input.
 On a new profile, it checks that Studio shows the league list before it starts a ranking.
 It creates a cup with 501 eligible forms. It opens examples, local revisions, copies, and imports directly.
@@ -92,8 +96,8 @@ Run `node site/check.mjs --live --release` to check the public site.
 
 ## A. Reproduce a format change
 
-The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/7c1e1e33b4cabeb5e0101f467ded1f1f50554f89)
-and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/7c1e1e33b4cabeb5e0101f467ded1f1f50554f89/data/SOURCE.json).
+The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/58af071b50dcb52f8e4b6a6c1220877e789420a6)
+and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/58af071b50dcb52f8e4b6a6c1220877e789420a6/data/SOURCE.json).
 The engine ranks the cup with the [custom format method](SIMULATION.md#official-rankings) of PvPRank.
 These results describe a controlled simulation. They do not predict tournament use.
 

@@ -1,14 +1,17 @@
 use super::{Library, Revision, error, parse_id};
+use pvpoke_rust::gamemaster::{GameMaster, Rules};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use studio_analysis::{DATA_SHA256, ENGINES, METHODS};
-use studio_formats::{PVPOKE_LICENSE as LICENSE, PVPOKE_SOURCE as SOURCE, setup, snapshot};
+use studio_analysis::{ENGINES, METHODS};
+use studio_formats::{Data, PVPOKE_LICENSE as LICENSE, Source, custom_setup, data, setup};
 
-pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PROJECT_MIB: usize = 64;
+/// A game master takes approximately 1 MiB, and a project can hold more than one.
+pub const MAX_PROJECT_BYTES: usize = MAX_PROJECT_MIB * 1024 * 1024;
 const MAX_REVISIONS: usize = 256;
-pub(super) use studio_formats::GAME_MASTER;
+const MAX_SNAPSHOTS: usize = 48;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -18,12 +21,20 @@ struct Archive {
     sha256: String,
 }
 
+/// Version 1 has one snapshot for all revisions, and older Studio builds can read it. Version 2
+/// adds the other snapshots that the revisions refer to.
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct Project {
     active: String,
     revisions: Vec<Revision>,
     snapshot: Snapshot,
+    #[serde(
+        rename = "otherSnapshots",
+        default,
+        skip_serializing_if = "Vec::is_empty"
+    )]
+    others: Vec<Snapshot>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -41,9 +52,36 @@ fn digest(bytes: &[u8]) -> String {
 
 fn check_size(text: &str) -> Result<(), String> {
     if text.len() > MAX_PROJECT_BYTES {
-        return Err("The project exceeds 4 MiB.".into());
+        return Err(format!("The project exceeds {MAX_PROJECT_MIB} MiB."));
     }
     Ok(())
+}
+
+impl Snapshot {
+    /// The game master, or none when it is the one in use.
+    fn validate(&self, current: &Data) -> Result<Option<GameMaster>, String> {
+        if digest(self.game_master.as_bytes()) != self.data_sha256 {
+            return Err("A game master of the project does not match its SHA-256.".into());
+        }
+        if self.license != LICENSE {
+            return Err("The project does not contain the PvPoke license.".into());
+        }
+        let source: Source = serde_json::from_str(&self.source)
+            .map_err(|e| format!("Invalid data source in the project. {e}"))?;
+        let hex = |b: u8| matches!(b, b'0'..=b'9' | b'a'..=b'f');
+        if source.repository != "pvpoke/pvpoke"
+            || source.commit.len() != 40
+            || !source.commit.bytes().all(hex)
+        {
+            return Err("The game data of the project does not come from a PvPoke commit.".into());
+        }
+        if self.data_sha256 == current.sha256 {
+            return Ok(None);
+        }
+        let gm = GameMaster::parse(self.game_master.as_bytes(), Rules::PvPRank)
+            .map_err(|e| format!("Invalid game master in the project. {e}"))?;
+        Ok(Some(gm))
+    }
 }
 
 impl Project {
@@ -51,20 +89,34 @@ impl Project {
         Ok(digest(&serde_json::to_vec(self).map_err(error)?))
     }
 
+    fn version(&self) -> u32 {
+        if self.others.is_empty() { 1 } else { 2 }
+    }
+
+    fn snapshots(&self) -> impl Iterator<Item = &Snapshot> {
+        std::iter::once(&self.snapshot).chain(&self.others)
+    }
+
     fn validate(&self, db: &Library) -> Result<(), String> {
-        let data = &self.snapshot;
-        if data.data_sha256 != DATA_SHA256
-            || digest(data.game_master.as_bytes()) != DATA_SHA256
-            || data.source != SOURCE
-            || data.license != LICENSE
-        {
-            return Err("The project snapshot does not match this Studio build.".into());
-        }
+        let current = data();
         if !(1..=MAX_REVISIONS).contains(&self.revisions.len()) {
             return Err(format!(
                 "A project must contain 1 to {MAX_REVISIONS} revisions."
             ));
         }
+        if self.others.len() >= MAX_SNAPSHOTS {
+            return Err(format!(
+                "A project can contain {MAX_SNAPSHOTS} versions of the game data or less."
+            ));
+        }
+        let mut masters = HashMap::new();
+        for kept in self.snapshots() {
+            let master = kept.validate(current)?;
+            if masters.insert(kept.data_sha256.as_str(), master).is_some() {
+                return Err("The project contains the same game data two times.".into());
+            }
+        }
+        let mut used = HashSet::new();
         let mut seen = HashSet::new();
         let mut date =
             db.0.prepare("SELECT datetime(?1, '+0 seconds') IS ?1")
@@ -79,8 +131,14 @@ impl Project {
             if !seen.insert(&revision.id) {
                 return Err(format!("Duplicate revision {}.", revision.id));
             }
-            if revision.data_sha256 != DATA_SHA256
-                || !ENGINES.contains(&revision.engine.as_str())
+            let Some(master) = masters.get(revision.data_sha256.as_str()) else {
+                return Err(format!(
+                    "The project does not contain the game data of revision {}.",
+                    revision.id
+                ));
+            };
+            used.insert(&revision.data_sha256);
+            if !ENGINES.contains(&revision.engine.as_str())
                 || !METHODS.contains(&revision.method.as_str())
             {
                 return Err(format!("Unsupported inputs for revision {}.", revision.id));
@@ -95,8 +153,15 @@ impl Project {
                     revision.id
                 ));
             }
-            setup(snapshot()?, &revision.draft)
-                .map_err(|e| format!("Revision {}. {e}", revision.id))?;
+            // The official lists of a cup belong to the data in use. Other data has none here.
+            match master {
+                None => setup(&current.gm, &revision.draft),
+                Some(gm) => custom_setup(gm, &revision.draft),
+            }
+            .map_err(|e| format!("Revision {}. {e}", revision.id))?;
+        }
+        if used.len() != masters.len() {
+            return Err("The project contains game data that no revision uses.".into());
         }
         if !seen.contains(&self.active) {
             return Err("The active revision is missing.".into());
@@ -155,6 +220,23 @@ impl Library {
         Ok(deleted)
     }
 
+    fn snapshot(&self, digest: &str) -> Result<Snapshot, String> {
+        self.0
+            .query_row(
+                "SELECT data,source FROM snapshot WHERE digest = ?1",
+                [digest],
+                |row| {
+                    Ok(Snapshot {
+                        game_master: row.get(0)?,
+                        source: row.get(1)?,
+                        license: LICENSE.into(),
+                        data_sha256: digest.to_owned(),
+                    })
+                },
+            )
+            .map_err(|e| format!("Cannot load the project snapshot. {e}"))
+    }
+
     pub fn export_project(&self, id: &str) -> Result<String, String> {
         let mut stmt = self
             .0
@@ -168,28 +250,31 @@ impl Library {
             stmt.query(params![parse_id(id)?, MAX_REVISIONS as i64 + 1])
                 .map_err(error)?,
         )?;
-        let first = revisions.first().ok_or("Project revision not found.")?;
-        let game_master = self
-            .0
-            .query_row(
-                "SELECT data FROM snapshot WHERE digest = ?1",
-                [&first.data_sha256],
-                |row| row.get(0),
-            )
-            .map_err(|e| format!("Cannot load the project snapshot. {e}"))?;
+        if revisions.is_empty() {
+            return Err("Project revision not found.".into());
+        }
+        let mut digests: Vec<&str> = vec![];
+        for revision in &revisions {
+            if !digests.contains(&revision.data_sha256.as_str()) {
+                digests.push(&revision.data_sha256);
+            }
+        }
+        // Do not load data that the archive cannot hold.
+        if digests.len() > MAX_SNAPSHOTS {
+            return Err(format!(
+                "The project uses more than {MAX_SNAPSHOTS} versions of the game data."
+            ));
+        }
+        let mut snapshots = digests.into_iter().map(|digest| self.snapshot(digest));
         let project = Project {
             active: id.to_owned(),
-            snapshot: Snapshot {
-                source: SOURCE.into(),
-                license: LICENSE.into(),
-                data_sha256: first.data_sha256.clone(),
-                game_master,
-            },
+            snapshot: snapshots.next().ok_or("Project revision not found.")??,
+            others: snapshots.collect::<Result<_, _>>()?,
             revisions,
         };
         project.validate(self)?;
         let archive = Archive {
-            version: 1,
+            version: project.version(),
             sha256: project.checksum()?,
             project,
         };
@@ -202,21 +287,27 @@ impl Library {
         check_size(text)?;
         let archive: Archive =
             serde_json::from_str(text).map_err(|e| format!("Invalid Studio project. {e}"))?;
-        if archive.version != 1 {
+        if !(1..=2).contains(&archive.version) {
             return Err(format!("Unsupported project version {}.", archive.version));
         }
         let project = archive.project;
+        if project.version() != archive.version {
+            return Err("The project version does not match its game data.".into());
+        }
         if project.checksum()? != archive.sha256 {
             return Err("The project checksum does not match its contents.".into());
         }
         project.validate(self)?;
         let tx = self.0.unchecked_transaction().map_err(error)?;
-        tx.execute(
-            "INSERT INTO snapshot(digest,data) VALUES (?1,?2)
-             ON CONFLICT(digest) DO UPDATE SET data = excluded.data WHERE data <> excluded.data",
-            params![DATA_SHA256, project.snapshot.game_master],
-        )
-        .map_err(error)?;
+        for kept in project.snapshots() {
+            tx.execute(
+                "INSERT INTO snapshot(digest,data,source) VALUES (?1,?2,?3)
+                 ON CONFLICT(digest) DO UPDATE SET data = excluded.data, source = excluded.source
+                 WHERE data <> excluded.data",
+                params![kept.data_sha256, kept.game_master, kept.source],
+            )
+            .map_err(error)?;
+        }
         let mut ids = HashMap::<String, i64>::new();
         let mut active = None;
         for mut revision in project.revisions {

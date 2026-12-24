@@ -3,7 +3,7 @@
 use rune::{Color, El, ScrollSpec, col, row, spacer};
 use rune_kit::{ButtonVariant, ControlSize, Kit, TextInput};
 use std::collections::{HashMap, HashSet};
-use studio_analysis::{Entry, Role, Scored};
+use studio_analysis::{Entry, Rankings, Role, Scored};
 use studio_formats::league;
 
 use super::*;
@@ -86,6 +86,8 @@ pub fn row_list(key: String, label: &str, rows: Vec<El>) -> El {
 struct Ranked<'a> {
     row: &'a Entry,
     index: i64,
+    /// The rank in the comparison with the baseline.
+    new: i64,
     old: i64,
     score: Option<f64>,
     /// Whether the form could enter the baseline cup, and can enter the current cup.
@@ -93,15 +95,15 @@ struct Ranked<'a> {
     eligible: bool,
 }
 
-/// The rows of `run` in the order of one official list.
-fn listed(run: &Run, role: Role) -> Vec<(&Entry, &Scored)> {
+/// The rows of `run` in the order of one list of `rankings`.
+fn listed<'a>(run: &'a Run, rankings: &'a Rankings, role: Role) -> Vec<(&'a Entry, &'a Scored)> {
     let rows: HashMap<&str, &Entry> = run
         .report
         .rows
         .iter()
         .map(|row| (row.id.as_str(), row))
         .collect();
-    let list = run.report.rankings.list(role).iter();
+    let list = rankings.list(role).iter();
     list.filter_map(|scored| Some((*rows.get(scored.id.as_str())?, scored)))
         .collect()
 }
@@ -156,35 +158,6 @@ fn baseline_name(app: &Studio, base: &Run) -> String {
     format!("the {kind} run of {}", base.draft.name)
 }
 
-/// The warning for two runs that PvPRank ranks with different data.
-fn method_warning(baseline: &str, base: &Run, run: &Run) -> Option<String> {
-    let official = |run: &Run| run.report.rankings.cup.is_some();
-    let method = |run: &Run| {
-        if official(run) {
-            "the official list"
-        } else {
-            "the method for custom formats"
-        }
-    };
-    (official(base) != official(run)).then(|| {
-        format!(
-            "This run uses {}, but {baseline} uses {}. PvPRank uses different data for each, so many ranks change.",
-            method(run),
-            method(base)
-        )
-    })
-}
-
-/// The warning for two runs with different matchup shields.
-pub fn shield_warning(base: &Run, run: &Run) -> Option<String> {
-    let (old, new) = (base.draft.shields, run.draft.shields);
-    (old != new).then(|| {
-        format!(
-            "The matchup shields changed from {old} to {new} per side. This changes matchups, but not ranks."
-        )
-    })
-}
-
 pub fn warning(k: &Kit, text: String) -> El {
     note(k, text).color(k.c.warning.fg).max_lines(3)
 }
@@ -213,23 +186,28 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
     let (app, k) = (v.app, v.k);
     let reference = app.baseline();
     let role = if compare { Role::Overall } else { app.role };
-    let base = reference.map_or_else(Vec::new, |r| listed(r, role));
-    let before: HashMap<&str, i64> = base
-        .iter()
-        .enumerate()
-        .map(|(i, (row, _))| (row.id.as_str(), i as i64))
-        .collect();
-    let old = |id: &str| before.get(id).copied().unwrap_or(-1);
+    let official = &run.report.rankings;
+    let compared = reference.map_or(official, |r| official.compared_with(&r.report.rankings));
+    let base = reference.map_or_else(Vec::new, |r| {
+        listed(r, r.report.rankings.compared_with(official), role)
+    });
+    let positions = |list: &[(&Entry, &Scored)]| -> HashMap<String, i64> {
+        let ids = list.iter().map(|(row, _)| row.id.clone());
+        ids.zip(0..).collect()
+    };
+    let (before, after) = (positions(&base), positions(&listed(run, compared, role)));
+    let place = |list: &HashMap<String, i64>, id: &str| list.get(id).copied().unwrap_or(-1);
     let ids =
         |run: &Run| -> HashSet<String> { run.report.rows.iter().map(|r| r.id.clone()).collect() };
     let was: HashSet<String> = reference.map(ids).unwrap_or_default();
-    let now = listed(run, role);
+    let now = listed(run, if compare { compared } else { official }, role);
     let ranked = |row, index, score, eligible| -> Ranked {
         let row: &Entry = row;
         Ranked {
             row,
             index,
-            old: old(&row.id),
+            new: place(&after, &row.id),
+            old: place(&before, &row.id),
             score,
             was_eligible: was.contains(&row.id),
             eligible,
@@ -291,24 +269,10 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
     let mut out = Vec::new();
     if !compare {
         out.push(roles(v, role, wide));
-        let mut line = vec![note(k, source(run)).key("ranking-source"), spacer()];
-        let unranked = run.report.rows.len() - placed.len();
-        if unranked > 0 {
-            line.push(
-                note(k, format!("{} eligible forms have no rank", count(unranked))).help(
-                    "PvPRank does not rank a form with a low score in the open league. Studio still tests its matchups.",
-                ),
-            );
-        }
-        out.push(center().children(line));
+        out.push(note(k, source(run)).key("ranking-source"));
         if let Some(reason) = run.report.rankings.empty(role) {
             let text = format!("{reason} Matchups shows each battle.");
             out.push(warning(k, text).key("no-ranking"));
-        }
-        if let Some(text) =
-            reference.and_then(|base| method_warning(&baseline_name(app, base), base, run))
-        {
-            out.push(warning(k, text).key("method-warning"));
         }
     }
     let mut head = Vec::new();
@@ -360,12 +324,12 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
         let row_height = if wide { ROW_HEIGHT } else { TALL_ROW };
         let rows = rows
             .map(|(r, found)| {
-                let (e, index, old) = (r.row, r.index, r.old);
+                let (e, index, new, old) = (r.row, r.index, r.new, r.old);
                 let selected = app.details && app.inspector.open && e.id == app.selected;
-                let change = if placed.is_empty() || old < 0 && index < 0 {
+                let change = if after.is_empty() || old < 0 && new < 0 {
                     String::new()
                 } else {
-                    rank_change(old, index, r.was_eligible, r.eligible)
+                    rank_change(old, new, r.was_eligible, r.eligible)
                 };
                 let rank = if index >= 0 {
                     format!("Rank {}", index + 1)
@@ -459,7 +423,7 @@ fn table(v: &V, run: &Run, compare: bool) -> El {
                 if show_change {
                     let color = if change == "·" {
                         k.c.text_muted
-                    } else if index < 0 || change.starts_with('↓') {
+                    } else if new < 0 || change.starts_with('↓') {
                         k.c.danger.fg
                     } else {
                         k.c.success.fg
@@ -655,8 +619,6 @@ pub fn compare(v: &V, run: &Run) -> El {
                     .child(label(k, "Rule changes"))
                     .children(lines.into_iter().map(|line| ts(k, line, 13.0, None))),
             );
-            let warnings = [method_warning("the baseline", base, run), shield_warning(base, run)];
-            out.extend(warnings.into_iter().flatten().map(|text| warning(k, text)));
             out.push(table(v, run, true));
         }
         None => out.push(note(

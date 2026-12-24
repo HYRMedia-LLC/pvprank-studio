@@ -6,10 +6,10 @@ use pvpoke_rust::ranker::{RunOptions, encode, pipeline};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use studio_analysis::{Role, analyze};
+use studio_analysis::{Role, analyze, compare};
 use studio_formats::{
-    Draft, eligible, import_pvprank, league, leagues, official_cup, official_draft, ranking_setup,
-    snapshot,
+    Draft, custom_ranking_setup, eligible, import_pvprank, league, leagues, official_cup,
+    official_draft, ranking_setup, snapshot,
 };
 
 #[derive(Deserialize)]
@@ -170,5 +170,86 @@ fn a_pvprank_format_with_the_rules_of_a_league_ranks_as_a_custom_format() {
         assert_eq!(official_cup(import), None);
         assert_eq!(eligible(import).unwrap(), eligible(&league).unwrap());
         assert_eq!(first(import), ("mimikyu".into(), 98.0));
+    }
+}
+
+/// PvPRank gives each Mega of a custom format the moves of PvPoke's Mega list. The open list has
+/// no Megas, so without the Mega list the ranker selects other moves.
+#[test]
+fn a_custom_cup_gives_each_mega_the_moves_of_the_mega_list() {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Listed {
+        species_id: String,
+        moveset: Vec<String>,
+    }
+    let gm = snapshot().unwrap();
+    let files = studio_formats::data().bundle().files;
+    for cp in [1500, 2500, 10000] {
+        let list = &files[&format!("rankings/mega/overall/rankings-{cp}.json")];
+        let list: Vec<Listed> = serde_json::from_str(list).unwrap();
+        let mut custom = open(cp, true);
+        custom.bans = vec!["ditto".into()];
+        assert_eq!(official_cup(&custom), None);
+        let config = ranking_setup(gm, &custom).unwrap();
+        let (_, lists) = pipeline(gm, &config, RunOptions::default()).unwrap();
+        let mut megas = 0;
+        for entry in lists
+            .overall
+            .iter()
+            .filter(|e| e.species_id.contains("_mega"))
+        {
+            let listed = list.iter().find(|l| l.species_id == entry.species_id);
+            let Some(listed) = listed else { continue };
+            // An entry of PvPoke can leave out the additional attack of a Mega.
+            let same = entry.moveset.ids.starts_with(&listed.moveset);
+            assert!(same, "{} at {cp} CP: {:?}", entry.species_id, entry.moveset);
+            megas += 1;
+        }
+        assert!(megas > 20, "{megas} Megas at {cp} CP");
+    }
+}
+
+/// The ranks of a league come from hand-set data. A custom cup has none, so a comparison of the
+/// two uses the custom ranks of the league, and each change comes from the ban.
+#[test]
+fn a_ban_in_an_official_cup_compares_with_the_custom_ranks_of_the_cup() {
+    let gm = snapshot().unwrap();
+    for cup in ["all", "mega"] {
+        let league = open(1500, cup == "mega");
+        assert_eq!(official_cup(&league), Some(cup));
+        let mut edited = league.clone();
+        edited.bans = vec!["ditto".into()];
+        let (before, after) = (analyze(&league).unwrap(), analyze(&edited).unwrap());
+
+        let config = custom_ranking_setup(gm, &league).unwrap();
+        let (_, lists) = pipeline(gm, &config, RunOptions::default()).unwrap();
+        let custom: Vec<_> = lists
+            .overall
+            .iter()
+            .map(|e| (&e.species_id, e.score))
+            .collect();
+        let list = &before.rankings.compared_with(&after.rankings).overall;
+        assert_eq!(
+            list.iter().map(|e| (&e.id, e.score)).collect::<Vec<_>>(),
+            custom
+        );
+        // Two official lists, or two custom lists, need no other method.
+        let same = before.rankings.compared_with(&before.rankings);
+        assert_eq!(same.overall, before.rankings.overall);
+        assert_ne!(same.overall, *list);
+        let same = after.rankings.compared_with(&before.rankings);
+        assert_eq!(same.overall, after.rankings.overall);
+
+        // Undo gives the same changes in the other direction.
+        let there = compare(&before, &after);
+        let back = compare(&after, &before);
+        assert_eq!(there.len(), back.len());
+        for (a, b) in there.iter().zip(&back) {
+            assert_eq!(
+                (a.id, a.old_rank, a.new_rank),
+                (b.id, b.new_rank, b.old_rank)
+            );
+        }
     }
 }

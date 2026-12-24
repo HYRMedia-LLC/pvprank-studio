@@ -12,7 +12,9 @@ An explicit species inclusion can override other filters.
 [PvPRank](https://pvprank.win/published) hosts public formats and downloadable rankings.
 Its [Usage page](https://pvprank.win/usage) reports tournament roster data and results from Zygarden.
 PvPRank and Studio use Rust for rankings and must give [equal results](SIMULATION.md#official-rankings) for the same rules and game data.
-The two builds can use different game data for a short time after an update.
+Studio follows the data commit of PvPRank, which each rankings file gives in the header `x-pvprank-data-commit`.
+Studio downloads the PvPoke files of that commit from GitHub and the league lists from pvprank.win. It sends no account data and no cup data.
+The two can use different game data until the next check, or while Studio has no connection.
 
 ## Files and community formats
 
@@ -35,7 +37,7 @@ An imported project cannot update the original publication until an authorized u
 Studio checks the file version, size limits, paths, and content hashes before import.
 A failed import leaves the open project intact.
 Unknown rules and missing snapshots prevent a verified replay.
-Opening a file never starts a plugin or authorizes a network request.
+Opening a file never starts a plugin or authorizes a network request. The [game data check](SIMULATION.md#game-data) does not depend on the file.
 
 ## PvPoke compatibility
 
@@ -124,4 +126,4 @@ Missing observations stay unknown. Studio keeps observed, curated, and simulated
   Studio records the plugin version, digest, and settings with the result.
   The release includes a sample matchup metric and a sample roster rule.
 - **Updates.** Studio verifies the signed release manifest and package checksum before installation.
-  Game data updates create separate snapshots. An update never rewrites the inputs of a saved experiment.
+  Studio follows the game data of PvPRank without an application update. Each data commit is a separate snapshot. An update never rewrites the inputs of a saved experiment.

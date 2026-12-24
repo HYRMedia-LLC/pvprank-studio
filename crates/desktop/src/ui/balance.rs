@@ -653,19 +653,6 @@ pub fn balance(v: &V, run: &Run) -> El {
             )
             .max_lines(2),
         );
-        if base.draft.shields != run.draft.shields {
-            out.push(
-                note(
-                    k,
-                    format!(
-                        "Shields changed from {} to {} per side. This can change the results.",
-                        base.draft.shields, run.draft.shields
-                    ),
-                )
-                .color(k.c.warning.fg)
-                .max_lines(2),
-            );
-        }
     }
     out.push(
         center().children([

@@ -10,9 +10,9 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze, matchups};
+use studio_analysis::{ENGINE, METHOD, Report, analyze, matchups};
 use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
-use studio_formats::{Draft, Part, eligible, export_pvpoke, import_pvpoke, league};
+use studio_formats::{Data, Draft, Part, data, eligible, export_pvpoke, import_pvpoke, league};
 use studio_library::{Library, MAX_PROJECT_BYTES};
 use studio_optimizer::{MAX_EDITS, Options, forms_to_keep, optimize_with_report};
 
@@ -21,7 +21,7 @@ use studio_optimizer::{MAX_EDITS, Options, forms_to_keep, optimize_with_report};
     name = "pvprank-studio",
     version,
     about = "Test custom Pokémon GO PvP formats locally. Use - to read JSON from stdin.",
-    after_help = "Exit codes\n  0  The command wrote its result. Read `legal` in the result of check-roster.\n  1  The command failed. The reason is on stderr.\n  2  The arguments are wrong."
+    after_help = "Game data\n  A command that uses game data first asks pvprank.win for new data. If the check fails, the\n  command uses the last good data and tells you on stderr. Set PVPRANK_STUDIO_OFFLINE=1 to\n  prevent the check and use the built-in copy.\n\nExit codes\n  0  The command wrote its result. Read `legal` in the result of check-roster.\n  1  The command failed. The reason is on stderr.\n  2  The arguments are wrong."
 )]
 struct Cli {
     #[command(subcommand)]
@@ -30,6 +30,9 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Operation {
+    /// Give the commit, the date and the digest of the game data in use. `sameRanks` tells you
+    /// if this version gives the ranks of PvPRank. It is null when Studio did not compare them.
+    Data,
     /// Give the official rankings and the balance of a draft. Include the raw matrix with --matrix.
     Analyze {
         /// The Studio draft, or - for stdin.
@@ -154,7 +157,7 @@ enum Operation {
         #[arg(long, value_delimiter = ',')]
         selected: Vec<String>,
     },
-    /// List bundled cups, or write the draft for one cup ID.
+    /// List the official cups of the game data, or write the draft for one cup ID.
     Community {
         /// A cup ID, such as mountain.
         id: Option<String>,
@@ -195,6 +198,66 @@ enum Operation {
         /// The revision ID.
         id: String,
     },
+}
+
+impl Operation {
+    fn uses_game_data(&self) -> bool {
+        match self {
+            Self::Published | Self::History { .. } | Self::Delete { .. } => false,
+            Self::Data
+            | Self::Analyze { .. }
+            | Self::Compare { .. }
+            | Self::Optimize { .. }
+            | Self::Shields { .. }
+            | Self::Core { .. }
+            | Self::ImportPvpoke { .. }
+            | Self::PreparePvprank { .. }
+            | Self::ImportPvprank { .. }
+            | Self::ExportPvpoke { .. }
+            | Self::QuickAdd { .. }
+            | Self::Explain { .. }
+            | Self::CheckRoster { .. }
+            | Self::Community { .. }
+            | Self::Export { .. }
+            | Self::ExportProject { .. }
+            | Self::ImportProject { .. }
+            | Self::Save { .. } => true,
+        }
+    }
+}
+
+/// Uses the game data of PvPRank. A failure is only a message, because older data is still valid.
+fn update_data() {
+    if let Err(e) = studio_library::use_kept_data() {
+        eprintln!("Studio cannot use the last download of the game data. {e}");
+    }
+    match studio_exchange::refresh(data()) {
+        Ok(None) => (),
+        Ok(Some(new)) => {
+            if let Err(e) = studio_library::keep_data(studio_formats::install(new)) {
+                eprintln!("Studio cannot keep the new game data for offline use. {e}");
+            }
+        }
+        Err(e) => eprintln!("{}", not_checked(data(), &e)),
+    }
+    if same_ranks(data()) == Some(false) {
+        eprintln!(
+            "Warning. PvPoke changed the battle rules. The ranks can be different from PvPRank. Install the newest Studio version."
+        );
+    }
+}
+
+fn not_checked(data: &Data, reason: &str) -> String {
+    format!(
+        "Studio cannot check PvPRank for new game data. It uses the data of {} UTC, commit {}. {reason}",
+        data.timestamp, data.commit
+    )
+}
+
+/// Whether this engine gives the ranks of PvPRank, if Studio compared them.
+fn same_ranks(data: &Data) -> Option<bool> {
+    let check = data.ranks.as_ref().filter(|r| r.engine == ENGINE)?;
+    Some(check.same)
 }
 
 fn read(path: &Path) -> Result<String, String> {
@@ -239,8 +302,18 @@ fn summary(draft: &Draft, r: &Report) -> serde_json::Value {
 }
 
 fn run(command: Operation) -> Result<(), String> {
-    let source = json!({"engine":ENGINE,"dataSha256":DATA_SHA256,"method":METHOD});
+    if command.uses_game_data() {
+        update_data();
+    }
+    let source = json!({"engine":ENGINE,"dataSha256":data().sha256,"method":METHOD});
     match command {
+        Operation::Data => {
+            let data = data();
+            write(
+                &json!({"commit":data.commit,"timestamp":data.timestamp,"sha256":data.sha256,
+                "engine":ENGINE,"sameRanks":same_ranks(data)}),
+            )
+        }
         Operation::Analyze { file, matrix } => {
             let draft = draft(&file)?;
             let mut report = analyze(&draft)?;
@@ -507,4 +580,36 @@ fn imported(draft: &Draft, save: bool) -> Result<(), String> {
         eprintln!("Saved local revision {id}.");
     }
     write(draft)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use studio_formats::{RankCheck, built_in};
+
+    #[test]
+    fn a_failed_check_names_the_data_in_use_and_the_reason() {
+        let data = built_in();
+        let line = not_checked(data, "No connection.");
+        for part in [&data.timestamp, &data.commit, "No connection."] {
+            assert!(line.contains(part), "{line}");
+        }
+        assert_eq!(line.lines().count(), 1);
+    }
+
+    #[test]
+    fn a_rank_check_of_another_engine_does_not_apply() {
+        let ranks = |engine: &str, same| {
+            let mut bundle = built_in().bundle();
+            bundle.ranks = Some(RankCheck {
+                engine: engine.into(),
+                same,
+            });
+            same_ranks(&Data::new(bundle).unwrap())
+        };
+        assert_eq!(ranks(ENGINE, false), Some(false));
+        assert_eq!(ranks(ENGINE, true), Some(true));
+        assert_eq!(ranks("another engine", false), None);
+        assert_eq!(same_ranks(built_in()), None);
+    }
 }

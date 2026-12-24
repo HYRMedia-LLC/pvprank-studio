@@ -1,10 +1,9 @@
 //! Quick add: groups of forms, and lists of names, that change the bans or the exceptions.
 
-use super::{Draft, GameMaster, PokemonData, eligibility::base_form, form, snapshot};
+use super::{Draft, GameMaster, PokemonData, data, eligibility::base_form, form, snapshot};
 use std::{
     collections::{BTreeSet, HashSet},
     str::FromStr,
-    sync::LazyLock,
 };
 
 /// The list that a quick add changes.
@@ -421,7 +420,7 @@ fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-struct Name {
+pub(super) struct Name {
     id: String,
     dex: i32,
     released: bool,
@@ -465,15 +464,14 @@ fn letters(words: &[String]) -> Vec<char> {
     plain.flat_map(|w| w.chars()).collect()
 }
 
-static NAMES: LazyLock<Vec<Name>> = LazyLock::new(|| {
-    let forms = snapshot().map(|gm| gm.pokemon.as_slice());
-    forms
-        .unwrap_or_default()
-        .iter()
-        .filter(|p| !duplicate(p))
-        .map(Name::new)
-        .collect()
-});
+/// The names of the game data in use.
+fn names() -> &'static [Name] {
+    let data = data();
+    data.names.get_or_init(|| {
+        let forms = data.gm.pokemon.iter().filter(|p| !duplicate(p));
+        forms.map(Name::new).collect()
+    })
+}
 
 /// Edits that change `a` into `b`: a letter added, removed or replaced, or two exchanged.
 fn distance(a: &[char], b: &[char]) -> usize {
@@ -533,14 +531,14 @@ fn match_name(text: &str) -> NameResult {
         list
     };
     let (bag, joined) = (sorted(&query), query.concat());
-    if let Some(n) = NAMES.iter().find(|n| {
+    if let Some(n) = names().iter().find(|n| {
         [&n.name_words, &n.id_words]
             .iter()
             .any(|w| sorted(w) == bag || w.concat() == joined)
     }) {
         return NameResult::Form(n.id.clone());
     }
-    let part: Vec<&Name> = NAMES
+    let part: Vec<&Name> = names()
         .iter()
         .filter(|n| n.released && query.iter().all(|w| n.knows(w)))
         .collect();
@@ -582,7 +580,7 @@ fn similar(query: &[String]) -> NameResult {
         let near = plain.len().abs_diff(name.len()) <= limit;
         near.then(|| distance(&plain, name)).filter(|d| *d <= limit)
     };
-    let mut near: Vec<(usize, &Name)> = NAMES
+    let mut near: Vec<(usize, &Name)> = names()
         .iter()
         .filter(|n| n.released && query.iter().filter(extra).all(|w| n.knows(w)))
         .filter_map(|n| {

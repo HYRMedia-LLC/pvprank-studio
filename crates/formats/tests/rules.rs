@@ -282,8 +282,10 @@ fn local_scenarios_keep_symmetric_shields_and_zero_energy() {
         assert_eq!(scenarios[0].shields, [shields; 2]);
         assert_eq!(scenarios[0].energy, [0; 2]);
         assert_eq!(cfg.move_select_mode, ranker::MoveSelectMode::Force);
-        // The official list of the league selects the moves. Every eligible form battles.
-        assert_eq!(cfg.ranking_data.unwrap().len(), 1157);
+        // The official lists of the league and of its Megas select the moves. Every eligible form
+        // battles, and only the list of the league decides which forms have a low score.
+        assert_eq!(cfg.ranking_data.unwrap().len(), 1157 + 64);
+        assert_eq!(cfg.all_overall.unwrap().len(), 1157);
         assert_eq!(cfg.exclude_low, Some(false));
         // The shields are a local setting. The ranking uses the five official roles.
         let ranking = ranking_setup(snapshot().unwrap(), &draft).unwrap();

@@ -91,6 +91,12 @@ pub struct TeamEditor {
 }
 
 impl TeamEditor {
+    /// The next view of the team rules makes the surveys again.
+    pub(super) fn forget_surveys(&mut self) {
+        self.surveys = None;
+        self.surveyed = None;
+    }
+
     pub fn survey(&self) -> Option<&Survey> {
         let surveys = self.surveys.as_ref()?;
         Some(&surveys[usize::from(self.team == Team::Three)])

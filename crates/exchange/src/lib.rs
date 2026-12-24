@@ -4,13 +4,15 @@ pub use published::{Published, import_published, published};
 mod community;
 mod csv;
 mod import;
+mod live;
+pub use live::refresh;
 
 pub use community::{Community, community};
 pub use import::{Import, read_import};
 use std::{collections::BTreeSet, fmt::Write};
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, Role, analyze};
+use studio_analysis::{ENGINE, METHOD, Report, Role, analyze};
 use studio_formats::{
-    Draft, PVPOKE_LICENSE, PVPOKE_SOURCE, TeamRules, eligible, form_name, snapshot, thousands,
+    Draft, PVPOKE_LICENSE, TeamRules, data, eligible, form_name, snapshot, thousands,
 };
 
 pub fn export(draft: &Draft, kind: &str, revision: Option<&str>) -> Result<String, String> {
@@ -28,8 +30,9 @@ pub fn export(draft: &Draft, kind: &str, revision: Option<&str>) -> Result<Strin
         "matrix" => csv::render(draft, revision, &analyze(draft)?, csv::Kind::Matrix),
         "search" => search(draft).map(|s| format!("{}\n\n{}", s.query, s.warning)),
         "licenses" => Ok(format!(
-            "PvPRank Studio\n\n{}\nPvPoke game data\n\n{PVPOKE_LICENSE}\nSource\n{PVPOKE_SOURCE}",
-            include_str!("../../../LICENSE")
+            "PvPRank Studio\n\n{}\nPvPoke game data\n\n{PVPOKE_LICENSE}\nSource\n{}",
+            include_str!("../../../LICENSE"),
+            data().source
         )),
         "rulesheet" => rulesheet(
             draft,
@@ -97,7 +100,7 @@ fn rulesheet(
         "# {title} for {}\n\n{cp}. Level limit {}. {count} eligible forms.\n\n\
         ## Pokémon that can enter\n\n{}\n{}{}{details}\
         ## Studio data\n\n\
-        Revision {revision}  \nSnapshot SHA-256 `{DATA_SHA256}`  \nEngine `{ENGINE}`\n\n\
+        Revision {revision}  \nSnapshot SHA-256 `{}`  \nEngine `{ENGINE}`\n\n\
         These are the exact rules. The shields change only the matchups. The move overrides change the local ranking, and PvPRank does not use them.\n\n\
         ```json\n{json}\n```\n",
         plain(&draft.name),
@@ -105,6 +108,7 @@ fn rulesheet(
         bullets(&draft.describe()),
         team("Team of six", advanced.roster),
         team("Three Pokémon for a battle", advanced.selected),
+        data().sha256,
     ))
 }
 

@@ -162,6 +162,22 @@ fn workspace(v: &V) -> El {
                 .on(|s, _| s.save(true)),
         );
     }
+    if let Some(warning) = app.workspace_warning() {
+        body.push(
+            center().key("data-warning").children([
+                note(k, warning)
+                    .role("alert")
+                    .color(k.c.warning.fg)
+                    .max_lines(3)
+                    .grow(1.0)
+                    .shrink(),
+                button(k, "warning-updates", "Updates").on(|s, _| s.show_updates(true)),
+                button(k, "dismiss-warning", "Dismiss")
+                    .ghost()
+                    .on(|s, _| s.dismiss_warning()),
+            ]),
+        );
+    }
     if !app.notice.is_empty() {
         let mut notice = vec![
             note(k, app.notice.clone())

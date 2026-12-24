@@ -1,13 +1,19 @@
+mod kept;
 mod project;
 mod work;
+pub use kept::{keep_data, use_kept_data};
 
 use directories::ProjectDirs;
 pub use project::MAX_PROJECT_BYTES;
-use rusqlite::{Connection, OptionalExtension, params};
+use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
-use std::{env, fs, path::PathBuf};
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD};
-use studio_formats::{Draft, setup, snapshot};
+use std::{
+    env, fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+};
+use studio_analysis::{ENGINE, METHOD};
+use studio_formats::{Data, Draft, built_in, data, setup};
 pub use work::{Saved, Work, keep_work, kept_work};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -35,6 +41,16 @@ pub struct Publication {
 
 pub struct Library(Connection);
 
+const SCHEMA: i64 = 4;
+
+/// The source of the only game data that Studio had before schema 4. It is a literal because a
+/// later Studio build can contain other data.
+const FIRST_SOURCE: &str = concat!(
+    r#"{"repository":"pvpoke/pvpoke","commit":"e19c05632673bfa9b5f4ea6e4516fb76e1c5297e","#,
+    r#""blob":"44ac91a859bf300cbabef8d23b71058adca07ffb"}"#,
+    "\n"
+);
+
 fn error(e: impl std::fmt::Display) -> String {
     format!("Cannot access local revisions. {e}")
 }
@@ -52,6 +68,90 @@ fn folder() -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// Replaces a file in one step, so that a stop of Studio cannot leave a part of it.
+fn replace_file(folder: &Path, name: &str, bytes: &[u8]) -> io::Result<()> {
+    let mut file = tempfile::NamedTempFile::new_in(folder)?;
+    file.write_all(bytes)?;
+    file.as_file().sync_all()?;
+    file.persist(folder.join(name))?;
+    Ok(())
+}
+
+fn schema(db: &Connection) -> Result<i64, String> {
+    let schema = db
+        .pragma_query_value(None, "user_version", |r| r.get(0))
+        .map_err(error)?;
+    if !(0..=SCHEMA).contains(&schema) {
+        return Err(format!(
+            "Library version {schema} is unsupported. Open it with a newer Studio build."
+        ));
+    }
+    Ok(schema)
+}
+
+/// Changes an older library to the current schema, or leaves it as it was.
+fn migrate(db: &Connection) -> Result<(), String> {
+    // A second Studio can migrate the library at the same time. Read the schema under the lock.
+    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate).map_err(error)?;
+    let schema = schema(&tx)?;
+    if schema < 2 {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS revision (
+                id INTEGER PRIMARY KEY,
+                parent INTEGER REFERENCES revision(id),
+                draft TEXT NOT NULL,
+                created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                digest TEXT NOT NULL, engine TEXT NOT NULL, method TEXT NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS revision_parent ON revision(parent);
+            CREATE TABLE IF NOT EXISTS snapshot (digest TEXT PRIMARY KEY, data TEXT NOT NULL);",
+        )
+        .map_err(error)?;
+    }
+    if schema < 3 {
+        tx.execute_batch(
+            "CREATE TABLE IF NOT EXISTS publication (
+                revision INTEGER NOT NULL REFERENCES revision(id),
+                format_id TEXT NOT NULL, receipt TEXT NOT NULL,
+                UNIQUE(revision, format_id)
+            );",
+        )
+        .map_err(error)?;
+    }
+    if schema < 4 {
+        tx.execute_batch(
+            "ALTER TABLE snapshot RENAME TO old_snapshot;
+            CREATE TABLE snapshot (
+                digest TEXT PRIMARY KEY, data TEXT NOT NULL, source TEXT NOT NULL
+            );",
+        )
+        .map_err(error)?;
+        tx.execute(
+            "INSERT INTO snapshot(digest,data,source) SELECT digest,data,?1 FROM old_snapshot",
+            [FIRST_SOURCE],
+        )
+        .map_err(error)?;
+        tx.execute_batch("DROP TABLE old_snapshot;")
+            .map_err(error)?;
+    }
+    if schema < 2 {
+        // Schema 1 has revisions, but not their game data.
+        keep_snapshot(&tx, built_in())?;
+    }
+    tx.pragma_update(None, "user_version", SCHEMA)
+        .map_err(error)?;
+    tx.commit().map_err(error)
+}
+
+fn keep_snapshot(db: &Connection, data: &Data) -> Result<(), String> {
+    db.execute(
+        "INSERT OR IGNORE INTO snapshot(digest,data,source) VALUES (?1,?2,?3)",
+        params![data.sha256, data.game_master, data.source],
+    )
+    .map_err(error)?;
+    Ok(())
+}
+
 impl Library {
     pub fn open() -> Result<Self, String> {
         Self::prepare(Connection::open(folder()?.join("studio.sqlite3")).map_err(error)?)
@@ -60,71 +160,34 @@ impl Library {
     fn prepare(db: Connection) -> Result<Self, String> {
         db.pragma_update(None, "foreign_keys", true)
             .map_err(error)?;
-        let schema: i64 = db
-            .pragma_query_value(None, "user_version", |r| r.get(0))
-            .map_err(error)?;
-        if !(0..=3).contains(&schema) {
-            return Err(format!(
-                "Library version {schema} is unsupported. Open it with a newer Studio build."
-            ));
-        }
-        if schema < 2 {
-            let tx = db.unchecked_transaction().map_err(error)?;
-            tx.execute_batch(
-                "CREATE TABLE IF NOT EXISTS revision (
-                    id INTEGER PRIMARY KEY,
-                    parent INTEGER REFERENCES revision(id),
-                    draft TEXT NOT NULL,
-                    created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    digest TEXT NOT NULL, engine TEXT NOT NULL, method TEXT NOT NULL
-                );
-                CREATE INDEX IF NOT EXISTS revision_parent ON revision(parent);
-                CREATE TABLE IF NOT EXISTS snapshot (digest TEXT PRIMARY KEY, data TEXT NOT NULL);
-                PRAGMA user_version = 2;",
-            )
-            .map_err(error)?;
-            tx.execute(
-                "INSERT OR IGNORE INTO snapshot(digest,data) VALUES (?1,?2)",
-                params![DATA_SHA256, project::GAME_MASTER],
-            )
-            .map_err(error)?;
-            tx.commit().map_err(error)?;
-        }
-        if schema < 3 {
-            let tx = db.unchecked_transaction().map_err(error)?;
-            tx.execute_batch(
-                "CREATE TABLE IF NOT EXISTS publication (
-                    revision INTEGER NOT NULL REFERENCES revision(id),
-                    format_id TEXT NOT NULL, receipt TEXT NOT NULL,
-                    UNIQUE(revision, format_id)
-                );
-                PRAGMA user_version = 3;",
-            )
-            .map_err(error)?;
-            tx.commit().map_err(error)?;
+        if schema(&db)? < SCHEMA {
+            migrate(&db)?;
         }
         Ok(Self(db))
     }
 
+    /// Saves rules on the game data in use. The parent can use other game data.
     pub fn save(&self, draft: &Draft, parent: Option<&str>) -> Result<String, String> {
-        setup(snapshot()?, draft)?;
+        let data = data();
+        setup(&data.gm, draft)?;
         let json = serde_json::to_string(draft).map_err(error)?;
         let parent = parent.map(parse_id).transpose()?;
         let tx = self.0.unchecked_transaction().map_err(error)?;
         if let Some(id) = parent {
             project::check_capacity(&tx, id)?;
         }
+        keep_snapshot(&tx, data)?;
         let saved = tx
             .execute(
                 "INSERT INTO revision(parent,draft,digest,engine,method)
                  SELECT ?1,?2,?3,?4,?5 WHERE ?1 IS NULL OR EXISTS (
-                    SELECT 1 FROM revision WHERE id = ?1 AND digest = ?3
+                    SELECT 1 FROM revision WHERE id = ?1
                  )",
-                params![parent, json, DATA_SHA256, ENGINE, METHOD],
+                params![parent, json, data.sha256, ENGINE, METHOD],
             )
             .map_err(error)?;
         if saved == 0 {
-            return Err("Select an existing parent revision on the current snapshot.".into());
+            return Err("Select an existing parent revision.".into());
         }
         let id = tx.last_insert_rowid();
         tx.commit().map_err(error)?;
@@ -240,7 +303,62 @@ mod tests {
     #[test]
     fn unknown_schemas_are_read_protected() {
         let db = Connection::open_in_memory().unwrap();
-        db.pragma_update(None, "user_version", 4).unwrap();
+        db.pragma_update(None, "user_version", 5).unwrap();
         assert!(Library::prepare(db).is_err());
+    }
+
+    #[test]
+    fn a_schema_three_library_keeps_its_rows_and_names_the_source_of_its_data() {
+        let old = Connection::open_in_memory().unwrap();
+        old.execute_batch(
+            "CREATE TABLE revision (
+                id INTEGER PRIMARY KEY, parent INTEGER REFERENCES revision(id),
+                draft TEXT NOT NULL, created TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                digest TEXT NOT NULL, engine TEXT NOT NULL, method TEXT NOT NULL
+            );
+            CREATE INDEX revision_parent ON revision(parent);
+            CREATE TABLE snapshot (digest TEXT PRIMARY KEY, data TEXT NOT NULL);
+            CREATE TABLE publication (
+                revision INTEGER NOT NULL REFERENCES revision(id),
+                format_id TEXT NOT NULL, receipt TEXT NOT NULL, UNIQUE(revision, format_id)
+            );
+            PRAGMA user_version = 3;",
+        )
+        .unwrap();
+        let draft = serde_json::to_string(&Draft::default()).unwrap();
+        for parent in [None, Some(1)] {
+            old.execute(
+                "INSERT INTO revision(parent,draft,created,digest,engine,method)
+                 VALUES (?1,?2,'2026-01-02 03:04:05',?3,?4,?5)",
+                params![parent, draft, built_in().sha256, ENGINE, METHOD],
+            )
+            .unwrap();
+        }
+        old.execute(
+            "INSERT INTO snapshot VALUES (?1,?2)",
+            params![built_in().sha256, built_in().game_master],
+        )
+        .unwrap();
+        let receipt = r#"{"formatId":"f","slug":"s","version":1,"setId":"t","snapshot":"d"}"#;
+        old.execute("INSERT INTO publication VALUES (2,'f',?1)", [receipt])
+            .unwrap();
+
+        let db = Library::prepare(old).unwrap();
+        let rows = db.history().unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].parent.as_deref(), Some("1"));
+        assert_eq!(rows[1].created, "2026-01-02 03:04:05");
+        assert_eq!(db.last_publication("2").unwrap().unwrap().slug, "s");
+        let (text, source): (String, String) =
+            db.0.query_row("SELECT data,source FROM snapshot", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(text, built_in().game_master);
+        assert_eq!(source, FIRST_SOURCE);
+        assert!(source.contains("e19c05632673bfa9b5f4ea6e4516fb76e1c5297e"));
+        let project = db.export_project("2").unwrap();
+        let reopened = Library::prepare(db.0).unwrap();
+        assert_eq!(reopened.export_project("2").unwrap(), project);
     }
 }

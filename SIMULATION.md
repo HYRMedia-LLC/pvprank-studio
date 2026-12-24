@@ -40,25 +40,40 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
 - **Engine rules.** PvPRank differs from PvPoke in two rules. Each cup includes the duplicate Swalot form `swalotm`.
   At CP 2500, Aegislash changes to a Blade Form at `(level + 1) / 2`. Studio selects `Rules::PvPRank` in the engine.
   PvPRank publishes CP 2500 lists only at level cap 50. For other level caps, the Blade Form level is an inference.
-- **League and official cup.** The rules match an open league, a Mega league or a bundled cup.
-  Studio starts from the PvPoke ranking and moveset overrides of that cup in [data/official](data/official).
-- **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no moveset overrides,
-  so one ban in an open league can change many ranks. **Rankings** and **Compare** show a warning in this case.
+- **League and official cup.** The rules match an open league, a Mega league or an official cup of the game data.
+  Studio starts from the PvPoke ranking and moveset overrides of that cup.
+- **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no hand-set
+  opponent weights and no editor scores, so its ranks differ from the ranks of the league.
   A format that you import from PvPRank always uses this method, also when its rules are the same as a league.
+- **Rank changes.** If only one of the two runs has the rules of a league or an official cup, Studio also ranks that run as a
+  custom format. **Change**, **Compare** and the CLI command `compare` then use the custom ranks of both runs, so each change
+  comes from the rules. The rank and the score of the current run stay the same as on PvPRank.
+- **Megas in a custom format.** The open league has no Megas. Each Mega gets its moves from the PvPoke ranking of the Mega league
+  at the same CP limit, as on PvPRank. PvPoke has no Mega ranking at 500 CP, so the engine selects the moves there.
 - **Forms without a rank.** The method omits a form with a low score in the open league. Studio lists the form last, without a rank.
 - **Lists without a score.** In a very small cup, one role can have no scores. The method then gives the Overall score 0 to each form,
   in the order of the names. Studio shows no rank and no score for this list, and names the lists that have scores.
 - **Shields.** The rankings always include all shield counts. **Matchup shields** changes only the matchups, the balance and the forecast.
   **Compare** keeps the same baseline when only this setting changes.
-- **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list in [leagues.json](data/official/leagues.json).
+- **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list that PvPRank publishes for the league.
   This list does not depend on the draft. At CP 500, PvPRank publishes only Little Cup, so Studio uses that list.
 - **Little Cup.** PvPRank marks its Little Cup list as stale. The list comes from older data, and public data cannot reproduce it.
   A draft with the Little Cup rules uses the method for official cups with the current data. Its ranks can differ from the PvPRank page
-  until PvPRank calculates the list again. This is the only bundled cup without a parity test.
+  until PvPRank calculates the list again. This is the only official list in Studio without a parity test.
 
-To update the data, change the commit in [SOURCE.json](data/SOURCE.json) and run `node scripts/update-official.mjs`.
-Run it with `--check` to compare the bundled files with the sources. Then update the digests in the parity tests
-from the public PvPRank files.
+### Game data
+
+Studio uses the PvPoke files of the data commit that PvPRank uses, and the league lists of PvPRank.
+The desktop app checks for a new commit at the start and each minute. The CLI checks before a command that uses game data.
+Without a connection, Studio uses its last download. If there is none, it uses the built-in copy in [data](data).
+New battle rules in PvPoke can need a new engine. Studio compares its Great League list with the PvPRank list.
+If the lists are different, Studio shows a warning. Install a new Studio version when it is available.
+
+Before a release, update the built-in copy with `node scripts/update-official.mjs --latest`. This command moves
+[SOURCE.json](data/SOURCE.json), the game master and [data/official](data/official) to the current data commit of PvPRank.
+Without `--latest`, the command uses the commit in SOURCE.json. Add `--check` to compare the files and write nothing.
+Then update the digests in the parity tests from the public PvPRank files.
+Set `PVPRANK_STUDIO_OFFLINE=1` to prevent the data check and use the built-in copy. The automated tests use this setting.
 
 ## One-on-one battles
 
@@ -72,11 +87,11 @@ from the public PvPRank files.
 The engine's `Auto` mode selects moves and returns neutral cells. Those cells cannot support balance claims.
 Preserve the engine's order within an overall run. A battle can change the form or moves in the shared list.
 Start each independent experiment with fresh state. Give each independent run its own list.
-See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/7c1e1e33b4cabeb5e0101f467ded1f1f50554f89/docs/usage.md).
+See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/58af071b50dcb52f8e4b6a6c1220877e789420a6/docs/usage.md).
 
 ### Willpower Cup reference case
 
-Use engine commit `7c1e1e33b4cabeb5e0101f467ded1f1f50554f89` and its bundled game master.
+Use engine commit `58af071b50dcb52f8e4b6a6c1220877e789420a6` and its bundled game master.
 Copy Willpower Cup into a custom cup at 1,500 CP and level cap 50. Remove only the Gardevoir ID ban.
 Keep the bans on Megas, Zorua, and Zoroark. Use the engine's default IVs and the [custom format](#official-rankings) method.
 Give both Gardevoir forms Synchronoise and Triple Axel. The cup has 336 eligible forms and 247 ranks.
@@ -92,7 +107,7 @@ They do not establish usage, full team outcomes, or grounds for a ban.
 
 ## Complete battles and series
 
-The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/7c1e1e33b4cabeb5e0101f467ded1f1f50554f89/src/battle/simulated.rs#L40-L52) stops at the first faint or time limit.
+The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/58af071b50dcb52f8e4b6a6c1220877e789420a6/src/battle/simulated.rs#L81-L93) stops at the first faint or time limit.
 The 1.0 team mode requires a public engine extension. A sequence of independent duels cannot substitute for a team battle.
 
 For show six, pick three, validate both registered rosters of six. Apply point budgets, group limits, faction rules, and other roster restrictions.

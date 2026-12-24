@@ -1,0 +1,419 @@
+//! Follows the game data of PvPRank. PvPRank names the PvPoke commit of its lists. Studio then
+//! reads the same files of that commit from PvPoke, and the league lists from PvPRank.
+
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeMap,
+    env,
+    sync::{Mutex, PoisonError},
+    thread,
+    time::{Duration, Instant},
+};
+use studio_analysis::ENGINE;
+use studio_formats::{Bundle, Data, LEAGUE_LISTS, League, OFFICIAL_CUPS, RankCheck, Source, paths};
+
+const SITE: &str = "https://pvprank.win";
+const REPOSITORY: &str = "pvpoke/pvpoke";
+const MAX_FILE: u64 = 32 * 1024 * 1024;
+
+/// The page, the CP limit and the Mega switch of each league, in the order of the League list.
+const LEAGUES: [(&str, &str, i32, bool); 7] = [
+    ("Little Cup", "little-500", 500, false),
+    ("Great League", "great", 1500, false),
+    ("Ultra League", "ultra", 2500, false),
+    ("Master League", "master", 10000, false),
+    ("Mega Great League", "mega-1500", 1500, true),
+    ("Mega Ultra League", "mega-2500", 2500, true),
+    ("Mega Master League", "mega-10000", 10000, true),
+];
+
+/// Studio waits this long before it downloads refused data again.
+const REFUSED: Duration = Duration::from_secs(5 * 60);
+
+/// The version of a list on PvPRank.
+#[derive(Clone, PartialEq)]
+struct Listed {
+    commit: String,
+    sha256: String,
+}
+
+/// The part of a ranking entry that the ranker reads.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Entry {
+    species_id: String,
+    score: serde_json::Value,
+    #[serde(default)]
+    moveset: Vec<String>,
+    #[serde(default)]
+    moves: Moves,
+}
+
+#[derive(Default, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", default)]
+struct Moves {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    fast_moves: Vec<Used>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    charged_moves: Vec<Used>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    extra_charged_moves: Vec<Used>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Used {
+    move_id: String,
+}
+
+/// Where the files come from. Tests give their own.
+trait Web: Sync {
+    /// The `x-pvprank-data-commit` and the `etag` of a list.
+    fn listed(&self, url: &str) -> Result<Listed, String>;
+    /// The text of a file, or `None` when it does not exist.
+    fn text(&self, url: &str) -> Result<Option<String>, String>;
+}
+
+struct Internet(ureq::Agent);
+
+impl Internet {
+    fn new() -> Self {
+        let config = ureq::Agent::config_builder()
+            .timeout_connect(Some(Duration::from_secs(5)))
+            .timeout_global(Some(Duration::from_secs(60)))
+            .max_redirects(0)
+            .http_status_as_error(false);
+        Internet(config.build().into())
+    }
+}
+
+impl Web for Internet {
+    fn listed(&self, url: &str) -> Result<Listed, String> {
+        let response = self.0.head(url).call().map_err(|e| e.to_string())?;
+        if response.status() != 200 {
+            return Err(format!("{url} gave HTTP {}.", response.status()));
+        }
+        let header = |name: &str| {
+            let value = response.headers().get(name).and_then(|v| v.to_str().ok());
+            value.ok_or_else(|| format!("{url} has no {name}."))
+        };
+        let tag = header("etag")?;
+        Ok(Listed {
+            commit: header("x-pvprank-data-commit")?.into(),
+            sha256: tag.trim_start_matches("W/").trim_matches('"').into(),
+        })
+    }
+
+    fn text(&self, url: &str) -> Result<Option<String>, String> {
+        let mut response = self.0.get(url).call().map_err(|e| e.to_string())?;
+        if response.status() == 404 {
+            return Ok(None);
+        }
+        if response.status() != 200 {
+            return Err(format!("{url} gave HTTP {}.", response.status()));
+        }
+        let body = response.body_mut().with_config().limit(MAX_FILE);
+        body.read_to_string().map(Some).map_err(|e| e.to_string())
+    }
+}
+
+/// The results of `work` on each item, all at the same time.
+fn each<T: Sync, R: Send>(items: &[T], work: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    thread::scope(|scope| {
+        let threads: Vec<_> = items
+            .iter()
+            .map(|item| scope.spawn(|| work(item)))
+            .collect();
+        let results = threads
+            .into_iter()
+            .map(|t| t.join().expect("a download does not panic"));
+        results.collect()
+    })
+}
+
+fn list_url(page: &str, cp: i32) -> String {
+    format!("{SITE}/data/main/{page}/overall/rankings-{cp}.json")
+}
+
+fn league(web: &impl Web, name: &str, page: &str, cp: i32, megas: bool) -> Result<League, String> {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Ranked {
+        species_id: String,
+    }
+    let url = list_url(page, cp);
+    let text = web
+        .text(&url)?
+        .ok_or_else(|| format!("{url} does not exist."))?;
+    let list: Vec<Ranked> = serde_json::from_str(&text).map_err(|e| format!("{url}: {e}"))?;
+    Ok(League {
+        name: name.into(),
+        cp,
+        megas,
+        source: format!("{SITE}/rankings/{page}"),
+        sha256: hex::encode(Sha256::digest(&text)),
+        top: list
+            .into_iter()
+            .take(100)
+            .map(|entry| entry.species_id)
+            .collect(),
+    })
+}
+
+fn trim(text: &str) -> Result<String, serde_json::Error> {
+    let mut list: Vec<Entry> = serde_json::from_str(text)?;
+    for entry in &mut list {
+        entry.moves.fast_moves.truncate(1);
+        entry.moves.charged_moves.truncate(2);
+        entry.moves.extra_charged_moves.truncate(1);
+    }
+    serde_json::to_string(&list)
+}
+
+/// The game master and the lists of a PvPoke commit.
+fn files(web: &impl Web, commit: &str) -> Result<(String, BTreeMap<String, String>), String> {
+    let cups = OFFICIAL_CUPS.map(|cup| (cup, 1500));
+    let mut wanted = vec![("gamemaster.json".to_owned(), true)];
+    for (i, (cup, cp)) in LEAGUE_LISTS.into_iter().chain(cups).enumerate() {
+        // PvPoke removes an official cup some time after its season.
+        let needed = i < LEAGUE_LISTS.len();
+        wanted.extend(paths(cup, cp).map(|path| (path, needed)));
+    }
+    let texts = each(&wanted, |(path, needed)| {
+        let url =
+            format!("https://raw.githubusercontent.com/{REPOSITORY}/{commit}/src/data/{path}");
+        let text = web.text(&url)?;
+        if text.is_none() && *needed {
+            return Err(format!("{url} does not exist."));
+        }
+        Ok(text.map(|t| t.trim_start_matches('\u{feff}').to_owned()))
+    });
+    let mut files = BTreeMap::new();
+    let mut game_master = String::new();
+    for ((path, _), text) in wanted.into_iter().zip(texts) {
+        let Some(text) = text? else { continue };
+        if path == "gamemaster.json" {
+            game_master = text;
+        } else if path.starts_with("rankings/") {
+            let text = trim(&text).map_err(|e| format!("{path}: {e}"))?;
+            files.insert(path, text);
+        } else {
+            files.insert(path, text);
+        }
+    }
+    Ok((game_master, files))
+}
+
+/// Great League in `LEAGUES`. Little Cup can stay on older data, so its commit does not count.
+const GREAT: usize = 1;
+
+fn same_lists(current: &Data, listed: &[Listed]) -> bool {
+    LEAGUES
+        .iter()
+        .zip(listed)
+        .all(|((_, _, cp, megas), listed)| {
+            let league = |l: &&League| (l.cp, l.megas) == (*cp, *megas);
+            let known = current.leagues.iter().find(league);
+            known.is_some_and(|l| l.sha256 == listed.sha256)
+        })
+}
+
+fn follow(web: &impl Web, current: &Data) -> Result<Option<Data>, String> {
+    let listed: Vec<Listed> = each(&LEAGUES, |(_, page, cp, _)| {
+        web.listed(&list_url(page, *cp))
+    })
+    .into_iter()
+    .collect::<Result<_, _>>()?;
+    // Little Cup is a list of its own, which PvPRank can keep on older data.
+    let same_commit = listed[GREAT].commit == current.commit;
+    let checked = current.ranks.as_ref().is_some_and(|r| r.engine == ENGINE);
+    if same_commit && same_lists(current, &listed) && checked {
+        return Ok(None);
+    }
+    static LAST: Mutex<Option<(Vec<Listed>, Instant, String)>> = Mutex::new(None);
+    let last = || LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((refused, at, error)) = &*last()
+        && *refused == listed
+        && at.elapsed() < REFUSED
+    {
+        return Err(error.clone());
+    }
+    let found = download(web, current, &listed);
+    *last() = found
+        .as_ref()
+        .err()
+        .map(|e| (listed, Instant::now(), e.clone()));
+    found.map(Some)
+}
+
+/// The data of the lists that PvPRank has now. It uses the files of `current` that did not change.
+fn download(web: &impl Web, current: &Data, listed: &[Listed]) -> Result<Data, String> {
+    let commit = &listed[GREAT].commit;
+    let mut bundle = current.bundle();
+    if *commit != current.commit {
+        let source = Source {
+            repository: REPOSITORY.into(),
+            commit: commit.clone(),
+            blob: None,
+        };
+        bundle.source = serde_json::to_string(&source).map_err(|e| e.to_string())?;
+        (bundle.game_master, bundle.files) = files(web, commit)?;
+    }
+    if !same_lists(current, listed) {
+        bundle.leagues = each(&LEAGUES, |(name, page, cp, megas)| {
+            league(web, name, page, *cp, *megas)
+        })
+        .into_iter()
+        .collect::<Result<_, _>>()?;
+    }
+    let mut data = checked_data(bundle)?;
+    data.ranks = Some(RankCheck {
+        engine: ENGINE.into(),
+        same: data.gives_same_ranks()?,
+    });
+    Ok(data)
+}
+
+fn checked_data(bundle: Bundle) -> Result<Data, String> {
+    Data::new(bundle).map_err(|e| format!("Studio cannot use the new game data. {e}"))
+}
+
+/// The game data that PvPRank uses now, or `None` when `current` is the same. With
+/// `PVPRANK_STUDIO_OFFLINE` set, Studio makes no request and the answer is `None`.
+pub fn refresh(current: &Data) -> Result<Option<Data>, String> {
+    if env::var_os("PVPRANK_STUDIO_OFFLINE").is_some_and(|v| !v.is_empty()) {
+        return Ok(None);
+    }
+    follow(&Internet::new(), current)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::Mutex;
+    use studio_formats::built_in;
+
+    const NEW: &str = "2b9adddd00000000000000000000000000000000";
+    const NEXT: &str = "3b9adddd00000000000000000000000000000000";
+
+    /// PvPRank and PvPoke with the built-in files, on a commit of the test.
+    struct Fake {
+        commit: &'static str,
+        missing: Vec<&'static str>,
+        requests: Mutex<Vec<String>>,
+    }
+
+    impl Fake {
+        fn new(commit: &'static str) -> Self {
+            Fake {
+                commit,
+                missing: vec![],
+                requests: Mutex::default(),
+            }
+        }
+    }
+
+    impl Web for Fake {
+        fn listed(&self, url: &str) -> Result<Listed, String> {
+            let (_, page, cp, megas) = LEAGUES
+                .into_iter()
+                .find(|(_, page, ..)| url.contains(&format!("/{page}/")))
+                .unwrap();
+            assert_eq!(url, list_url(page, cp));
+            let mut leagues = built_in().leagues.iter();
+            let league = leagues.find(|l| (l.cp, l.megas) == (cp, megas));
+            Ok(Listed {
+                commit: self.commit.into(),
+                sha256: league.unwrap().sha256.clone(),
+            })
+        }
+
+        fn text(&self, url: &str) -> Result<Option<String>, String> {
+            self.requests.lock().unwrap().push(url.into());
+            if self.missing.iter().any(|path| url.contains(path)) {
+                return Ok(None);
+            }
+            let root = "https://raw.githubusercontent.com/pvpoke/pvpoke/";
+            let path = url.strip_prefix(root).unwrap();
+            let path = path
+                .strip_prefix(&format!("{}/src/data/", self.commit))
+                .unwrap();
+            let bundle = built_in().bundle();
+            Ok(Some(match path {
+                "gamemaster.json" => format!("\u{feff}{}", bundle.game_master),
+                path => bundle.files[path].clone(),
+            }))
+        }
+    }
+
+    #[test]
+    fn new_data_of_pvprank_replaces_the_data_in_use() {
+        let web = Fake::new(NEW);
+        let data = follow(&web, built_in()).unwrap().unwrap();
+        assert_eq!(data.commit, NEW);
+        assert_eq!(data.sha256, built_in().sha256);
+        assert_eq!(data.official_cups, built_in().official_cups);
+        assert!(data.ranks.as_ref().unwrap().same);
+        // 11 cups with two files each, and the game master. The league lists did not change.
+        assert_eq!(web.requests.lock().unwrap().len(), 23);
+
+        let again = Fake::new(NEW);
+        assert!(follow(&again, &data).unwrap().is_none());
+        assert!(again.requests.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_removed_cup_is_left_out_and_a_missing_league_keeps_the_old_data() {
+        let mut web = Fake::new(NEXT);
+        web.missing = vec!["/mountain/"];
+        let data = follow(&web, built_in()).unwrap().unwrap();
+        assert_eq!(data.official_cups, ["gymbreakers", "euic2027"]);
+
+        web.missing = vec!["rankings/mega/overall/rankings-2500"];
+        let error = follow(&web, built_in()).err().unwrap();
+        assert!(error.contains("mega"), "{error}");
+        // Studio does not download the same refused data again at the next check.
+        web.requests.lock().unwrap().clear();
+        assert_eq!(follow(&web, built_in()).err().unwrap(), error);
+        assert!(web.requests.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_trimmed_list_keeps_what_the_ranker_reads() {
+        let text = r#"[{"speciesId":"a","rating":1,"score":99.0,"scores":[1],"moveset":["X","Y"],
+            "moves":{"fastMoves":[{"moveId":"X","uses":3},{"moveId":"Z","uses":1}],"chargedMoves":[]}}]"#;
+        assert_eq!(
+            trim(text).unwrap(),
+            r#"[{"speciesId":"a","score":99.0,"moveset":["X","Y"],"moves":{"fastMoves":[{"moveId":"X"}]}}]"#
+        );
+    }
+
+    /// The real services. Run it with `--ignored`; `STUDIO_DATA_COMMIT` selects a PvPoke commit.
+    #[test]
+    #[ignore = "needs a connection"]
+    fn the_real_data_is_valid() {
+        let web = Internet::new();
+        let mut bundle = built_in().bundle();
+        if let Ok(commit) = env::var("STUDIO_DATA_COMMIT") {
+            bundle.source = format!(r#"{{"repository":"{REPOSITORY}","commit":"{commit}"}}"#);
+            (bundle.game_master, bundle.files) = files(&web, &commit).unwrap();
+        }
+        let data = Data::new(bundle).unwrap();
+        println!(
+            "{} {} {:?}",
+            data.commit, data.timestamp, data.official_cups
+        );
+        assert!(data.gives_same_ranks().unwrap());
+        let started = std::time::Instant::now();
+        let live = follow(&web, &data).unwrap();
+        let live = live.expect("the ranks were not checked");
+        println!(
+            "{} {:?} in {:?}",
+            live.commit,
+            live.ranks,
+            started.elapsed()
+        );
+        assert!(live.ranks.unwrap().same);
+    }
+}

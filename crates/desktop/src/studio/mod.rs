@@ -6,6 +6,7 @@ mod board;
 mod conditions;
 mod cup;
 mod exchange;
+mod live;
 mod menus;
 mod publish;
 mod quick_add;
@@ -18,6 +19,7 @@ pub use conditions::Counts;
 pub use cup::advanced_json;
 use cup::caught;
 pub use exchange::export_file;
+pub use live::{Live, day, rank_warning};
 pub use publish::{Comparison, compared};
 pub use quick_add::{ListedName, TOP_RANKS, is_list};
 pub use studio_formats::quick_add::SpeciesList;
@@ -493,6 +495,7 @@ pub struct Studio {
     pub rank_diff: TextEdit,
 
     pub updates: Updates,
+    pub live: Live,
 
     // The window.
     pub sidebar: Pane,
@@ -526,6 +529,7 @@ impl Studio {
             Ok(work) => s.restore(work),
             Err(e) => s.library_error = e,
         }
+        s.follow_pvprank();
         s
     }
 
@@ -639,6 +643,7 @@ impl Studio {
             omitted: TextEdit::default(),
             rank_diff: TextEdit::default(),
             updates: Updates::default(),
+            live: Live::default(),
             sidebar,
             inspector,
             sidebar_pane: PaneSlot::new(sidebar, SIDEBAR_WIDTHS),
@@ -656,16 +661,21 @@ impl Studio {
         s
     }
 
-    /// Runs `work` on a worker thread, then `done` with its result on the window's thread.
+    /// Runs `work` on a worker thread, then `done` with its result on the window's thread. New
+    /// game data waits until `done` has the result.
     pub fn spawn<T: Send + 'static>(
         &self,
         work: impl FnOnce() -> Result<T, String> + Send + 'static,
         done: impl FnOnce(&mut Studio, Result<T, String>, &mut Tx) + Send + 'static,
     ) {
         let handle = self.handle.clone();
+        self.live.worker_started();
         std::thread::spawn(move || {
             let result = caught(work);
-            handle.update(move |s: &mut Studio, tx| done(s, result, tx));
+            handle.update(move |s: &mut Studio, tx| {
+                s.live.worker_ended();
+                done(s, result, tx);
+            });
         });
     }
 
@@ -772,6 +782,8 @@ impl Studio {
             changed = true;
         }
         self.place_panes();
+        // Before the work below, so that it reads the new data.
+        changed |= self.follow_data();
         // The optimizer search and the update installation run while the state asks for them.
         let search = (self.job == Some(Job::Optimize)).then_some(self.version);
         if self.search_running != search {

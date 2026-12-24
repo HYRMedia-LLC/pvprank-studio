@@ -7,6 +7,7 @@ publish.workspace = true
 
 [dependencies]
 studio-formats.workspace = true
+pvpoke-rust.workspace = true
 studio-analysis.workspace = true
 serde.workspace = true
 serde_json.workspace = true

@@ -7,7 +7,10 @@ import { join, resolve } from "node:path"
 const [packagePath, cliPath] = process.argv.slice(2).map(p => resolve(p))
 assert(packagePath && cliPath, "Pass the desktop package and the CLI executable.")
 const home = mkdtempSync(join(tmpdir(), "studio-installed-"))
-const env = { ...process.env, PVPRANK_STUDIO_HOME: home, RUNE_DIRS_ROOT: home, APPIMAGE_EXTRACT_AND_RUN: "1" }
+const env = {
+  ...process.env, PVPRANK_STUDIO_HOME: home, RUNE_DIRS_ROOT: home,
+  PVPRANK_STUDIO_OFFLINE: "1", APPIMAGE_EXTRACT_AND_RUN: "1"
+}
 const run = (exe, args) =>
   execFileSync(exe, args, { cwd: home, env, encoding: "utf8", timeout: 180_000, maxBuffer: 8 * 1024 * 1024 })
 const version = JSON.parse(readFileSync("package.json", "utf8")).version

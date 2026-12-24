@@ -2,10 +2,10 @@
 
 use pvpoke_rust::{
     gamemaster::GameMaster,
-    ranker::{self, RankEntry, RunOptions},
+    ranker::{self, Config, RankEntry, RunOptions},
 };
 use serde::Serialize;
-use studio_formats::{Draft, official_cup, ranking_setup};
+use studio_formats::{Draft, custom_ranking_setup, official_cup, ranking_setup};
 
 /// A list of the official rankings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -65,9 +65,22 @@ pub struct Rankings {
     pub chargers: Vec<Scored>,
     pub attackers: Vec<Scored>,
     pub consistency: Vec<Scored>,
+    /// The lists of a league or an official cup with the method for custom formats.
+    #[serde(skip)]
+    custom: Option<Box<Rankings>>,
 }
 
 impl Rankings {
+    /// The lists for a comparison with `other`. PvPoke ranks an official cup and a custom cup in
+    /// two different ways. When only one of the two is official, its lists use the method for
+    /// custom formats, so each change of a rank comes from the rules.
+    pub fn compared_with(&self, other: &Self) -> &Self {
+        match &self.custom {
+            Some(custom) if other.cup.is_none() => custom,
+            _ => self,
+        }
+    }
+
     pub fn list(&self, role: Role) -> &[Scored] {
         match role {
             Role::Overall => &self.overall,
@@ -121,8 +134,16 @@ fn totals(entries: &[ranker::OverallEntry]) -> Vec<Scored> {
 }
 
 pub(super) fn rankings(gm: &GameMaster, draft: &Draft) -> Result<Rankings, String> {
-    let config = ranking_setup(gm, draft)?;
     let cup = official_cup(draft);
+    let mut rankings = rank(gm, &ranking_setup(gm, draft)?, cup)?;
+    if cup.is_some() {
+        let custom = rank(gm, &custom_ranking_setup(gm, draft)?, None)?;
+        rankings.custom = Some(Box::new(custom));
+    }
+    Ok(rankings)
+}
+
+fn rank(gm: &GameMaster, config: &Config, cup: Option<&'static str>) -> Result<Rankings, String> {
     // The engine finds the level cap of a custom cup in the game data.
     let capped = (config.cup.level_cap.unwrap_or(50.0) != 50.0).then(|| {
         let mut gm = gm.clone();
@@ -130,7 +151,7 @@ pub(super) fn rankings(gm: &GameMaster, draft: &Draft) -> Result<Rankings, Strin
         gm
     });
     let gm = capped.as_ref().unwrap_or(gm);
-    let (run, overall) = match ranker::pipeline(gm, &config, RunOptions::default()) {
+    let (run, overall) = match ranker::pipeline(gm, config, RunOptions::default()) {
         Ok(result) => result,
         // Every form is below the score that the official method needs.
         Err(ranker::Error::EmptyRanking) => {
@@ -161,5 +182,6 @@ pub(super) fn rankings(gm: &GameMaster, draft: &Draft) -> Result<Rankings, Strin
         chargers: role("chargers"),
         attackers: role("attackers"),
         consistency: totals(&overall.consistency),
+        custom: None,
     })
 }

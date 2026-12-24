@@ -154,7 +154,7 @@ impl Studio {
     }
 
     /// Ends the runs of the current version and removes the search results.
-    fn drop_results(&mut self) {
+    pub(super) fn drop_results(&mut self) {
         self.next_version();
         self.job = None;
         self.applied_trial = None;
