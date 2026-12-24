@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "start": "cargo run --release -p studio-desktop",
-    "check": "tsc --noEmit && tsc -p scripts",
+    "check": "tsc --noEmit && tsc -p scripts && node --test scripts/release/steps.test.mjs",
     "test": "node scripts/smoke.mjs",
     "package": "bash scripts/package.sh",
     "site:build": "tsc -p site && node site/build.ts",

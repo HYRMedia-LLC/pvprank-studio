@@ -1,13 +1,14 @@
 // Run on the release machine after collecting the tested desktop and CLI packages.
-import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto"
+import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { homedir } from "node:os"
 import { dirname, join, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import assert from "node:assert/strict"
+import { checkPlatform, manifestText, platforms } from "./release/packages.mjs"
 
 const root = fileURLToPath(new URL("../", import.meta.url))
-const version = JSON.parse(readFileSync(join(root, "package.json"))).version
+const version = JSON.parse(readFileSync(join(root, "package.json"), "utf8")).version
 const pin = join(root, "crates/desktop/update-key.hex")
 const key = resolve(process.env.STUDIO_UPDATE_KEY || join(homedir(), ".config/pvprank-studio/updates-ed25519.pem"))
 const publicHex = publicKey => Buffer.from(publicKey.export({ format: "jwk" }).x, "base64url").toString("hex")
@@ -24,25 +25,11 @@ if (process.argv[2] === "--init") {
   const privateKey = createPrivateKey(readFileSync(key))
   const publicKey = createPublicKey(privateKey)
   assert.equal(publicHex(publicKey), readFileSync(pin, "utf8").trim(), "The release key does not match Studio.")
-  const packages = {
-    "linux-arm64": [".AppImage", "-cli.tar.gz"], "linux-x64": [".AppImage", "-cli.tar.gz"],
-    "macos-arm64": [".zip", "-cli.zip"], "windows-x64": [".msi", "-cli.zip"]
-  }
-  const lines = []
-  for (const [platform, extensions] of Object.entries(packages)) {
-    const prefix = `PvPRank-Studio-v${version}-${platform}`
-    const checks = readFileSync(join(dir, prefix + ".sha256"), "utf8").trim().split(/\r?\n/)
-    for (const extension of extensions.sort()) {
-      const name = prefix + extension
-      const hash = createHash("sha256").update(readFileSync(join(dir, name))).digest("hex")
-      assert(checks.some(line => line === hash + "  " + name || line === hash + " *" + name), "Check failed for " + name)
-      lines.push(hash + "  " + name + "\n")
-    }
-  }
-  const manifest = Buffer.from(lines.join(""))
+  const hashes = Object.assign({}, ...Object.keys(platforms).map(platform => checkPlatform(dir, version, platform)))
+  const manifest = Buffer.from(manifestText(hashes))
   const signature = sign(null, manifest, privateKey)
   assert(verify(null, manifest, publicKey, signature))
   writeFileSync(join(dir, "SHA256SUMS"), manifest)
   writeFileSync(join(dir, "SHA256SUMS.sig"), signature)
-  console.log("Signed and verified", lines.length, "packages for v" + version)
+  console.log("Signed and verified", Object.keys(hashes).length, "packages for v" + version)
 }
