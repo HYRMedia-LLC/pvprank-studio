@@ -119,7 +119,7 @@ impl Studio {
         self.review_changed();
     }
 
-    fn failed(&mut self, version: u64, message: String) {
+    pub(super) fn failed(&mut self, version: u64, message: String) {
         if self.version != version {
             return;
         }
@@ -160,6 +160,7 @@ impl Studio {
         let Some(version) = version else { return };
         let (draft, options) = (self.draft(), self.search_options.clone());
         let (handle, versions) = (self.handle.clone(), self.versions.clone());
+        self.live.worker_started();
         std::thread::spawn(move || {
             let live = || versions.search.load(Ordering::Relaxed) == version;
             let result = compute(|| {
@@ -182,10 +183,12 @@ impl Studio {
                     Ok(Some((report, search)))
                 })
             });
-            if !live() {
-                return;
-            }
+            let live = live();
             handle.update(move |s: &mut Studio, tx| {
+                s.live.worker_ended();
+                if !live {
+                    return;
+                }
                 match result {
                     Ok(Some((report, search))) => {
                         s.searched(version, &draft, Arc::new(report), search)

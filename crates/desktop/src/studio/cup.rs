@@ -148,13 +148,14 @@ impl Studio {
         self.error.clear();
         self.notice.clear();
         self.notice_undo = false;
+        self.live.notice.clear();
         self.save_error.clear();
         self.renaming = None;
         self.unkept = true;
     }
 
     /// Ends the runs of the current version and removes the search results.
-    fn drop_results(&mut self) {
+    pub(super) fn drop_results(&mut self) {
         self.next_version();
         self.job = None;
         self.applied_trial = None;

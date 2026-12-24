@@ -70,6 +70,10 @@ fn main() {
     if let Err(e) = rune::set_app_icon(include_bytes!("../assets/AppIcon.png").to_vec()) {
         eprintln!("studio: icon: {e}");
     }
+    // Before the first use of the game data. The built-in copy serves when this fails.
+    if let Err(e) = studio_library::use_kept_data() {
+        eprintln!("studio: game data: {e}");
+    }
     let size = window_size();
     let spec = AppSpec {
         min_size: Some(size.min_size),

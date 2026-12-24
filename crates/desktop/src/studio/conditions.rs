@@ -11,7 +11,7 @@ pub(super) type Key = (u64, Option<(Option<usize>, String)>);
 /// How many forms can enter the cup.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Counts {
-    key: Key,
+    pub(super) key: Key,
     /// With the conditions of the cup.
     pub now: usize,
     /// Without conditions.

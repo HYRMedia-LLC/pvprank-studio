@@ -252,6 +252,34 @@ impl Studio {
         );
     }
 
+    /// Counts the eligible forms of the previewed format again, after new game data.
+    pub(super) fn count_preview(&mut self) {
+        let Some(shown) = self.format_preview.as_ref().map(|p| p.draft.clone()) else {
+            return;
+        };
+        let draft = shown.clone();
+        self.spawn(
+            move || Ok(studio_formats::eligible(&draft)?.len()),
+            move |s, count, _| {
+                if !s.format_preview.as_ref().is_some_and(|p| p.draft == shown) {
+                    return;
+                }
+                match count {
+                    Ok(count) => {
+                        s.format_preview = Some(FormatPreview {
+                            draft: shown,
+                            count,
+                        })
+                    }
+                    Err(e) => {
+                        s.format_preview = None;
+                        s.exchange = e;
+                    }
+                }
+            },
+        );
+    }
+
     pub fn back_to_formats(&mut self) {
         self.format_preview = None;
         self.exchange.clear();
