@@ -1,9 +1,14 @@
 mod changes;
 pub mod conditions;
 pub use changes::changes;
+mod data;
 mod eligibility;
+pub use data::{
+    Bundle, Data, LEAGUE_LISTS, League, OFFICIAL_CUPS, PVPOKE_LICENSE, RankCheck, Source, built_in,
+    data, install, leagues, paths, snapshot,
+};
 mod official;
-pub use official::{League, custom_setup, league, leagues, official_cup, ranking_setup, setup};
+pub use official::{custom_setup, league, official_cup, ranking_setup, setup};
 mod pvpoke;
 mod pvprank;
 pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};
@@ -17,11 +22,11 @@ mod words;
 
 use pvpoke_rust::{
     damage::Type,
-    gamemaster::{GameMaster, PokemonData, Rules},
+    gamemaster::{GameMaster, PokemonData},
     ranker,
 };
 use serde::{Deserialize, Serialize};
-use std::{collections::HashSet, sync::LazyLock};
+use std::collections::HashSet;
 
 pub use conditions::Conditions;
 pub use eligibility::{Explanation, Filter, explain};
@@ -223,23 +228,6 @@ impl Draft {
         Ok(())
     }
 }
-
-// Static so the linker keeps one copy of each file.
-pub static GAME_MASTER: &str = include_str!("../../../data/gamemaster.json");
-pub static PVPOKE_LICENSE: &str = include_str!("../../../data/LICENSE-pvpoke.txt");
-pub static PVPOKE_SOURCE: &str = include_str!("../../../data/SOURCE.json");
-
-pub fn snapshot() -> Result<&'static GameMaster, String> {
-    static SNAPSHOT: LazyLock<Result<GameMaster, String>> = LazyLock::new(|| {
-        let mut gm = GameMaster::parse(GAME_MASTER.as_bytes()).map_err(|e| e.to_string())?;
-        gm.rules = Rules::PvPRank;
-        Ok(gm)
-    });
-    SNAPSHOT.as_ref().map_err(Clone::clone)
-}
-
-/// PvPoke cups that Studio offers with their official rankings.
-pub const OFFICIAL_CUPS: [&str; 3] = ["mountain", "gymbreakers", "euic2027"];
 
 /// The draft with the rules of an official cup.
 pub fn official_draft(gm: &GameMaster, cup: &str) -> Result<Draft, String> {

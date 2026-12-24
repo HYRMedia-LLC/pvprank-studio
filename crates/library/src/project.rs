@@ -3,12 +3,11 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use studio_analysis::{DATA_SHA256, ENGINES, METHODS};
-use studio_formats::{PVPOKE_LICENSE as LICENSE, PVPOKE_SOURCE as SOURCE, setup, snapshot};
+use studio_analysis::{ENGINES, METHODS};
+use studio_formats::{PVPOKE_LICENSE as LICENSE, data, setup, snapshot};
 
 pub const MAX_PROJECT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_REVISIONS: usize = 256;
-pub(super) use studio_formats::GAME_MASTER;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -52,11 +51,11 @@ impl Project {
     }
 
     fn validate(&self, db: &Library) -> Result<(), String> {
-        let data = &self.snapshot;
-        if data.data_sha256 != DATA_SHA256
-            || digest(data.game_master.as_bytes()) != DATA_SHA256
-            || data.source != SOURCE
-            || data.license != LICENSE
+        let kept = &self.snapshot;
+        if kept.data_sha256 != data().sha256
+            || digest(kept.game_master.as_bytes()) != data().sha256
+            || kept.source != data().source
+            || kept.license != LICENSE
         {
             return Err("The project snapshot does not match this Studio build.".into());
         }
@@ -79,7 +78,7 @@ impl Project {
             if !seen.insert(&revision.id) {
                 return Err(format!("Duplicate revision {}.", revision.id));
             }
-            if revision.data_sha256 != DATA_SHA256
+            if revision.data_sha256 != data().sha256
                 || !ENGINES.contains(&revision.engine.as_str())
                 || !METHODS.contains(&revision.method.as_str())
             {
@@ -180,7 +179,7 @@ impl Library {
         let project = Project {
             active: id.to_owned(),
             snapshot: Snapshot {
-                source: SOURCE.into(),
+                source: data().source.clone(),
                 license: LICENSE.into(),
                 data_sha256: first.data_sha256.clone(),
                 game_master,
@@ -214,7 +213,7 @@ impl Library {
         tx.execute(
             "INSERT INTO snapshot(digest,data) VALUES (?1,?2)
              ON CONFLICT(digest) DO UPDATE SET data = excluded.data WHERE data <> excluded.data",
-            params![DATA_SHA256, project.snapshot.game_master],
+            params![project.snapshot.data_sha256, project.snapshot.game_master],
         )
         .map_err(error)?;
         let mut ids = HashMap::<String, i64>::new();

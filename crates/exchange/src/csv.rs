@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 use std::fmt::Write;
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, Role};
+use studio_analysis::{ENGINE, METHOD, Report, Role};
 use studio_formats::Draft;
 
 pub(super) enum Kind {
@@ -35,11 +35,12 @@ pub(super) fn render(
     output.push_str("\r\n");
     let level = draft.level_cap;
     let scenario = format!(
-        "Studio,{},{METHOD},{revision},{DATA_SHA256},{ENGINE},{},{level},{},0",
+        "Studio,{},{METHOD},{revision},{},{ENGINE},{},{level},{},0",
         match kind {
             Kind::Rankings => "overall",
             Kind::Matrix => "matchups",
         },
+        studio_formats::data().sha256,
         draft.cp,
         draft.shields
     );

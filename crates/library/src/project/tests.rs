@@ -59,13 +59,19 @@ fn a_fresh_profile_can_reopen_a_project_and_retain_its_provenance() {
     assert!(!text.contains("fixture-account-key"));
     assert!(!text.contains("fixture-file-permission"));
     let archive: Archive = serde_json::from_str(&text).unwrap();
-    assert_eq!(archive.project.snapshot.game_master, GAME_MASTER);
+    assert_eq!(
+        archive.project.snapshot.game_master,
+        studio_formats::data().game_master
+    );
     assert_eq!(archive.project.snapshot.license, LICENSE);
-    assert_eq!(archive.project.snapshot.source, SOURCE);
+    assert_eq!(
+        archive.project.snapshot.source,
+        studio_formats::data().source
+    );
     let destination = library();
     let saved = destination.import_project(&text).unwrap();
     assert_eq!(saved.draft, draft);
-    assert_eq!(saved.data_sha256, DATA_SHA256);
+    assert_eq!(saved.data_sha256, studio_formats::data().sha256);
     assert_eq!(saved.engine, ENGINE);
     assert_eq!(saved.method, METHOD);
     assert_eq!(destination.export_project(&saved.id).unwrap(), text);
@@ -133,7 +139,7 @@ fn a_version_one_profile_keeps_its_original_rows() {
     let old = r#"{"name":"Legacy","cp":1500,"shields":1,"types":[],"excludedTypes":[],"bans":[],"exceptions":[],"shadows":true,"megas":false,"moves":[]}"#;
     db.execute(
         "INSERT INTO revision(id,draft,digest,engine,method) VALUES (7,?1,?2,?3,?4)",
-        params![old, DATA_SHA256, ENGINE, METHOD],
+        params![old, studio_formats::data().sha256, ENGINE, METHOD],
     )
     .unwrap();
     let db = Library::prepare(db).unwrap();

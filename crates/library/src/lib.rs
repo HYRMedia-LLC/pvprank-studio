@@ -1,13 +1,15 @@
+mod kept;
 mod project;
 mod work;
+pub use kept::{keep_data, use_kept_data};
 
 use directories::ProjectDirs;
 pub use project::MAX_PROJECT_BYTES;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use std::{env, fs, path::PathBuf};
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD};
-use studio_formats::{Draft, setup, snapshot};
+use studio_analysis::{ENGINE, METHOD};
+use studio_formats::{Draft, built_in, data, setup, snapshot};
 pub use work::{Saved, Work, keep_work, kept_work};
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -85,7 +87,7 @@ impl Library {
             .map_err(error)?;
             tx.execute(
                 "INSERT OR IGNORE INTO snapshot(digest,data) VALUES (?1,?2)",
-                params![DATA_SHA256, project::GAME_MASTER],
+                params![built_in().sha256, built_in().game_master],
             )
             .map_err(error)?;
             tx.commit().map_err(error)?;
@@ -120,7 +122,7 @@ impl Library {
                  SELECT ?1,?2,?3,?4,?5 WHERE ?1 IS NULL OR EXISTS (
                     SELECT 1 FROM revision WHERE id = ?1 AND digest = ?3
                  )",
-                params![parent, json, DATA_SHA256, ENGINE, METHOD],
+                params![parent, json, data().sha256, ENGINE, METHOD],
             )
             .map_err(error)?;
         if saved == 0 {

@@ -1,5 +1,5 @@
 use pvpoke_rust::ranker;
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD};
+use studio_analysis::{ENGINE, METHOD};
 use studio_exchange::{Import, community, export, read_import, search};
 use studio_formats::{Draft, eligible, snapshot};
 
@@ -19,7 +19,7 @@ fn the_directory_preserves_the_snapshot_filters_and_cp() {
             cup.source
                 .contains("e19c05632673bfa9b5f4ea6e4516fb76e1c5297e")
         );
-        assert_eq!(cup.snapshot, DATA_SHA256);
+        assert_eq!(cup.snapshot, studio_formats::data().sha256);
         let format = gm.formats.iter().find(|f| f.cup == cup.id).unwrap();
         assert_eq!(cup.draft.cp, format.cp);
         assert_eq!(cup.draft.name, format.title);
@@ -53,7 +53,7 @@ fn csv_preserves_rank_order_and_both_directions_of_a_battle() {
         assert_eq!(rows.len(), 336);
         assert!(rows[19].contains(",gardevoir_shadow,CHARM SYNCHRONOISE TRIPLE_AXEL,"));
         assert!(rows[19].contains(",1500,50,1,0,20,282,"));
-        assert!(rows[19].contains(DATA_SHA256));
+        assert!(rows[19].contains(&studio_formats::data().sha256));
         assert!(rows[19].contains(ENGINE));
         assert!(rows[19].contains(METHOD));
         assert!(rows[19].contains(",13,"));
@@ -103,7 +103,7 @@ fn markdown_identifies_the_inputs_and_preserves_the_draft() {
     for kind in ["rulesheet", "report"] {
         let text = export(&draft, kind, Some("42")).unwrap();
         assert!(text.contains("Revision 42"));
-        assert!(text.contains(DATA_SHA256));
+        assert!(text.contains(&studio_formats::data().sha256));
         assert!(!text.lines().any(|line| line.starts_with("# override")));
         let (_, json) = text.split_once("```json\n").unwrap();
         let decoded: Draft = serde_json::from_str(json.split_once("\n```").unwrap().0).unwrap();

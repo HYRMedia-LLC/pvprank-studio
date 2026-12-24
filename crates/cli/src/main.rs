@@ -10,7 +10,7 @@ use std::{
     path::{Path, PathBuf},
     process::ExitCode,
 };
-use studio_analysis::{DATA_SHA256, ENGINE, METHOD, Report, analyze, matchups};
+use studio_analysis::{ENGINE, METHOD, Report, analyze, matchups};
 use studio_formats::quick_add::{self, Group, NameResult, SpeciesList};
 use studio_formats::{Draft, Part, eligible, export_pvpoke, import_pvpoke, league};
 use studio_library::{Library, MAX_PROJECT_BYTES};
@@ -239,7 +239,8 @@ fn summary(draft: &Draft, r: &Report) -> serde_json::Value {
 }
 
 fn run(command: Operation) -> Result<(), String> {
-    let source = json!({"engine":ENGINE,"dataSha256":DATA_SHA256,"method":METHOD});
+    let source =
+        json!({"engine":ENGINE,"dataSha256":studio_formats::data().sha256,"method":METHOD});
     match command {
         Operation::Analyze { file, matrix } => {
             let draft = draft(&file)?;
