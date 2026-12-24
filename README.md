@@ -46,7 +46,7 @@ Quit Studio and replace the app in Applications with the Apple Silicon build.
    On Windows, follow the installer prompts. On Linux, quit Studio and reopen the same AppImage.
 
 The updater changes the desktop application. It leaves the separate CLI and project files in place.
-For release preparation, see [Sign a desktop update](VERIFICATION.md#sign-a-desktop-update).
+For release preparation, see [Make a release](VERIFICATION.md#make-a-release).
 
 ## Game data
 
@@ -205,6 +205,7 @@ The [reference experiment](VERIFICATION.md#a-reproduce-a-format-change) gives th
 | [Integrations](INTEGRATIONS.md) | PvPoke files, PvPRank publication, feedback, AI, and extensions |
 | [Roadmap](ROADMAP.md) | Milestones and dependencies for 1.0 |
 | [Verification](VERIFICATION.md) | Reproducible checks and release criteria |
+| [Coding standards](CODING_STANDARDS.md) | Rules for the authors and reviewers of a change |
 
 ## Contribute
 
