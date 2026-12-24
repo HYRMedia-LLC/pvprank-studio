@@ -495,7 +495,7 @@ fn permitted(
         level_cap: Some(f64::from(draft.level_cap)),
         ..Cup::default()
     };
-    let mut config = ranker::custom_config(cup, draft.cp, Some(vec![]), vec![]);
+    let mut config = ranker::custom_config(cup, draft.cp, Some(vec![]), None, vec![]);
     config.exclude_low = Some(false);
     let list = ranker::pokemon_list(gm, &config).map_err(|e| engine_error(&e))?;
     Ok(list.into_iter().collect())

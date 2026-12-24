@@ -84,7 +84,7 @@ fn open_league(cp: i32) -> Result<Vec<RankingEntry>, String> {
 
 /// The eligible forms of a cup, without the data that selects moves.
 pub(super) fn pool(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
-    let mut config = ranker::custom_config(cup(draft), draft.cp, Some(vec![]), vec![]);
+    let mut config = ranker::custom_config(cup(draft), draft.cp, Some(vec![]), None, vec![]);
     config.exclude_low = Some(false);
     config.species = eligibility::species(gm, draft)?;
     Ok(config)
@@ -128,7 +128,13 @@ fn custom(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
             editor_notes: None,
         })
         .collect();
-    let mut config = ranker::custom_config(cup(draft), draft.cp, Some(open_league(draft.cp)?), own);
+    let mut config = ranker::custom_config(
+        cup(draft),
+        draft.cp,
+        Some(open_league(draft.cp)?),
+        data().mega.get(&draft.cp).cloned(),
+        own,
+    );
     config.species = eligibility::species(gm, draft)?;
     Ok(config)
 }

@@ -45,6 +45,8 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
 - **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no moveset overrides,
   so one ban in an open league can change many ranks. **Rankings** and **Compare** show a warning in this case.
   A format that you import from PvPRank always uses this method, also when its rules are the same as a league.
+- **Megas in a custom format.** The open league has no Megas. Each Mega gets its moves from the PvPoke ranking of the Mega league
+  at the same CP limit, as on PvPRank. PvPoke has no Mega ranking at 500 CP, so the engine selects the moves there.
 - **Forms without a rank.** The method omits a form with a low score in the open league. Studio lists the form last, without a rank.
 - **Lists without a score.** In a very small cup, one role can have no scores. The method then gives the Overall score 0 to each form,
   in the order of the names. Studio shows no rank and no score for this list, and names the lists that have scores.
@@ -82,11 +84,11 @@ Set `PVPRANK_STUDIO_OFFLINE=1` to prevent the data check and use the built-in co
 The engine's `Auto` mode selects moves and returns neutral cells. Those cells cannot support balance claims.
 Preserve the engine's order within an overall run. A battle can change the form or moves in the shared list.
 Start each independent experiment with fresh state. Give each independent run its own list.
-See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/7c1e1e33b4cabeb5e0101f467ded1f1f50554f89/docs/usage.md).
+See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/58af071b50dcb52f8e4b6a6c1220877e789420a6/docs/usage.md).
 
 ### Willpower Cup reference case
 
-Use engine commit `7c1e1e33b4cabeb5e0101f467ded1f1f50554f89` and its bundled game master.
+Use engine commit `58af071b50dcb52f8e4b6a6c1220877e789420a6` and its bundled game master.
 Copy Willpower Cup into a custom cup at 1,500 CP and level cap 50. Remove only the Gardevoir ID ban.
 Keep the bans on Megas, Zorua, and Zoroark. Use the engine's default IVs and the [custom format](#official-rankings) method.
 Give both Gardevoir forms Synchronoise and Triple Axel. The cup has 336 eligible forms and 247 ranks.
@@ -102,7 +104,7 @@ They do not establish usage, full team outcomes, or grounds for a ban.
 
 ## Complete battles and series
 
-The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/7c1e1e33b4cabeb5e0101f467ded1f1f50554f89/src/battle/simulated.rs#L40-L52) stops at the first faint or time limit.
+The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/58af071b50dcb52f8e4b6a6c1220877e789420a6/src/battle/simulated.rs#L81-L93) stops at the first faint or time limit.
 The 1.0 team mode requires a public engine extension. A sequence of independent duels cannot substitute for a team battle.
 
 For show six, pick three, validate both registered rosters of six. Apply point budgets, group limits, faction rules, and other roster restrictions.

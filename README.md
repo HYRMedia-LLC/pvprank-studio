@@ -10,7 +10,7 @@ It draws its window with [Rune](https://github.com/anomalyco/rune) and uses the 
 Local analysis does not require an account. The optional **Publish** workspace connects to [PvPRank](https://pvprank.win).
 
 ## Development status
-Version 0.3.13 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
+Version 0.3.14 is a development build. See [Projects](PROJECTS.md) for the rule editor and file formats.
 The [roadmap](ROADMAP.md) lists the work that remains for version 1.0.
 
 The development build supports custom rules, local revisions, and one-on-one battles.

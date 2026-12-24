@@ -1,5 +1,5 @@
 use super::{Library, Revision, error, parse_id};
-use pvpoke_rust::gamemaster::GameMaster;
+use pvpoke_rust::gamemaster::{GameMaster, Rules};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -78,9 +78,8 @@ impl Snapshot {
         if self.data_sha256 == current.sha256 {
             return Ok(None);
         }
-        let mut gm = GameMaster::parse(self.game_master.as_bytes())
+        let gm = GameMaster::parse(self.game_master.as_bytes(), Rules::PvPRank)
             .map_err(|e| format!("Invalid game master in the project. {e}"))?;
-        gm.rules = current.gm.rules;
         Ok(Some(gm))
     }
 }

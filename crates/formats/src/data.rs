@@ -115,6 +115,8 @@ pub struct Data {
     /// The rules of each official cup and of Little Cup.
     pub(super) cups: Vec<(&'static str, Draft)>,
     pub(super) open: HashMap<i32, Vec<RankingEntry>>,
+    /// The Mega lists. They give the Megas of a custom cup their moves.
+    pub(super) mega: HashMap<i32, Vec<RankingEntry>>,
     /// The names that Quick add searches, after their first use.
     pub(super) names: OnceLock<Vec<Name>>,
     /// The conditions that a search finds, after their first use.
@@ -140,9 +142,8 @@ impl Data {
         }
         let stamp: Stamp = serde_json::from_str(&bundle.game_master)
             .map_err(|e| format!("Invalid game master. {e}"))?;
-        let mut gm = GameMaster::parse(bundle.game_master.as_bytes())
+        let gm = GameMaster::parse(bundle.game_master.as_bytes(), Rules::PvPRank)
             .map_err(|e| format!("Invalid game master. {e}"))?;
-        gm.rules = Rules::PvPRank;
         let mut data = Data {
             source: bundle.source,
             commit: source.commit,
@@ -156,6 +157,7 @@ impl Data {
             files: bundle.files,
             cups: vec![],
             open: HashMap::new(),
+            mega: HashMap::new(),
             names: OnceLock::new(),
             conditions: OnceLock::new(),
         };
@@ -169,9 +171,11 @@ impl Data {
             let list = data.list(cup, cp)?;
             ranker::sources_config(&data.gm, cup, cp, &mut data.reader())
                 .map_err(|e| format!("Invalid data of {cup} at {cp} CP. {e}"))?;
-            if cup == "all" {
-                data.open.insert(cp, list);
-            }
+            match cup {
+                "all" => data.open.insert(cp, list),
+                "mega" => data.mega.insert(cp, list),
+                _ => None,
+            };
             let megas = cup == "mega";
             let league = |l: &&League| (l.cp, l.megas) == (cp, megas);
             let complete = |l: &League| l.top.len() >= MIN_TOP;

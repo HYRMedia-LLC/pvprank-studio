@@ -172,3 +172,40 @@ fn a_pvprank_format_with_the_rules_of_a_league_ranks_as_a_custom_format() {
         assert_eq!(first(import), ("mimikyu".into(), 98.0));
     }
 }
+
+/// PvPRank gives each Mega of a custom format the moves of PvPoke's Mega list. The open list has
+/// no Megas, so without the Mega list the ranker selects other moves.
+#[test]
+fn a_custom_cup_gives_each_mega_the_moves_of_the_mega_list() {
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Listed {
+        species_id: String,
+        moveset: Vec<String>,
+    }
+    let gm = snapshot().unwrap();
+    let files = studio_formats::data().bundle().files;
+    for cp in [1500, 2500, 10000] {
+        let list = &files[&format!("rankings/mega/overall/rankings-{cp}.json")];
+        let list: Vec<Listed> = serde_json::from_str(list).unwrap();
+        let mut custom = open(cp, true);
+        custom.bans = vec!["ditto".into()];
+        assert_eq!(official_cup(&custom), None);
+        let config = ranking_setup(gm, &custom).unwrap();
+        let (_, lists) = pipeline(gm, &config, RunOptions::default()).unwrap();
+        let mut megas = 0;
+        for entry in lists
+            .overall
+            .iter()
+            .filter(|e| e.species_id.contains("_mega"))
+        {
+            let listed = list.iter().find(|l| l.species_id == entry.species_id);
+            let Some(listed) = listed else { continue };
+            // An entry of PvPoke can leave out the additional attack of a Mega.
+            let same = entry.moveset.ids.starts_with(&listed.moveset);
+            assert!(same, "{} at {cp} CP: {:?}", entry.species_id, entry.moveset);
+            megas += 1;
+        }
+        assert!(megas > 20, "{megas} Megas at {cp} CP");
+    }
+}
