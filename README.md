@@ -52,7 +52,7 @@ For release preparation, see [Sign a desktop update](VERIFICATION.md#sign-a-desk
 
 Studio follows the game data of [PvPRank](https://pvprank.win/rankings). You do not install a new version to get new data.
 
-- The desktop app checks at the start and each five minutes. The CLI checks before a command that uses game data.
+- The desktop app checks at the start and each minute. The CLI checks before a command that uses game data.
 - Studio downloads the PvPoke files from GitHub and the league lists from pvprank.win. It sends no account data and no cup data.
 - Studio keeps the last download for work without a connection. If there is none, it uses the built-in copy.
 - The **Software updates** sheet shows the date and the commit of the data. In the CLI, use `data`.

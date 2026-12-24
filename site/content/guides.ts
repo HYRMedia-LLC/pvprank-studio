@@ -67,7 +67,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Get new game data",
-        text: "Studio follows the game data of PvPRank. You do not install a new version to get it. The desktop app checks at the start and each five minutes. It downloads the PvPoke files from GitHub and the league lists from pvprank.win. It sends no account data and no cup data. Select **Updates** to see the date and the commit of the data.",
+        text: "Studio follows the game data of PvPRank. You do not install a new version to get it. The desktop app checks at the start and each minute. It downloads the PvPoke files from GitHub and the league lists from pvprank.win. It sends no account data and no cup data. Select **Updates** to see the date and the commit of the data.",
         note: "Studio keeps the last download for work without a connection. If there is none, it uses the built-in copy. New battle rules in PvPoke can need a new Studio version. Studio then shows a warning, because its ranks can be different from PvPRank."
       }
     ]

@@ -69,7 +69,7 @@ Require an explicit choice before applying it to a different revision.
 
 ## Data and storage
 
-1. Follow the data commit that PvPRank gives with its rankings. The desktop app checks at the start and each five minutes.
+1. Follow the data commit that PvPRank gives with its rankings. The desktop app checks at the start and each minute.
    The CLI checks before a command that uses game data. Download the PvPoke files of that commit from GitHub and the league lists from pvprank.win.
    Send no account data and no cup data. Install new data only while no analysis runs.
 2. Validate a new download before use. Keep the last valid download for work without a connection.

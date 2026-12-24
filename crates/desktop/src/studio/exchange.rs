@@ -44,9 +44,9 @@ fn preview(draft: Draft) -> Result<Imported, String> {
 
 fn import_file(path: PathBuf) -> Result<Imported, String> {
     let file = std::fs::metadata(&path).ok();
-    if !file.is_some_and(|f| f.is_file() && f.len() <= 4 * 1024 * 1024) {
+    if !file.is_some_and(|f| f.is_file() && f.len() <= studio_library::MAX_PROJECT_BYTES as u64) {
         return Ok(Imported::Message(
-            "Import failed. Select a file of 4 MiB or less.".into(),
+            "Import failed. Select a file of 16 MiB or less.".into(),
         ));
     }
     import_text(&std::fs::read_to_string(&path).map_err(|e| e.to_string())?)

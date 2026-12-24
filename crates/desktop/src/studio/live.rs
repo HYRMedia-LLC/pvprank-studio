@@ -9,8 +9,8 @@ use studio_formats::{Data, RankCheck, data};
 
 use super::*;
 
-/// The time between two checks.
-const INTERVAL: Duration = Duration::from_secs(5 * 60);
+/// The time between two checks. A check without new data is seven small requests.
+const INTERVAL: Duration = Duration::from_secs(60);
 
 #[derive(Default)]
 pub struct Live {

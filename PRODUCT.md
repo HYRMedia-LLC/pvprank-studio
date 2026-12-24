@@ -60,7 +60,7 @@ A project holds the format, revisions, named experiments, objectives, notes, sim
 
 Each run records its inputs. These include the rule revision, game data snapshot, engine version, analysis settings, meta source, and random seed where applicable. A saved result identifies the run that produced it.
 
-Studio follows the game data of PvPRank without an update of the application. The desktop app checks at the start and each five minutes. The CLI checks before a command that uses game data. Studio keeps the last download for work without a connection. If there is none, it uses the built-in copy. The check sends no account data and no cup data.
+Studio follows the game data of PvPRank without an update of the application. The desktop app checks at the start and each minute. The CLI checks before a command that uses game data. Studio keeps the last download for work without a connection. If there is none, it uses the built-in copy. The check sends no account data and no cup data.
 
 Each revision records its game data, so the revisions of one format can use different game data. New battle rules in PvPoke can need a new Studio version. Studio then shows a warning, because its ranks can be different from PvPRank. An organizer can compare snapshots, restore an earlier one, or test hypothetical moves, stats, and releases in a project copy.
 

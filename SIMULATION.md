@@ -59,7 +59,7 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
 ### Game data
 
 Studio uses the PvPoke files of the data commit that PvPRank uses, and the league lists of PvPRank.
-The desktop app checks for a new commit at the start and each five minutes. The CLI checks before a command that uses game data.
+The desktop app checks for a new commit at the start and each minute. The CLI checks before a command that uses game data.
 Without a connection, Studio uses its last download. If there is none, it uses the built-in copy in [data](data).
 New battle rules in PvPoke can need a new engine. Studio compares its Great League list with the PvPRank list.
 If the lists are different, Studio shows a warning. Install a new Studio version when it is available.
