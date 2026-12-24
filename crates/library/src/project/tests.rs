@@ -403,11 +403,11 @@ fn a_project_with_many_versions_of_the_data_has_a_clear_limit() {
         });
     }
     let error = library().import_project(&sealed(archive)).unwrap_err();
-    assert!(error.contains("16 versions"), "{error}");
+    assert!(error.contains("48 versions"), "{error}");
     let error = library()
         .import_project(&" ".repeat(MAX_PROJECT_BYTES + 1))
         .unwrap_err();
-    assert!(error.contains("16 MiB"), "{error}");
+    assert!(error.contains("64 MiB"), "{error}");
 }
 
 #[test]

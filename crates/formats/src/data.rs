@@ -1,7 +1,7 @@
 //! The game data that Studio uses. PvPRank is the source: Studio follows the data commit of its
 //! lists. The built-in copy serves only a Studio that has no connection and no kept download.
 
-use super::{Draft, official};
+use super::{Draft, Filter, official, quick_add::Name};
 use pvpoke_rust::{
     gamemaster::{GameMaster, RankingEntry, Rules},
     ranker,
@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
-    sync::{LazyLock, PoisonError, RwLock},
+    sync::{LazyLock, OnceLock, PoisonError, RwLock},
 };
 
 // Static so the linker keeps one copy of each file.
@@ -33,6 +33,9 @@ pub const LEAGUE_LISTS: [(&str, i32); 8] = [
     ("mega", 2500),
     ("mega", 10000),
 ];
+
+/// The fewest known forms in the first 100 of a league list.
+const MIN_TOP: usize = 80;
 
 /// The ranking and the overrides of a cup, by their paths in PvPoke's data directory.
 pub fn paths(cup: &str, cp: i32) -> [String; 2] {
@@ -112,6 +115,10 @@ pub struct Data {
     /// The rules of each official cup and of Little Cup.
     pub(super) cups: Vec<(&'static str, Draft)>,
     pub(super) open: HashMap<i32, Vec<RankingEntry>>,
+    /// The names that Quick add searches, after their first use.
+    pub(super) names: OnceLock<Vec<Name>>,
+    /// The conditions that a search finds, after their first use.
+    pub(super) conditions: OnceLock<Vec<(String, Filter)>>,
 }
 
 #[derive(Deserialize)]
@@ -149,7 +156,15 @@ impl Data {
             files: bundle.files,
             cups: vec![],
             open: HashMap::new(),
+            names: OnceLock::new(),
+            conditions: OnceLock::new(),
         };
+        // PvPRank can rank one league before another one, and it keeps the last Little Cup list. Such
+        // a list can name a form that this game master does not have.
+        for league in &mut data.leagues {
+            let known = |id: &String| data.gm.pokemon_by_id(id).is_some();
+            league.top.retain(known);
+        }
         for (cup, cp) in LEAGUE_LISTS {
             let list = data.list(cup, cp)?;
             ranker::sources_config(&data.gm, cup, cp, &mut data.reader())
@@ -159,10 +174,8 @@ impl Data {
             }
             let megas = cup == "mega";
             let league = |l: &&League| (l.cp, l.megas) == (cp, megas);
-            if (cup, cp) != ("all", 500)
-                && !data.leagues.iter().find(league).is_some_and(|l| {
-                    l.top.len() == 100 && l.top.iter().all(|id| data.gm.pokemon_by_id(id).is_some())
-                })
+            let complete = |l: &League| l.top.len() >= MIN_TOP;
+            if (cup, cp) != ("all", 500) && !data.leagues.iter().find(league).is_some_and(complete)
             {
                 return Err(format!(
                     "PvPRank's list of {cup} at {cp} CP is not complete."

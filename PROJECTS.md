@@ -32,7 +32,7 @@ The file omits account data and local paths. It does not include computed rankin
 Run the rankings again after import.
 
 A project can contain up to 256 revisions, including branches. At this limit, select **Save as new project** to keep the next edit in a separate project.
-In the CLI, omit `--parent` for the new project. The file size limit is 16 MiB.
+In the CLI, omit `--parent` for the new project. The file size limit is 64 MiB.
 Studio checks the version, checksums, engine, method, snapshot, and revision tree before it saves a copy.
 The revisions of one format can use different game data. Studio must support the engine and the method of each revision. The checksum detects changed data.
 It cannot identify the author. An invalid import leaves the library unchanged.

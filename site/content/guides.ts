@@ -293,7 +293,7 @@ export const guides: Guide[] = [
           "On the other computer, select **Formats & history**, then **Import rules**. Select **Choose a file**. Studio assigns new revision IDs and keeps the parent links.",
           "Wait for **Complete**. Studio calculates the rankings on this computer."
         ],
-        note: "Studio accepts files up to 16 MiB. The revisions of one format can use different game data. If Studio does not support the engine or the method of a revision, install the newest version. If a checksum fails, request an unchanged copy."
+        note: "Studio accepts files up to 64 MiB. The revisions of one format can use different game data. If Studio does not support the engine or the method of a revision, install the newest version. If a checksum fails, request an unchanged copy."
       },
       {
         title: "Share only the rules or results",

@@ -82,7 +82,7 @@ Require an explicit choice before applying it to a different revision.
 7. Keep rebuildable results separate from project data. Remove unreferenced cache entries first.
 8. Back up the database before a destructive migration. Refuse to write a newer, unknown schema.
 
-A portable project contains its history, inputs, provenance, and selected reports. The file can have up to 16 MiB.
+A portable project contains its history, inputs, provenance, and selected reports. The file can have up to 64 MiB.
 Support a complete offline export with pinned data. Exclude credentials, host paths, and private account state.
 [Integrations](INTEGRATIONS.md) defines the exchange rules.
 

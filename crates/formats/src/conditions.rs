@@ -1,6 +1,6 @@
 //! The eligibility filter as a designer edits it: groups to permit and groups to exclude.
 
-use super::{Advanced, Draft, Filter, Type, eligibility, eligible, snapshot};
+use super::{Advanced, Draft, Filter, Type, data, eligibility, eligible, snapshot};
 use std::{collections::HashSet, sync::LazyLock};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -256,23 +256,26 @@ fn types() -> impl Iterator<Item = String> {
     real.map(|t| t.as_str().to_owned())
 }
 
+/// The conditions that a text can find in the game data in use, with their words.
+fn searched() -> &'static [(String, Filter)] {
+    let data = data();
+    data.conditions.get_or_init(|| {
+        let mut all: Vec<Filter> = types().map(Filter::Type).collect();
+        all.extend(choices().iter().flat_map(|(_, choices)| choices.clone()));
+        let mut seen = HashSet::new();
+        let known = data.gm.pokemon.iter().filter(|p| p.released);
+        let moves = known.flat_map(|p| p.fast_moves.iter().chain(&p.charged_moves));
+        let mut moves: Vec<_> = moves.filter(|id| seen.insert(*id)).cloned().collect();
+        moves.sort();
+        all.extend(moves.into_iter().map(Filter::Move));
+        let words = |filter: Filter| (filter.describe().to_lowercase(), filter);
+        all.into_iter().map(words).collect()
+    })
+}
+
 /// The types, choices and attacks that have all the words of `text`, and the Pokédex numbers for a
 /// text such as "1-151".
 pub fn find(text: &str) -> Vec<Filter> {
-    static ALL: LazyLock<Vec<(String, Filter)>> = LazyLock::new(|| {
-        let mut all: Vec<Filter> = types().map(Filter::Type).collect();
-        all.extend(choices().iter().flat_map(|(_, choices)| choices.clone()));
-        if let Ok(gm) = snapshot() {
-            let mut seen = HashSet::new();
-            let known = gm.pokemon.iter().filter(|p| p.released);
-            let moves = known.flat_map(|p| p.fast_moves.iter().chain(&p.charged_moves));
-            let mut moves: Vec<_> = moves.filter(|id| seen.insert(*id)).cloned().collect();
-            moves.sort();
-            all.extend(moves.into_iter().map(Filter::Move));
-        }
-        let words = |filter: Filter| (filter.describe().to_lowercase(), filter);
-        all.into_iter().map(words).collect()
-    });
     let numbers: Vec<_> = text.split('-').map(|n| n.trim().parse::<i32>()).collect();
     if let [Ok(first), Ok(last)] = numbers[..]
         && 1 <= first
@@ -285,7 +288,8 @@ pub fn find(text: &str) -> Vec<Filter> {
     if query.is_empty() {
         return vec![];
     }
-    ALL.iter()
+    searched()
+        .iter()
         .filter(|(words, _)| has_words(words, &query))
         .map(|(_, filter)| filter.clone())
         .collect()

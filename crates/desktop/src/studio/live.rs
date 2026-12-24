@@ -116,12 +116,14 @@ impl Studio {
         }
         self.live.checking = true;
         let handle = self.handle.clone();
+        let keep_again = !self.live.keep_error.is_empty();
         // Not `spawn`: the check must not hold back an install, and no install can occur before
         // it ends.
         std::thread::spawn(move || {
             let found = caught(|| studio_exchange::refresh(data()));
             let kept = match &found {
                 Ok(Some(new)) => caught(|| studio_library::keep_data(new)),
+                Ok(None) if keep_again => caught(|| studio_library::keep_data(data())),
                 _ => Ok(()),
             };
             handle.update(move |s: &mut Studio, _| s.data_checked(found, kept));
@@ -135,8 +137,8 @@ impl Studio {
             Ok(new) => {
                 self.live.checked = Some(local_time());
                 self.live.error.clear();
+                self.live.keep_error = kept.err().unwrap_or_default();
                 if new.is_some() {
-                    self.live.keep_error = kept.err().unwrap_or_default();
                     self.live.waiting = new;
                 }
             }

@@ -7,11 +7,11 @@ use std::collections::{HashMap, HashSet};
 use studio_analysis::{ENGINES, METHODS};
 use studio_formats::{Data, PVPOKE_LICENSE as LICENSE, Source, custom_setup, data, setup};
 
-const MAX_PROJECT_MIB: usize = 16;
+const MAX_PROJECT_MIB: usize = 64;
 /// A game master takes approximately 1 MiB, and a project can hold more than one.
 pub const MAX_PROJECT_BYTES: usize = MAX_PROJECT_MIB * 1024 * 1024;
 const MAX_REVISIONS: usize = 256;
-const MAX_SNAPSHOTS: usize = 16;
+const MAX_SNAPSHOTS: usize = 48;
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]

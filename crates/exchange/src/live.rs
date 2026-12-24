@@ -3,7 +3,13 @@
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, env, thread, time::Duration};
+use std::{
+    collections::BTreeMap,
+    env,
+    sync::{Mutex, PoisonError},
+    thread,
+    time::{Duration, Instant},
+};
 use studio_analysis::ENGINE;
 use studio_formats::{Bundle, Data, LEAGUE_LISTS, League, OFFICIAL_CUPS, RankCheck, Source, paths};
 
@@ -22,7 +28,11 @@ const LEAGUES: [(&str, &str, i32, bool); 7] = [
     ("Mega Master League", "mega-10000", 10000, true),
 ];
 
+/// Studio waits this long before it downloads refused data again.
+const REFUSED: Duration = Duration::from_secs(5 * 60);
+
 /// The version of a list on PvPRank.
+#[derive(Clone, PartialEq)]
 struct Listed {
     commit: String,
     sha256: String,
@@ -195,6 +205,20 @@ fn files(web: &impl Web, commit: &str) -> Result<(String, BTreeMap<String, Strin
     Ok((game_master, files))
 }
 
+/// Great League in `LEAGUES`. Little Cup can stay on older data, so its commit does not count.
+const GREAT: usize = 1;
+
+fn same_lists(current: &Data, listed: &[Listed]) -> bool {
+    LEAGUES
+        .iter()
+        .zip(listed)
+        .all(|((_, _, cp, megas), listed)| {
+            let league = |l: &&League| (l.cp, l.megas) == (*cp, *megas);
+            let known = current.leagues.iter().find(league);
+            known.is_some_and(|l| l.sha256 == listed.sha256)
+        })
+}
+
 fn follow(web: &impl Web, current: &Data) -> Result<Option<Data>, String> {
     let listed: Vec<Listed> = each(&LEAGUES, |(_, page, cp, _)| {
         web.listed(&list_url(page, *cp))
@@ -202,22 +226,32 @@ fn follow(web: &impl Web, current: &Data) -> Result<Option<Data>, String> {
     .into_iter()
     .collect::<Result<_, _>>()?;
     // Little Cup is a list of its own, which PvPRank can keep on older data.
-    let commit = &listed[1].commit;
-    let same_commit = *commit == current.commit;
-    let same_lists = LEAGUES
-        .iter()
-        .zip(&listed)
-        .all(|((_, _, cp, megas), listed)| {
-            let league = |l: &&League| (l.cp, l.megas) == (*cp, *megas);
-            let known = current.leagues.iter().find(league);
-            known.is_some_and(|l| l.sha256 == listed.sha256)
-        });
+    let same_commit = listed[GREAT].commit == current.commit;
     let checked = current.ranks.as_ref().is_some_and(|r| r.engine == ENGINE);
-    if same_commit && same_lists && checked {
+    if same_commit && same_lists(current, &listed) && checked {
         return Ok(None);
     }
+    static LAST: Mutex<Option<(Vec<Listed>, Instant, String)>> = Mutex::new(None);
+    let last = || LAST.lock().unwrap_or_else(PoisonError::into_inner);
+    if let Some((refused, at, error)) = &*last()
+        && *refused == listed
+        && at.elapsed() < REFUSED
+    {
+        return Err(error.clone());
+    }
+    let found = download(web, current, &listed);
+    *last() = found
+        .as_ref()
+        .err()
+        .map(|e| (listed, Instant::now(), e.clone()));
+    found.map(Some)
+}
+
+/// The data of the lists that PvPRank has now. It uses the files of `current` that did not change.
+fn download(web: &impl Web, current: &Data, listed: &[Listed]) -> Result<Data, String> {
+    let commit = &listed[GREAT].commit;
     let mut bundle = current.bundle();
-    if !same_commit {
+    if *commit != current.commit {
         let source = Source {
             repository: REPOSITORY.into(),
             commit: commit.clone(),
@@ -226,7 +260,7 @@ fn follow(web: &impl Web, current: &Data) -> Result<Option<Data>, String> {
         bundle.source = serde_json::to_string(&source).map_err(|e| e.to_string())?;
         (bundle.game_master, bundle.files) = files(web, commit)?;
     }
-    if !same_lists {
+    if !same_lists(current, listed) {
         bundle.leagues = each(&LEAGUES, |(name, page, cp, megas)| {
             league(web, name, page, *cp, *megas)
         })
@@ -238,7 +272,7 @@ fn follow(web: &impl Web, current: &Data) -> Result<Option<Data>, String> {
         engine: ENGINE.into(),
         same: data.gives_same_ranks()?,
     });
-    Ok(Some(data))
+    Ok(data)
 }
 
 fn checked_data(bundle: Bundle) -> Result<Data, String> {
@@ -261,6 +295,7 @@ mod tests {
     use studio_formats::built_in;
 
     const NEW: &str = "2b9adddd00000000000000000000000000000000";
+    const NEXT: &str = "3b9adddd00000000000000000000000000000000";
 
     /// PvPRank and PvPoke with the built-in files, on a commit of the test.
     struct Fake {
@@ -301,7 +336,9 @@ mod tests {
             }
             let root = "https://raw.githubusercontent.com/pvpoke/pvpoke/";
             let path = url.strip_prefix(root).unwrap();
-            let path = path.strip_prefix(&format!("{NEW}/src/data/")).unwrap();
+            let path = path
+                .strip_prefix(&format!("{}/src/data/", self.commit))
+                .unwrap();
             let bundle = built_in().bundle();
             Ok(Some(match path {
                 "gamemaster.json" => format!("\u{feff}{}", bundle.game_master),
@@ -328,7 +365,7 @@ mod tests {
 
     #[test]
     fn a_removed_cup_is_left_out_and_a_missing_league_keeps_the_old_data() {
-        let mut web = Fake::new(NEW);
+        let mut web = Fake::new(NEXT);
         web.missing = vec!["/mountain/"];
         let data = follow(&web, built_in()).unwrap().unwrap();
         assert_eq!(data.official_cups, ["gymbreakers", "euic2027"]);
@@ -336,8 +373,10 @@ mod tests {
         web.missing = vec!["rankings/mega/overall/rankings-2500"];
         let error = follow(&web, built_in()).err().unwrap();
         assert!(error.contains("mega"), "{error}");
-        web.missing = vec!["gamemaster.json"];
-        assert!(follow(&web, built_in()).is_err());
+        // Studio does not download the same refused data again at the next check.
+        web.requests.lock().unwrap().clear();
+        assert_eq!(follow(&web, built_in()).err().unwrap(), error);
+        assert!(web.requests.lock().unwrap().is_empty());
     }
 
     #[test]
