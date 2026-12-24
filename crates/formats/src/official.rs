@@ -147,6 +147,13 @@ pub fn ranking_setup(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
         return ranker::sources_config(gm, cup, draft.cp, &mut data().reader())
             .map_err(|e| e.to_string());
     }
+    custom_ranking_setup(gm, draft)
+}
+
+/// `ranking_setup` with the method for custom formats, also when the draft has the rules of an
+/// official cup.
+pub fn custom_ranking_setup(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
+    draft.validate(gm)?;
     let mut config = custom(gm, draft)?;
     config.exclude_low = Some(true);
     Ok(config)

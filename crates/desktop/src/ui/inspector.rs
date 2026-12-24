@@ -3,10 +3,10 @@
 use rune::{El, ScrollSpec, col, el, spacer};
 use rune_kit::{ButtonVariant, ControlSize, Dialog, Kit, SelectAppearance};
 use std::collections::HashMap;
-use studio_analysis::{Entry, Role};
+use studio_analysis::{Entry, Rankings, Role};
 use studio_formats::MoveOverride;
 
-use super::rankings::{PAGE_SIZE, meaning, pages, row_list, shield_warning, warning};
+use super::rankings::{PAGE_SIZE, meaning, pages, row_list, warning};
 use super::workspace::sheet;
 use super::*;
 use crate::studio::{MatchFilter, MatchSort, Run, Studio, Tab};
@@ -157,10 +157,18 @@ pub fn inspector(v: &V) -> El {
     } else {
         Role::Overall
     };
-    let place = |run: &Run| run.report.rankings.place(role, &entry.id);
-    let placed = place(run);
-    let rank = placed.map(|(rank, _)| rank);
-    let before = base.map(|b| place(b).map_or(-1, |(rank, _)| rank as i64 - 1));
+    let rank_in = |list: &Rankings| list.place(role, &entry.id).map(|(rank, _)| rank);
+    let official = &run.report.rankings;
+    let rank = rank_in(official);
+    // The rank before and the rank now, with one method for both runs.
+    let change = base.map(|b| {
+        let old = b.report.rankings.compared_with(official);
+        let new = official.compared_with(&b.report.rankings);
+        (
+            rank_in(old).map_or(-1, |rank| rank as i64 - 1),
+            rank_in(new),
+        )
+    });
     let over = app.editor.draft.moves.iter().find(|o| o.id == entry.id);
     let selected = over.cloned().unwrap_or_else(|| MoveOverride {
         id: entry.id.clone(),
@@ -176,7 +184,7 @@ pub fn inspector(v: &V) -> El {
     });
     let mut types: Vec<El> = entry.types.iter().map(|t| type_name(k, t)).collect();
     types.push(spacer());
-    if let Some(before) = before {
+    if let Some((before, rank)) = change {
         types.push(note(
             k,
             match (before, rank) {
@@ -477,11 +485,6 @@ fn matchups(v: &V, run: &Run, base_run: Option<&Run>, index: usize) -> El {
             keyed(build_select(v, sort), "match-sort"),
         ]),
     ];
-    if app.match_filter == MatchFilter::Flips
-        && let Some(text) = base_run.and_then(|base| shield_warning(base, run))
-    {
-        out.push(warning(k, text).key("shield-warning"));
-    }
     if list.is_empty() {
         out.push(note(
             k,

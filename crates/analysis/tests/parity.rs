@@ -6,10 +6,10 @@ use pvpoke_rust::ranker::{RunOptions, encode, pipeline};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
-use studio_analysis::{Role, analyze};
+use studio_analysis::{Role, analyze, compare};
 use studio_formats::{
-    Draft, eligible, import_pvprank, league, leagues, official_cup, official_draft, ranking_setup,
-    snapshot,
+    Draft, custom_ranking_setup, eligible, import_pvprank, league, leagues, official_cup,
+    official_draft, ranking_setup, snapshot,
 };
 
 #[derive(Deserialize)]
@@ -207,5 +207,49 @@ fn a_custom_cup_gives_each_mega_the_moves_of_the_mega_list() {
             megas += 1;
         }
         assert!(megas > 20, "{megas} Megas at {cp} CP");
+    }
+}
+
+/// The ranks of a league come from hand-set data. A custom cup has none, so a comparison of the
+/// two uses the custom ranks of the league, and each change comes from the ban.
+#[test]
+fn a_ban_in_an_official_cup_compares_with_the_custom_ranks_of_the_cup() {
+    let gm = snapshot().unwrap();
+    for cup in ["all", "mega"] {
+        let league = open(1500, cup == "mega");
+        assert_eq!(official_cup(&league), Some(cup));
+        let mut edited = league.clone();
+        edited.bans = vec!["ditto".into()];
+        let (before, after) = (analyze(&league).unwrap(), analyze(&edited).unwrap());
+
+        let config = custom_ranking_setup(gm, &league).unwrap();
+        let (_, lists) = pipeline(gm, &config, RunOptions::default()).unwrap();
+        let custom: Vec<_> = lists
+            .overall
+            .iter()
+            .map(|e| (&e.species_id, e.score))
+            .collect();
+        let list = &before.rankings.compared_with(&after.rankings).overall;
+        assert_eq!(
+            list.iter().map(|e| (&e.id, e.score)).collect::<Vec<_>>(),
+            custom
+        );
+        // Two official lists, or two custom lists, need no other method.
+        let same = before.rankings.compared_with(&before.rankings);
+        assert_eq!(same.overall, before.rankings.overall);
+        assert_ne!(same.overall, *list);
+        let same = after.rankings.compared_with(&before.rankings);
+        assert_eq!(same.overall, after.rankings.overall);
+
+        // Undo gives the same changes in the other direction.
+        let there = compare(&before, &after);
+        let back = compare(&after, &before);
+        assert_eq!(there.len(), back.len());
+        for (a, b) in there.iter().zip(&back) {
+            assert_eq!(
+                (a.id, a.old_rank, a.new_rank),
+                (b.id, b.new_rank, b.old_rank)
+            );
+        }
     }
 }

@@ -168,7 +168,7 @@ export const guides: Guide[] = [
       {
         title: "Run one scenario",
         text: "Select **Run rankings**. Wait for **Complete**. If you see **Out of date**, the table still shows the last run. Studio calculates the same rankings as PvPRank for the same rules and moves. Select **Overall**, **Leads**, **Closers**, **Switches**, **Chargers**, **Attackers** or **Consistency** to see each list.",
-        note: "PvPRank gives no rank to a form with a low score in the open league. Studio lists these forms last, without a rank. In a very small cup, a list can have no scores. Studio then names the lists that have scores. A league or an official cup uses its own ranking data, and a custom format uses the data for custom formats. For this reason, one ban in an open league can change many ranks."
+        note: "PvPRank gives no rank to a form with a low score in the open league. Studio lists these forms last, without a rank. In a very small cup, a list can have no scores. Studio then names the lists that have scores. A league or an official cup uses its own ranking data, and a custom format uses the data for custom formats. If you change the rules of a league, the change column compares both runs with the method for custom formats, so each change comes from your edit."
       },
       {
         title: "Inspect a loss",

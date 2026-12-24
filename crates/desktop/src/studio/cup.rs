@@ -148,7 +148,6 @@ impl Studio {
         self.error.clear();
         self.notice.clear();
         self.notice_undo = false;
-        self.live.notice.clear();
         self.save_error.clear();
         self.renaming = None;
         self.unkept = true;

@@ -42,9 +42,12 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
   PvPRank publishes CP 2500 lists only at level cap 50. For other level caps, the Blade Form level is an inference.
 - **League and official cup.** The rules match an open league, a Mega league or an official cup of the game data.
   Studio starts from the PvPoke ranking and moveset overrides of that cup.
-- **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no moveset overrides,
-  so one ban in an open league can change many ranks. **Rankings** and **Compare** show a warning in this case.
+- **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no hand-set
+  opponent weights and no editor scores, so its ranks differ from the ranks of the league.
   A format that you import from PvPRank always uses this method, also when its rules are the same as a league.
+- **Rank changes.** If only one of the two runs has the rules of a league or an official cup, Studio also ranks that run as a
+  custom format. **Change**, **Compare** and the CLI command `compare` then use the custom ranks of both runs, so each change
+  comes from the rules. The rank and the score of the current run stay the same as on PvPRank.
 - **Megas in a custom format.** The open league has no Megas. Each Mega gets its moves from the PvPoke ranking of the Mega league
   at the same CP limit, as on PvPRank. PvPoke has no Mega ranking at 500 CP, so the engine selects the moves there.
 - **Forms without a rank.** The method omits a form with a low score in the open league. Studio lists the form last, without a rank.

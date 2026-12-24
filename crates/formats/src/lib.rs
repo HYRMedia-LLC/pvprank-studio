@@ -8,7 +8,9 @@ pub use data::{
     data, install, leagues, paths, snapshot,
 };
 mod official;
-pub use official::{custom_setup, league, official_cup, ranking_setup, setup};
+pub use official::{
+    custom_ranking_setup, custom_setup, league, official_cup, ranking_setup, setup,
+};
 mod pvpoke;
 mod pvprank;
 pub use pvprank::{Proposal, import_pvprank, prepare_pvprank};

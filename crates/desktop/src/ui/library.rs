@@ -224,7 +224,6 @@ fn community_panel(v: &V) -> El {
                     format!("community-{i}"),
                 ),
                 note(k, c.source.clone()).selectable(true),
-                note(k, format!("Snapshot  {}", c.snapshot)).selectable(true),
             ]),
         );
     }

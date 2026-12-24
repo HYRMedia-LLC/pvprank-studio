@@ -281,12 +281,14 @@ pub struct Change<'a> {
 }
 
 pub fn compare<'a>(before: &'a Report, after: &'a Report) -> Vec<Change<'a>> {
+    let (before, after) = (&before.rankings, &after.rankings);
+    let (before, after) = (before.compared_with(after), after.compared_with(before));
     let mut ranks: std::collections::BTreeMap<&str, (Option<usize>, Option<usize>)> =
         std::collections::BTreeMap::new();
-    for (i, row) in before.rankings.overall.iter().enumerate() {
+    for (i, row) in before.overall.iter().enumerate() {
         ranks.entry(&row.id).or_default().0 = Some(i + 1);
     }
-    for (i, row) in after.rankings.overall.iter().enumerate() {
+    for (i, row) in after.overall.iter().enumerate() {
         ranks.entry(&row.id).or_default().1 = Some(i + 1);
     }
     ranks

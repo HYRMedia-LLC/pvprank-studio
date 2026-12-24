@@ -287,8 +287,7 @@ function checkBan() {
     ...banned, click(4, "shields/segment0"), click(4.3, "run"),
     { t: 4.6, type: "move", key: "run", wait_s: 30 }, click(6, "tabs/segment4"), click(6.6, "row-annihilape")
   ], 7.4)
-  left.has("Banned: Annihilape and its Shadow", "229 of 333 wins at 1 shield  ·  26 hard losses",
-    "The matchup shields changed from 1 to 0 per side. This changes matchups, but not ranks.")
+  left.has("Banned: Annihilape and its Shadow", "229 of 333 wins at 1 shield  ·  26 hard losses")
   assert.deepEqual(left.row("annihilape").slice(-3), ["2", "·", "Left"])
   const open = render("open-form-left", [...banned.slice(0, 3), click(2.6, "row-annihilape"), click(3, "run"), awaitField(3.3, 332)], 4.2)
   open.has("Annihilape", "This form is not in the cup of the last run.", "Show details before the change")
@@ -331,7 +330,7 @@ function checkRules(report) {
   const small = render("small-cup", [
     open, click(2, "condition-search"), type(2.2, "galarian"), click(3, "only-galarian"), click(3.6, "run"), awaitField(4, 14)
   ], 5)
-  small.has("Complete", "14 eligible forms have no rank")
+  small.has("Complete")
   assert(small.element("no-ranking").text.includes("These lists have scores: Leads"))
   // Three forms can meet each balance target, but they cannot make a roster of six.
   const team = render("no-team", [
@@ -763,6 +762,23 @@ try {
   ], 9.7)
   checkRankings(full, unrestricted)
   full.has("75  /  924")
+  // A league has hand-set ranking data, and a custom cup has none. After one ban, each change of a rank comes from the
+  // ban: both runs use the custom method. The CLI gives the same changes.
+  const league = join(home, "league.json"), oneBan = join(home, "one-ban.json")
+  writeFileSync(league, JSON.stringify(open))
+  writeFileSync(oneBan, JSON.stringify({ ...open, bans: ["azumarill"] }))
+  const forms = cli(["analyze", oneBan]).report.rows
+  const change = new Map(cli(["compare", league, oneBan]).changes.map(c => [c.id, c]))
+  const leagueBan = render("league-ban", [
+    click(1.6, "history"), click(2, "new"), click(2.4, "league-1500"), click(2.8, "create-format"), awaitField(3, 1510),
+    click(3.6, "species-search"), type(3.8, "azumarill"), click(4.6, "species-add-azumarill"), click(5, "run"), awaitField(5.3, forms.length)
+  ], 6.2)
+  leagueBan.has("Complete", "PvPRank ranking for a custom format", "Change")
+  for (const { id } of forms.slice(0, 10)) {
+    const c = change.get(id)
+    const moved = c ? c.oldRank - c.newRank : 0
+    assert.equal(leagueBan.row(id).at(-1), moved ? `${moved > 0 ? "↑" : "↓"} ${Math.abs(moved)}` : "·", id)
+  }
   // Delete the imported copy from the sidebar entry. The original project must remain.
   const copyIds = exported.revisions.map(r => r.id)
   const kept = cli(["history"]).filter(r => !copyIds.includes(r.id))

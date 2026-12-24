@@ -178,16 +178,6 @@ fn workspace(v: &V) -> El {
             ]),
         );
     }
-    if let Some(notice) = app.data_notice() {
-        body.push(
-            center().key("data-notice").children([
-                note(k, notice).role("status").grow(1.0).shrink(),
-                button(k, "dismiss-data-notice", "Dismiss")
-                    .ghost()
-                    .on(|s, _| s.live.notice.clear()),
-            ]),
-        );
-    }
     if !app.notice.is_empty() {
         let mut notice = vec![
             note(k, app.notice.clone())

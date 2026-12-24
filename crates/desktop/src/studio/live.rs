@@ -25,8 +25,6 @@ pub struct Live {
     pub error: String,
     /// Why Studio could not keep the last download on this device.
     pub keep_error: String,
-    /// What the workspace tells about new data, until the next rule change.
-    pub notice: String,
     warning_dismissed: bool,
 }
 
@@ -157,17 +155,17 @@ impl Studio {
             return false;
         };
         let changed = changes_results(data(), &new);
-        let new = studio_formats::install(new);
+        studio_formats::install(new);
         self.live.warning_dismissed = false;
         if changed {
-            self.data_replaced(&new.timestamp);
+            self.data_replaced();
         }
         true
     }
 
     /// Removes what the old data gave, and ranks the open cup again. The rules, their undo
     /// history and the saved revision stay.
-    fn data_replaced(&mut self, timestamp: &str) {
+    fn data_replaced(&mut self) {
         self.load_pokemon();
         self.browse_community();
         self.condition_counts = None;
@@ -182,7 +180,6 @@ impl Studio {
         if !self.has_cup {
             return;
         }
-        let searched = self.suggestions.is_some();
         self.drop_results();
         self.run = None;
         self.previous = None;
@@ -195,24 +192,10 @@ impl Studio {
         p.blocked = None;
         p.confirming = false;
         self.review_changed();
-        self.live.notice = format!("New game data of {} from PvPRank.", day(timestamp));
-        if searched {
-            self.live.notice += " Studio removed the optimizer results of the old data.";
-        }
         self.rank(self.draft());
         if self.tab == Tab::Publish && !self.publication.busy {
             self.ask_proposal();
         }
-    }
-
-    /// The notice of new data, with the state of the new ranking.
-    pub fn data_notice(&self) -> Option<String> {
-        let ranking = match (&self.run, self.job) {
-            (Some(_), _) => " The rankings are new.",
-            (None, Some(_)) => " Studio ranks the cup again.",
-            (None, None) => "",
-        };
-        (!self.live.notice.is_empty()).then(|| format!("{}{ranking}", self.live.notice))
     }
 
     /// The warning about other battle rules, until the designer dismisses it.
@@ -277,7 +260,7 @@ mod tests {
         assert!(s.follow_data() && !s.live.waits());
         // Only the check of the ranks changed, so the run stays.
         assert!(Arc::ptr_eq(&s.run.as_ref().unwrap().report, &run.report));
-        assert_eq!((s.job, s.data_notice()), (None, None));
+        assert_eq!(s.job, None);
         assert!(!s.follow_data());
     }
 
@@ -309,7 +292,7 @@ mod tests {
         });
         s.counting = Some((version, None));
         s.notice = "Studio restored your unsaved changes.".into();
-        s.data_replaced("2026-12-24 08:00:00");
+        s.data_replaced();
         assert!(s.run.is_none() && s.baseline().is_none());
         assert!(s.condition_counts.is_none() && s.counting.is_none());
         assert!(s.version > version);
@@ -317,39 +300,29 @@ mod tests {
         assert_eq!((s.draft(), s.past.len()), (draft.clone(), steps));
         assert!(s.unsaved_changes());
         assert_eq!(s.notice, "Studio restored your unsaved changes.");
-        assert_eq!(
-            s.data_notice().unwrap(),
-            "New game data of 24 December 2026 from PvPRank. Studio ranks the cup again."
-        );
         let report = Arc::new(studio_analysis::analyze(&draft).unwrap());
         s.ranked(s.version, report, None);
-        assert_eq!(
-            s.data_notice().unwrap(),
-            "New game data of 24 December 2026 from PvPRank. The rankings are new."
-        );
         // The first run with new data has no baseline of old data.
         assert!(s.baseline().is_none());
         s.undo();
-        assert!(s.live.notice.is_empty() && s.draft() == Draft::default());
+        assert_eq!(s.draft(), Draft::default());
     }
 
     #[test]
     fn rules_that_the_new_data_refuses_stay_open_with_the_error() {
         let mut s = with_cup();
         let draft = s.draft();
-        s.data_replaced("2026-12-24 08:00:00");
+        s.data_replaced();
         s.failed(s.version, "Unknown form 'missingno'.".into());
         assert_eq!(s.error, "Analysis failed. Unknown form 'missingno'.");
         assert!(s.draft() == draft && s.run.is_none());
-        let notice = s.data_notice().unwrap();
-        assert_eq!(notice, "New game data of 24 December 2026 from PvPRank.");
     }
 
     #[test]
-    fn without_a_cup_new_data_gives_no_ranking_and_no_notice() {
+    fn without_a_cup_new_data_gives_no_ranking() {
         let mut s = studio();
-        s.data_replaced("2026-12-24 08:00:00");
-        assert_eq!((s.job, s.data_notice()), (None, None));
+        s.data_replaced();
+        assert_eq!(s.job, None);
     }
 
     #[test]
@@ -359,7 +332,7 @@ mod tests {
         s.data_checked(Err("no route".into()), Ok(()));
         assert!(!s.live.checking && s.live.checked.is_none());
         assert_eq!(s.live.error, "no route");
-        assert!(s.error.is_empty() && s.notice.is_empty() && s.data_notice().is_none());
+        assert!(s.error.is_empty() && s.notice.is_empty());
         s.data_checked(Ok(None), Ok(()));
         assert!(s.live.error.is_empty() && s.live.checked.is_some());
     }
