@@ -3782,6 +3782,7 @@ version = "0.3.13"
 dependencies = [
  "directories",
  "hex",
+ "pvpoke-rust",
  "rusqlite",
  "serde",
  "serde_json",

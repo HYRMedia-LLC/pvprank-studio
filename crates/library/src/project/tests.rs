@@ -290,3 +290,194 @@ fn deleting_a_format_removes_its_whole_tree_and_keeps_other_formats() {
     assert!(db.delete_project(&root).is_err());
     assert!(db.delete_project("x").is_err());
 }
+
+/// Game data with another timestamp, in which Pikachu has the ID `oldchu`.
+fn other_data(timestamp: &str) -> Snapshot {
+    let data = studio_formats::built_in();
+    let game_master = data
+        .game_master
+        .replacen(&data.timestamp, timestamp, 1)
+        .replacen(r#""speciesId":"pikachu""#, r#""speciesId":"oldchu""#, 1);
+    assert!(game_master.contains("oldchu"));
+    Snapshot {
+        source: format!(
+            r#"{{"repository":"pvpoke/pvpoke","commit":"{}"}}"#,
+            "a".repeat(40)
+        ),
+        license: LICENSE.into(),
+        data_sha256: digest(game_master.as_bytes()),
+        game_master,
+    }
+}
+
+fn sealed(mut archive: Archive) -> String {
+    archive.sha256 = archive.project.checksum().unwrap();
+    serde_json::to_string(&archive).unwrap()
+}
+
+/// A project whose root uses other data than its child.
+fn mixed_project() -> Archive {
+    let db = library();
+    let root = db.save(&Draft::default(), None).unwrap();
+    let child = db.save(&Draft::default(), Some(&root)).unwrap();
+    let mut archive: Archive = serde_json::from_str(&db.export_project(&child).unwrap()).unwrap();
+    let project = &mut archive.project;
+    let current = std::mem::replace(&mut project.snapshot, other_data("2020-01-02 03:04:05"));
+    project.others.push(current);
+    project.revisions[0].data_sha256 = project.snapshot.data_sha256.clone();
+    project.revisions[0].draft.exceptions = vec!["oldchu".into()];
+    archive.version = 2;
+    archive
+}
+
+fn count(db: &Library, table: &str) -> i64 {
+    db.0.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0))
+        .unwrap()
+}
+
+#[test]
+fn a_version_one_project_from_older_data_keeps_its_data_and_its_rules() {
+    let mut archive = mixed_project();
+    archive.version = 1;
+    let project = &mut archive.project;
+    project.others.clear();
+    project.revisions.truncate(1);
+    project.active.clone_from(&project.revisions[0].id);
+    let source = project.snapshot.source.clone();
+    let text = sealed(archive);
+    assert!(!text.contains("otherSnapshots"));
+
+    let db = library();
+    let copy = db.import_project(&text).unwrap();
+    assert_eq!(copy.draft.exceptions, ["oldchu"]);
+    assert_ne!(copy.data_sha256, data().sha256);
+    assert_eq!(db.export_project(&copy.id).unwrap(), text);
+    assert_eq!(db.snapshot(&copy.data_sha256).unwrap().source, source);
+    // The next revision uses the data in use, which does not have the old form.
+    assert!(db.save(&copy.draft, Some(&copy.id)).is_err());
+    let child = db.save(&Draft::default(), Some(&copy.id)).unwrap();
+    assert_eq!(db.history().unwrap()[0].data_sha256, data().sha256);
+    assert!(
+        db.export_project(&child)
+            .unwrap()
+            .starts_with(r#"{"version":2,"#)
+    );
+}
+
+#[test]
+fn a_project_on_two_versions_of_the_data_can_travel() {
+    let text = sealed(mixed_project());
+    let db = library();
+    let copy = db.import_project(&text).unwrap();
+    assert_eq!(copy.data_sha256, data().sha256);
+    assert_eq!(db.export_project(&copy.id).unwrap(), text);
+    assert_eq!(count(&db, "snapshot"), 2);
+}
+
+#[test]
+fn a_project_with_many_versions_of_the_data_has_a_clear_limit() {
+    let mut archive = mixed_project();
+    for day in 1..=8 {
+        let kept = other_data(&format!("2021-01-0{day} 03:04:05"));
+        let last = archive.project.revisions.last().unwrap();
+        let next = Revision {
+            id: (day + 2).to_string(),
+            parent: Some(last.id.clone()),
+            data_sha256: kept.data_sha256.clone(),
+            ..last.clone()
+        };
+        archive.project.others.push(kept);
+        archive.project.revisions.push(next);
+    }
+    let text = sealed(archive);
+    assert!(text.len() > 8 * 1024 * 1024, "{}", text.len());
+    assert!(library().import_project(&text).is_ok());
+
+    let mut archive = mixed_project();
+    for _ in 0..MAX_SNAPSHOTS {
+        archive.project.others.push(Snapshot {
+            source: String::new(),
+            license: String::new(),
+            data_sha256: String::new(),
+            game_master: String::new(),
+        });
+    }
+    let error = library().import_project(&sealed(archive)).unwrap_err();
+    assert!(error.contains("16 versions"), "{error}");
+    let error = library()
+        .import_project(&" ".repeat(MAX_PROJECT_BYTES + 1))
+        .unwrap_err();
+    assert!(error.contains("16 MiB"), "{error}");
+}
+
+#[test]
+fn a_checksum_cannot_authorize_bad_game_data_and_nothing_is_written() {
+    let mutations: &[fn(&mut Archive)] = &[
+        |a| a.version = 1,
+        |a| a.version = 3,
+        |a| a.project.others.clear(),
+        // No revision uses this data.
+        |a| a.project.others.push(other_data("2022-01-02 03:04:05")),
+        // The same data two times.
+        |a| a.project.others.push(other_data("2020-01-02 03:04:05")),
+        |a| a.project.others[0].game_master.push(' '),
+        |a| a.project.others[0].license.push(' '),
+        |a| {
+            let source = &mut a.project.others[0].source;
+            *source = source.replace("pvpoke/pvpoke", "other/pvpoke");
+        },
+        |a| {
+            let source = &mut a.project.snapshot.source;
+            *source = source.replace(&"a".repeat(40), "main");
+        },
+        |a| {
+            let kept = &mut a.project.snapshot;
+            kept.game_master = "{}".into();
+            kept.data_sha256 = digest(b"{}");
+            a.project.revisions[0].data_sha256 = digest(b"{}");
+        },
+        // The rules must agree with the data of their own revision.
+        |a| a.project.revisions[0].draft.exceptions = vec!["pikachu".into()],
+        |a| a.project.revisions[1].draft.exceptions = vec!["oldchu".into()],
+    ];
+    let db = library();
+    let before = count(&db, "snapshot");
+    for (i, mutate) in mutations.iter().enumerate() {
+        let mut archive = mixed_project();
+        mutate(&mut archive);
+        assert!(db.import_project(&sealed(archive)).is_err(), "{i}");
+    }
+    db.0.execute_batch(
+        "CREATE TRIGGER fail_child BEFORE INSERT ON revision
+         WHEN NEW.parent IS NOT NULL BEGIN SELECT RAISE(ABORT, 'Interrupted'); END;",
+    )
+    .unwrap();
+    assert!(db.import_project(&sealed(mixed_project())).is_err());
+    assert_eq!(count(&db, "revision"), 0);
+    assert_eq!(count(&db, "snapshot"), before);
+}
+
+#[test]
+fn a_hostile_game_master_cannot_stop_studio() {
+    let stats = r#""baseStats":{"atk":"#;
+    for (from, to) in [
+        (stats, r#""baseStats":{"atk":-1,"x":"#),
+        (stats, r#""baseStats":{"atk":0,"x":"#),
+        (stats, r#""baseStats":{"atk":2147483647,"x":"#),
+        (r#""fastMoves":["#, r#""fastMoves":[],"x":["#),
+        (r#""chargedMoves":["#, r#""chargedMoves":[],"x":["#),
+        (r#""energyGain":"#, r#""energyGain":-2147483648,"x":"#),
+        (r#""cooldown":"#, r#""cooldown":0,"x":"#),
+    ] {
+        let mut archive = mixed_project();
+        let project = &mut archive.project;
+        let changed = project.snapshot.game_master.replace(from, to);
+        assert_ne!(changed, project.snapshot.game_master, "{from}");
+        project.snapshot.data_sha256 = digest(changed.as_bytes());
+        project.snapshot.game_master = changed;
+        project.revisions[0].data_sha256 = project.snapshot.data_sha256.clone();
+        project.revisions[0].draft.advanced =
+            serde_json::from_str(r#"{"eligibility":{"or":[{"xl":true},{"type":"ice"}]}}"#).unwrap();
+        assert!(library().import_project(&sealed(archive)).is_ok(), "{to}");
+    }
+}
