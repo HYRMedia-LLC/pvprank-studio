@@ -34,12 +34,12 @@ assert.deepEqual(check.members.map(m => [m.id, m.points]),
   [["umbreon", 2], ["malamar", 2], ["murkrow", 2], ["hypno", 0], ["machamp", 0], ["medicham", 0]])
 assert.equal(JSON.parse(run(cliPath, ["explain", advanced, "gardevoir"])).eligible, false)
 const id = JSON.parse(run(cliPath, ["save", advanced]))
-assert.deepEqual(JSON.parse(run(cliPath, ["export-project", id])).project.revisions[0].draft, JSON.parse(readFileSync(advanced)))
+assert.deepEqual(JSON.parse(run(cliPath, ["export-project", id])).project.revisions[0].draft, JSON.parse(readFileSync(advanced, "utf8")))
 let app = packagePath
 let installed = false
 if (process.platform === "win32") {
   assert(process.env.GITHUB_ACTIONS, "Install the MSI only on a disposable Windows runner.")
-  app = join(process.env.LOCALAPPDATA, "Programs", "PvPRank Studio", "pvprank-studio.exe")
+  app = join(process.env.LOCALAPPDATA ?? "", "Programs", "PvPRank Studio", "pvprank-studio.exe")
   assert(!existsSync(app), "A local copy already exists.")
   run("msiexec", ["/i", packagePath, "/qn", "/norestart", "/l*v", join(home, "install.log")])
   installed = true

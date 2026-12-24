@@ -17,18 +17,23 @@ cargo test --locked --workspace
 npm test
 ```
 
+`npm run check` finds type errors in the site and in all scripts. It also runs the [release tests](scripts/release/steps.test.mjs) with local files.
+
 The native test and the package test set `PVPRANK_STUDIO_OFFLINE=1`. Studio then makes no data request and uses the built-in copy,
 so the results do not change with the data of PvPRank. The [CLI test](crates/cli/tests/data.rs) checks this setting.
 Before a release, [update the built-in copy](SIMULATION.md#game-data).
 
 The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune application with scripted input.
+Its [scene groups](scripts/replay/groups.mjs) are independent. Each group makes its own test profile, and some groups run together.
+Use `npm test -- --list` to see the groups and `npm test -- league-ban ban` to run only the groups that you name.
+Set `STUDIO_JOBS` to change the number of groups that run together. Run all groups before you open a pull request.
 On a new profile, it checks that Studio shows the league list before it starts a ranking.
 It creates a cup with 501 eligible forms. It opens examples, local revisions, copies, and imports directly.
 It checks keyboard selection for bans, removal, exceptions, and the saved appearance.
 It compares the ranks and scores of the first seven displayed entries with CLI output. It also checks the raw ratings,
 saves two revisions, reopens the latest revision, and replays the complete matrix in the CLI.
 The test checks a rule experiment, the simulated field, and a cup with 1,510 forms.
-On a failure, inspect the printed directory for the test profile, event files, images, and element trees.
+A failed group prints its name, its output, and the directory with its test profile, event files, images, and element trees. The other groups continue.
 The test ranks a changed draft from **Balance**. It checks the three target ranges and the grades.
 It applies a candidate with more than three edits and checks the result against the CLI.
 It adds a condition and compares the number of forms with the CLI. It writes a limit as a sentence and changes the level cap.
@@ -91,8 +96,8 @@ Pull requests and pushes check the site against the local build. A new version c
 before its packages are public. A published release, a manual workflow run, and the deployment command
 also check the downloads against GitHub. Publish the release before you deploy its guides.
 
-For an approved deployment, run `npm run site:deploy` with access to the Cloudflare zone.
-Run `node site/check.mjs --live --release` to check the public site.
+The [release script](#make-a-release) deploys the site of a new version. For an approved change of the guides between releases,
+run `npm run site:deploy` with access to the Cloudflare zone. Then run `node site/check.mjs --live --release`.
 
 ## A. Reproduce a format change
 
@@ -132,12 +137,7 @@ For Windows and Linux packages, run [Native binaries](.github/workflows/binaries
 The [installation test](scripts/test-package.mjs) runs the CLI and checks the packaged desktop tree.
 It installs and removes the Windows MSI on a disposable runner. It runs each AppImage with extraction enabled.
 
-Use a Mac with Apple Silicon. Install Xcode 26 or later and the App Store Connect CLI.
-Run `npm ci`. Set `APPLE_SIGN_IDENTITY` to the Developer ID Application identity.
-Set `ASC_PROFILE` to the local notarization profile. Run `scripts/package-macos.sh` to sign both binaries,
-submit them together to Apple, and attach the ticket to the app. The script then creates two ZIP files.
-The app ZIP must contain only `PvPRank Studio.app` at the top level. The CLI ZIP contains the command line program, examples, guides, and license notices.
-The script extracts both ZIP files, tests both programs, and records both checksums. Keep the submission record with the build evidence.
+The [release script](#make-a-release) collects these packages, and makes and checks the macOS packages.
 
 ### Project checks
 
@@ -188,44 +188,35 @@ Check the edge ratings. Do not infer a format-wide problem from these examples.
 ## K. Qualify a build
 
 1. Build on macOS, Windows, and Linux. Install the native package and CLI in clean profiles.
-2. Verify signatures and checksums. Reject a modified package. Check macOS notarization and Windows signing.
+2. Check Windows signing. The [release script](#make-a-release) checks the other signatures, the checksums, and the macOS notarization.
 3. Test Apple Silicon, Windows x64, and Linux x64. Advertise Linux ARM64 only after a native pass.
 4. Start offline. Complete the reference case. Inspect light and dark themes, keyboard focus, zoom, and accessible chart alternatives.
 5. Run concurrent experiments. Cancel one, pause the other, restart, and resume. Compare with an uninterrupted run.
 6. Test an interrupted update. Verify that the previous build can reopen its original project.
 7. Record cold and warm durations, peak memory, progress response, and cancellation delay on the same machine.
 8. Compare the same fixture and work counts with the previous verified build. Investigate regressions before release.
-9. Publish the installer list, CLI packages, signed manifest, checksums, source revision, license notices, and known limits on GitHub Releases.
+9. [Make the release](#make-a-release). Give the source revision, license notices, and known limits in the release notes.
 
+### Make a release
 
-### Sign a desktop update
+[scripts/release.mjs](scripts/release.mjs) makes the release, from the CI packages to the check of the live site. Its first lines give the options.
+Each step first checks its result, so run the script again after a stop. `--status` shows each step and changes nothing.
 
-The release machine needs the Ed25519 private key that matches [the public key](crates/desktop/update-key.hex).
-Keep the private key outside the checkout. Store a secure backup. The default path is
-`~/.config/pvprank-studio/updates-ed25519.pem`. Set `STUDIO_UPDATE_KEY` to use a different key file.
-Do not put the key in an archive or in a build log. A public build needs only the public key.
+Use a Mac with Apple Silicon, Xcode 26 or later, the GitHub CLI, and the App Store Connect CLI. Run `npm ci`.
+Set `APPLE_SIGN_IDENTITY` and `ASC_PROFILE`. The script also needs the Ed25519 private key that matches [the public key](crates/desktop/update-key.hex),
+in `~/.config/pvprank-studio/updates-ed25519.pem` or in the file that `STUDIO_UPDATE_KEY` names. Keep it outside the checkout, and store a secure backup.
 
-1. Check that the Rust workspace and the desktop package have the same version.
-   Use a tag of the form `vMAJOR.MINOR.PATCH`. Mark a development release as a prerelease on GitHub.
-   Only an admin can create a `v` tag. After you push the tag, nobody can move or delete it.
-2. Collect the eight tested packages and the four platform checksum files in `dist/v<version>`.
-   Keep the name `PvPRank-Studio-v<version>-macos-arm64.zip`. Released Apple Silicon clients use this exact name.
-   Use packages from the same source tree. Verify the build artifacts before signing.
-3. Run the following commands on the release Mac. The script checks each package against its platform checksum.
-   It writes `SHA256SUMS` and a detached signature in `SHA256SUMS.sig`. The test uses a temporary app folder.
+The script cannot do these steps:
 
-```sh
-node scripts/sign-release.mjs
-STUDIO_UPDATE_DIR="$PWD/dist/v$(node -p "require('./package.json').version")" \
-  cargo test --locked -p studio-desktop verify_macos_release -- --ignored
-```
-
-4. Upload the eight packages, `SHA256SUMS` and `SHA256SUMS.sig` to the same GitHub release.
-   Do not edit the checksum list after signing. Verify the uploaded bytes before publication.
-5. On each platform, check for the release from an older build that has the updater.
-   Check the release notes and confirm installation. On macOS, select **Restart Studio** if available.
-   Check that one copy remains in the original folder. Verify the running version and a saved project.
-   Repeat with a canceled or interrupted download. The earlier build must still work.
+1. On a branch `release/v<version>`, change the version in `Cargo.toml`, `package.json`, `package-lock.json`, `README.md` and `PROJECTS.md`.
+   Edit the JSON files by hand, because `npm version` changes their format. Then run `cargo update --workspace`.
+2. If the CLI output or a control changed, update [the package test](scripts/test-package.mjs). Pull request checks do not run it.
+3. Push the branch, open the pull request, and wait for [Native binaries](.github/workflows/binaries.yml). Then run the script.
+4. Write the release notes from the text of the previous release. Include the known limits, for example the unsigned Windows packages.
+5. Merge the pull request and check out the merged commit. Run the script with `--publish --notes <file>` as an admin. Nobody can move or delete the tag.
+6. Get approval for the site. Then run the script with `--deploy`.
+7. On each platform, update from an older build. Check the release notes, the running version, a saved project, and that one copy remains.
+   Repeat with a canceled download. The earlier build must still work.
 
 The [updater tests](crates/desktop/src/updates/mod.rs) use local fixtures to check release selection,
 platform names, signatures, duplicate entries, truncated downloads and changed package bytes.

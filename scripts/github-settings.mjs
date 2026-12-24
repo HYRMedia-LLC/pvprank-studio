@@ -11,7 +11,7 @@ const check = process.argv.includes("--check")
 const repo = process.argv.slice(2).find(arg => !arg.startsWith("--")) ?? "HYRMedia-LLC/pvprank-studio"
 const base = `repos/${repo}`
 
-const gh = (method, path, body, stderr = "inherit") => {
+const gh = (method, path, /** @type {unknown} */ body = undefined, /** @type {"inherit" | "ignore"} */ stderr = "inherit") => {
   const args = ["api", "-X", method, path, ...(body === undefined ? [] : ["--input", "-"])]
   const input = body === undefined ? undefined : JSON.stringify(body)
   const out = execFileSync("gh", args, { input, encoding: "utf8", stdio: ["pipe", "pipe", stderr] })

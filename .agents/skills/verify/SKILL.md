@@ -39,7 +39,7 @@ node site/fixtures.mjs
 
 The first command drives Chromium. It checks release assets with a public GitHub request. Omit `--release` for offline checks. Record the missing check. To check an approved deployment, run `node site/check.mjs --live --release`. Neither command deploys the site.
 
-The native test creates an empty profile. It sets `PVPRANK_STUDIO_OFFLINE=1`, so Studio uses the built-in game data and makes no data request. Set it also for a manual check against the fixtures. Check `launch.png` for the league list and `setup.png` for 501 eligible forms. Check `created.png` for the same count. The test then opens Willpower Cup and waits for 334 forms. It uses the real CLI, SQLite library, and desktop controls. Use only local publication fixtures. Never sign in, stage a draft, or publish a cup during verification.
+The native test creates an empty profile for each scene group. During work on one feature, run only its group, for example `npm test -- league-ban`. `npm test -- --list` shows the groups. `node site/fixtures.mjs` needs the files of a full run. It sets `PVPRANK_STUDIO_OFFLINE=1`, so Studio uses the built-in game data and makes no data request. Set it also for a manual check against the fixtures. Check `launch.png` for the league list and `setup.png` for 501 eligible forms. Check `created.png` for the same count. The test then opens Willpower Cup and waits for 334 forms. It uses the real CLI, SQLite library, and desktop controls. Use only local publication fixtures. Never sign in, stage a draft, or publish a cup during verification.
 
 Compare each changed step with the actual app. The label check also searches the app source for controls outside the replay. A source match cannot prove that a control is visible. Check the order, conditions, and result in the relevant feature file. Fix stale instructions in `site/content/guides.ts`. Extend the replay when the user path changes.
 
@@ -53,7 +53,7 @@ Report the commit, command, exit status, entry point, observed result, and untes
 
 ## Cleanup
 
-The driver closes its own browser and Worker in a final step. The desktop test removes its temporary profile on success. On failure, inspect the printed profile. Copy any missing evidence before you remove only that profile. Stop only processes that you started. Confirm that the proof survived.
+The driver closes its own browser and Worker in a final step. The desktop test removes its temporary profiles on success. On failure, inspect the printed profile of the failed group. Copy any missing evidence before you remove only that profile. Stop only processes that you started. Confirm that the proof survived.
 
 ```sh
 test -s "$STUDIO_PROOF/web/trace.zip" && test -s "$STUDIO_PROOF/web/links.json"

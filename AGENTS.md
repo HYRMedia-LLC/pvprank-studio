@@ -2,6 +2,7 @@
 
 Read [the product requirements](PRODUCT.md) and [the roadmap](ROADMAP.md) before a change.
 Use [the architecture](ARCHITECTURE.md) to find the owner of the behavior.
+Obey [the coding standards](CODING_STANDARDS.md).
 Keep all approved capabilities in the 1.0 plan.
 
 ## Make a change
@@ -25,6 +26,7 @@ Never copy proprietary source, tokens, private datasets, or local account detail
 Retain license notices for redistributed code and data.
 Use local fixtures for automated publication tests. Never publish a real cup during a test.
 
+Game data flows PvPoke → `pvpoke-engine` → `pvprank` → Studio. For stale data, start at the first link that is behind.
 Keep combat changes in the public engine. Compare results before updating the engine pin.
 Preserve raw evidence, data identities, and simulation settings with a result.
 Explain a changed score with a fixture. Do not hide missing data behind a default score.
