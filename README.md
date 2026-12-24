@@ -37,7 +37,7 @@ Quit Studio and replace the app in Applications with the Apple Silicon build.
 
 1. Select **Updates** in the status bar of an open cup or in the sidebar if shown at startup. On macOS, you can also select **Software updates** in the **Help** menu.
 2. Clear **Include prereleases** if you only want stable versions. Select **Check for updates**.
-   Studio contacts GitHub only when you request an update check or a download.
+   Studio looks for a new version only when you request it. The [game data](#game-data) updates automatically.
 3. Open **Release notes**. Save any changes to your cup and let active tasks finish.
 4. Select **Download and install**. Keep Studio open during the download.
    Studio verifies the signed checksum list and the checksum for your platform.
@@ -47,6 +47,18 @@ Quit Studio and replace the app in Applications with the Apple Silicon build.
 
 The updater changes the desktop application. It leaves the separate CLI and project files in place.
 For release preparation, see [Sign a desktop update](VERIFICATION.md#sign-a-desktop-update).
+
+## Game data
+
+Studio follows the game data of [PvPRank](https://pvprank.win/rankings). You do not install a new version to get new data.
+
+- The desktop app checks at the start and each five minutes. The CLI checks before a command that uses game data.
+- Studio downloads the PvPoke files from GitHub and the league lists from pvprank.win. It sends no account data and no cup data.
+- Studio keeps the last download for work without a connection. If there is none, it uses the built-in copy.
+- The **Software updates** sheet shows the date and the commit of the data. In the CLI, use `data`.
+- New battle rules in PvPoke can need a new Studio version. Studio then shows a warning, because its ranks can be different from PvPRank.
+
+Set `PVPRANK_STUDIO_OFFLINE=1` to prevent the data check and use the built-in copy.
 
 ## Build the desktop application
 
@@ -133,6 +145,7 @@ The local revision keeps the publication link. A portable project excludes this 
 
 ```sh
 cargo build --release --locked -p studio-cli
+target/release/pvprank-studio data
 target/release/pvprank-studio analyze examples/willpower.json
 target/release/pvprank-studio compare examples/willpower.json examples/charm.json
 target/release/pvprank-studio optimize examples/willpower.json
@@ -153,6 +166,7 @@ Exit code 0 means that the command wrote its result, 1 that it failed, and 2 tha
 Use `analyze --matrix` to include every raw rating. Each axis follows the order of `report.rows`.
 Use `history ID` to write one saved draft. Use `-` for an input file to read JSON from standard input.
 Each analysis includes the engine revision, data digest, method, and draft.
+Use `data` to write the commit, date and digest of the game data. If the data check fails, the command continues with the last good data and gives the reason on standard error.
 The [example drafts](examples) include basic, move, and team rules.
 
 ### Current limits
@@ -204,6 +218,6 @@ Report a result that you can reproduce in [Issues](https://github.com/HYRMedia-L
 ## License and credit
 
 Studio uses the [MIT license](LICENSE). [PvPoke](https://github.com/pvpoke/pvpoke) and its contributors created the original battle simulator and ranking methods.
-The bundled game data has a [source record](data/SOURCE.json) and a [license notice](data/LICENSE-pvpoke.txt).
-The [ranking data](data/official) comes from the same PvPoke commit. The [league lists](data/official/leagues.json) come from PvPRank and record each source page.
+The built-in game data has a [source record](data/SOURCE.json) and a [license notice](data/LICENSE-pvpoke.txt).
+The [ranking data](data/official) comes from the same PvPoke commit. A download uses the same sources. The [league lists](data/official/leagues.json) come from PvPRank and record each source page.
 Studio is an independent project. Pokémon and Pokémon GO belong to their respective owners.

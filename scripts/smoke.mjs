@@ -8,7 +8,7 @@ import { join, resolve } from "node:path"
 const home = mkdtempSync(join(tmpdir(), "pvprank-studio-"))
 const proof = process.env.STUDIO_PROOF
 if (proof) mkdirSync(proof, { recursive: true })
-const env = { ...process.env, PVPRANK_STUDIO_HOME: home, RUNE_DIRS_ROOT: home }
+const env = { ...process.env, PVPRANK_STUDIO_HOME: home, RUNE_DIRS_ROOT: home, PVPRANK_STUDIO_OFFLINE: "1" }
 const run = (file, args, options = {}) => execFileSync(file, args, {
   env, encoding: "utf8", maxBuffer: 32 * 1024 * 1024, ...options
 })

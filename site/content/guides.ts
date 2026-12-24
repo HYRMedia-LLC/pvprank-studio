@@ -64,6 +64,11 @@ export const guides: Guide[] = [
           "Open **Formats & history**. Select your saved revision. Select **Updates** to check the installed version."
         ],
         note: "If no signed update is available for your platform, check the release notes for a package. Update the [CLI](/docs/cli) separately."
+      },
+      {
+        title: "Get new game data",
+        text: "Studio follows the game data of PvPRank. You do not install a new version to get it. The desktop app checks at the start and each five minutes. It downloads the PvPoke files from GitHub and the league lists from pvprank.win. It sends no account data and no cup data. Select **Updates** to see the date and the commit of the data.",
+        note: "Studio keeps the last download for work without a connection. If there is none, it uses the built-in copy. New battle rules in PvPoke can need a new Studio version. Studio then shows a warning, because its ranks can be different from PvPRank."
       }
     ]
   },
@@ -110,7 +115,7 @@ export const guides: Guide[] = [
           "Paste a list in **Find or paste Pokémon**. Separate the names or form IDs with commas, semicolons or line breaks. Studio shows the names that it found. Select a form under **Which form?** or **Did you mean?** for each unclear name. A plain name such as Deoxys means the regular form. To add the rest, select **Include other forms**. Then select **Ban** or press Enter. A name without a match stays in the field.",
           "For one species, type its name. Select the row that ends in **all forms** to include regional and Mega forms. Select **evolution family** to add its evolutions too.",
           "Select **Quick add** for a group such as **Legendaries**, **Legendary Megas**, **Mythicals** or **Ultra Beasts**. The number shows the size of the group. Clear the check box to remove the group. Your own entries and the entries of other groups stay, with two exceptions. The forms go if a larger group contains them. All entries of the group go if you added each one yourself, or if you opened the cup again after you saved it.",
-          "Under **Great League ranking**, or the name of your league, select **Top 10**, **Top 25**, **Top 50** or **Top 100**. Studio bans the first forms of the official Overall list of the league. The list works offline and stays the same after you add bans. Select **Done**, then **Run rankings**."
+          "Under **Great League ranking**, or the name of your league, select **Top 10**, **Top 25**, **Top 50** or **Top 100**. Studio bans the first forms of the official Overall list of the league. The list comes from PvPRank with the game data. It also works offline and does not change when you add bans. Select **Done**, then **Run rankings**."
         ],
         note: "A ban on a regular form includes its Shadow form, but not its Mega forms. The categories follow the tags in the game data. For example, Necrozma is an Ultra Beast and not a Legendary."
       },
@@ -284,11 +289,11 @@ export const guides: Guide[] = [
         title: "Move a project to another computer",
         steps: [
           "Save the draft you want the other organizer to open. Select **Formats & history**, then **Export** and **Studio project**.",
-          "Share the JSON file. It includes every saved branch, the rules, and the game data. It excludes calculated rankings, account data, and publication links.",
+          "Share the JSON file. It includes every saved branch, the rules, and the game data of the revisions. It excludes calculated rankings, account data, and publication links.",
           "On the other computer, select **Formats & history**, then **Import rules**. Select **Choose a file**. Studio assigns new revision IDs and keeps the parent links.",
           "Wait for **Complete**. Studio calculates the rankings on this computer."
         ],
-        note: "Studio accepts files up to 4 MiB with the same engine, method, and game data. If a checksum fails, request an unchanged copy."
+        note: "Studio accepts files up to 16 MiB. The revisions of one format can use different game data. If Studio does not support the engine or the method of a revision, install the newest version. If a checksum fails, request an unchanged copy."
       },
       {
         title: "Share only the rules or results",
@@ -375,6 +380,12 @@ export const guides: Guide[] = [
         title: "Import and save Nightfall Cup",
         text: "The first command adds a local revision. The second lists saved revisions. Use `history ID` with the revision ID to print that draft.",
         code: "./pvprank-studio import-pvprank examples/pvprank.json --save\n./pvprank-studio history"
+      },
+      {
+        title: "Check the game data",
+        text: "The CLI asks PvPRank for new game data before each command that uses it. The command `data` gives the commit, the date, and the digest. If `sameRanks` is `false`, the ranks can be different from PvPRank and you need a new Studio version. The value `null` means that Studio did not compare the ranks.",
+        code: "./pvprank-studio data",
+        note: "Without a connection, the command uses the last good data and gives the reason on standard error. The result stays on standard output. Set `PVPRANK_STUDIO_OFFLINE=1` to prevent the check and use the built-in copy."
       },
       {
         title: "Test changes offline",

@@ -40,8 +40,8 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
 - **Engine rules.** PvPRank differs from PvPoke in two rules. Each cup includes the duplicate Swalot form `swalotm`.
   At CP 2500, Aegislash changes to a Blade Form at `(level + 1) / 2`. Studio selects `Rules::PvPRank` in the engine.
   PvPRank publishes CP 2500 lists only at level cap 50. For other level caps, the Blade Form level is an inference.
-- **League and official cup.** The rules match an open league, a Mega league or a bundled cup.
-  Studio starts from the PvPoke ranking and moveset overrides of that cup in [data/official](data/official).
+- **League and official cup.** The rules match an open league, a Mega league or an official cup of the game data.
+  Studio starts from the PvPoke ranking and moveset overrides of that cup.
 - **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no moveset overrides,
   so one ban in an open league can change many ranks. **Rankings** and **Compare** show a warning in this case.
   A format that you import from PvPRank always uses this method, also when its rules are the same as a league.
@@ -50,15 +50,25 @@ of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers,
   in the order of the names. Studio shows no rank and no score for this list, and names the lists that have scores.
 - **Shields.** The rankings always include all shield counts. **Matchup shields** changes only the matchups, the balance and the forecast.
   **Compare** keeps the same baseline when only this setting changes.
-- **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list in [leagues.json](data/official/leagues.json).
+- **League lists.** **Top 10**, **Top 25**, **Top 50** and **Top 100** use the Overall list that PvPRank publishes for the league.
   This list does not depend on the draft. At CP 500, PvPRank publishes only Little Cup, so Studio uses that list.
 - **Little Cup.** PvPRank marks its Little Cup list as stale. The list comes from older data, and public data cannot reproduce it.
   A draft with the Little Cup rules uses the method for official cups with the current data. Its ranks can differ from the PvPRank page
-  until PvPRank calculates the list again. This is the only bundled cup without a parity test.
+  until PvPRank calculates the list again. This is the only official list in Studio without a parity test.
 
-To update the data, change the commit in [SOURCE.json](data/SOURCE.json) and run `node scripts/update-official.mjs`.
-Run it with `--check` to compare the bundled files with the sources. Then update the digests in the parity tests
-from the public PvPRank files.
+### Game data
+
+Studio uses the PvPoke files of the data commit that PvPRank uses, and the league lists of PvPRank.
+The desktop app checks for a new commit at the start and each five minutes. The CLI checks before a command that uses game data.
+Without a connection, Studio uses its last download. If there is none, it uses the built-in copy in [data](data).
+New battle rules in PvPoke can need a new engine. Studio compares its Great League list with the PvPRank list.
+If the lists are different, Studio shows a warning. Install a new Studio version when it is available.
+
+Before a release, update the built-in copy with `node scripts/update-official.mjs --latest`. This command moves
+[SOURCE.json](data/SOURCE.json), the game master and [data/official](data/official) to the current data commit of PvPRank.
+Without `--latest`, the command uses the commit in SOURCE.json. Add `--check` to compare the files and write nothing.
+Then update the digests in the parity tests from the public PvPRank files.
+Set `PVPRANK_STUDIO_OFFLINE=1` to prevent the data check and use the built-in copy. The automated tests use this setting.
 
 ## One-on-one battles
 

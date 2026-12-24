@@ -17,6 +17,10 @@ cargo test --locked --workspace
 npm test
 ```
 
+The native test and the package test set `PVPRANK_STUDIO_OFFLINE=1`. Studio then makes no data request and uses the built-in copy,
+so the results do not change with the data of PvPRank. The [CLI test](crates/cli/tests/data.rs) checks this setting.
+Before a release, [update the built-in copy](SIMULATION.md#game-data).
+
 The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune application with scripted input.
 On a new profile, it checks that Studio shows the league list before it starts a ranking.
 It creates a cup with 501 eligible forms. It opens examples, local revisions, copies, and imports directly.
