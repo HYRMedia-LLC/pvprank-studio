@@ -24,7 +24,7 @@ const worker = live ? null : await unstable_startWorker({
 let browser
 let context
 try {
-  const baseURL = live ? origin : (await worker.url).origin
+  const baseURL = worker ? (await worker.url).origin : origin
   const home = await fetch(baseURL)
   assert.equal(home.status, 200)
   const html = await home.text()
@@ -175,7 +175,7 @@ try {
       const [download] = await Promise.all([page.waitForEvent("download"), link("Nightfall Cup JSON file").click()])
       assert.equal(download.suggestedFilename(), "pvprank.json")
       await download.saveAs(file("pvprank.json"))
-      assert.deepEqual(JSON.parse(readFileSync(file("pvprank.json"))), JSON.parse(readFileSync("examples/pvprank.json")))
+      assert.deepEqual(JSON.parse(readFileSync(file("pvprank.json"), "utf8")), JSON.parse(readFileSync("examples/pvprank.json", "utf8")))
     }
   }
   for (const href of links) {

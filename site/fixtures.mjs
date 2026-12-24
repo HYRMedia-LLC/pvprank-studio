@@ -18,7 +18,7 @@ function preview({ draft, report }) {
 const results = { source: first.source, banned: preview(first), allowed: preview(second) }
 const labels = readdirSync(proof).filter(file => file.endsWith(".events")).flatMap(file =>
   read(join(proof, file.replace(".events", ".json"))).elements.map(element => element.text).filter(Boolean))
-const source = readdirSync("crates/desktop/src", { recursive: true }).filter(file => file.endsWith(".rs"))
+const source = readdirSync("crates/desktop/src", { recursive: true, encoding: "utf8" }).filter(file => file.endsWith(".rs"))
   .map(file => readFileSync(join("crates/desktop/src", file), "utf8")).join("\n")
 for (const guide of guides) {
   for (const [, label] of JSON.stringify(guide).matchAll(/\*\*([^*]+)\*\*/g)) {
