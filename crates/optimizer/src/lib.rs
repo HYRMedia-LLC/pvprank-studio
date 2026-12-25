@@ -650,7 +650,7 @@ pub fn optimize_until(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use studio_formats::{Advanced, Filter, Limit, TeamRules, import_pvprank};
+    use studio_formats::{Advanced, Filter, Limit, TeamRules, covers, import_pvprank};
 
     fn small_field(ids: &[&str]) -> Draft {
         Draft {
@@ -699,6 +699,17 @@ mod tests {
             actions: vec![],
         };
         (pool, state)
+    }
+
+    #[test]
+    fn a_ban_removes_a_form_with_its_shadow_and_xs_forms() {
+        let ids = || snapshot().unwrap().pokemon.iter().map(|p| &p.species_id);
+        for banned in ids() {
+            let forms = covered(banned);
+            for id in ids() {
+                assert_eq!(covers(banned, id), forms.contains(id), "{banned} {id}");
+            }
+        }
     }
 
     /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.

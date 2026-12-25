@@ -1,4 +1,5 @@
 use super::{Draft, GameMaster, PokemonData, Type, form, snapshot, validate_type};
+use pvpoke_rust::gamemaster::base_id;
 use pvpoke_rust::pokemon::{Arena, Pokemon, knows_move, knows_move_type};
 use serde::{Deserialize, Serialize};
 
@@ -25,8 +26,9 @@ pub enum Filter {
     Distance(i32),
 }
 
-pub(super) fn base_form(id: &str) -> String {
-    id.replacen("_shadow", "", 1).replacen("_xs", "", 1)
+/// Whether a ban on `listed` also covers the form `id`: the form, and its Shadow and XS forms.
+pub fn covers(listed: &str, id: &str) -> bool {
+    listed == id || listed == base_id(id)
 }
 
 /// The last Pokédex number of each generation but the ninth.
@@ -104,7 +106,7 @@ impl Filter {
             Self::Type(name) => data.types.iter().any(|t| t.as_str() == name),
             Self::TypeCount(count) => *count == if data.types[1] == Type::None { 1 } else { 2 },
             Self::Form(id) => *id == data.species_id,
-            Self::BaseForm(id) => *id == data.species_id || *id == base_form(&data.species_id),
+            Self::BaseForm(id) => covers(id, &data.species_id),
             Self::Species(id) => gm
                 .pokemon_by_id(id)
                 .is_some_and(|other| other.dex == data.dex),
@@ -212,11 +214,7 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
     } else if draft.is_exception(id) && eligible {
         reasons.push("This form is an exception, so the cup filters do not apply to it.".into());
     } else {
-        if let Some(ban) = draft
-            .bans
-            .iter()
-            .find(|ban| **ban == id || **ban == base_form(id))
-        {
+        if let Some(ban) = draft.bans.iter().find(|ban| covers(ban, id)) {
             let ban = form(gm, ban).map_or(ban.as_str(), |p| &p.species_name);
             reasons.push(format!("The ban on {ban} covers this form."));
         }
@@ -294,7 +292,30 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{built_in, quick_add::SpeciesList};
+    use crate::{built_in, quick_add::SpeciesList, support::check};
+
+    #[test]
+    fn a_ban_covers_the_form_without_its_shadow_part_and_its_xs_part() {
+        let parts = ["_shadow", "_xs", "_", "shadow", "xs", "é", "muk", "_alolan"];
+        let agree = |listed: &str, id: &str| {
+            let base = id.replacen("_shadow", "", 1).replacen("_xs", "", 1);
+            assert_eq!(base_id(id), base, "{id}");
+            assert_eq!(covers(listed, id), listed == id || listed == base, "{id}");
+            assert!(covers(id, id) && covers(&base, id), "{id}");
+        };
+        check(2000, |random| {
+            let mut name = || -> String {
+                (0..random.below(6))
+                    .map(|_| parts[random.below(parts.len())])
+                    .collect()
+            };
+            agree(&name(), &name());
+        });
+        let ids = || built_in().gm.pokemon.iter().map(|p| p.species_id.as_str());
+        for listed in ids() {
+            ids().for_each(|id| agree(listed, id));
+        }
+    }
 
     /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
     #[test]
