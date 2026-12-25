@@ -496,6 +496,62 @@ mod tests {
         assert!(trim(r#"[{"speciesId":"a","moveset":[],"moves":{}}]"#).is_err());
     }
 
+    #[test]
+    fn each_ranking_file_has_the_values_of_pvpoke_and_no_more() {
+        use serde_json::{Value, json};
+        struct Same(String);
+        impl Web for Same {
+            fn listed(&self, _: &str) -> Result<Listed, String> {
+                Err("not used".into())
+            }
+            fn text(&self, _: &str) -> Result<Option<String>, String> {
+                Ok(Some(self.0.clone()))
+            }
+        }
+        crate::support::check(80, |random| {
+            let mut list = vec![];
+            let mut wanted = vec![];
+            for i in 0..random.below(4) {
+                let score = random.below(1000) as f64 / 10.0;
+                let moveset = vec!["A"; random.below(4)];
+                let mut entry =
+                    json!({"speciesId": format!("é{i}"), "score": score, "moveset": moveset});
+                let mut moves = [json!({}), json!({})];
+                for (name, most) in [
+                    ("fastMoves", 1),
+                    ("chargedMoves", 2),
+                    ("extraChargedMoves", 1),
+                ] {
+                    let count = random.below(4);
+                    if count > 0 {
+                        let used = |uses| json!({"moveId": format!("M{uses}"), "uses": uses});
+                        let id = |uses| json!({"moveId": format!("M{uses}")});
+                        moves[0][name] = (0..count).map(used).collect();
+                        moves[1][name] = (0..count.min(most)).map(id).collect();
+                    }
+                }
+                let [all, first] = moves;
+                entry["moves"] = first;
+                wanted.push(entry.clone());
+                entry["moves"] = all;
+                entry["rating"] = json!(random.below(1000));
+                entry["matchups"] = json!([{"opponent": "a", "rating": 1}]);
+                list.push(entry);
+            }
+            let mark = ["", "\u{feff}"][random.below(2)];
+            let list = format!("{mark}{}", Value::from(list));
+            let files = files(&Same(list), NEW).unwrap().1;
+            let rankings = files
+                .iter()
+                .filter(|(path, _)| path.starts_with("rankings/"));
+            for (_, text) in rankings {
+                let new: Value = serde_json::from_str(text).unwrap();
+                assert_eq!(new, Value::from(wanted.clone()));
+                assert_eq!(&trim(text).unwrap(), text);
+            }
+        });
+    }
+
     /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
     #[test]
     #[ignore = "a benchmark"]

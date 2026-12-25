@@ -309,3 +309,17 @@ pub fn snapshot() -> Result<&'static GameMaster, String> {
 pub fn leagues() -> &'static [League] {
     &data().leagues
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_digest_has_two_digits_for_each_byte() {
+        // The known digest of these three letters has a byte below 16.
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(sha256(b"abc"), digest);
+        assert!(is_commit(&digest[..40]));
+        assert!(!is_commit(digest) && !is_commit(&digest[..40].to_uppercase()));
+    }
+}

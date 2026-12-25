@@ -5,6 +5,10 @@ mod community;
 mod csv;
 mod import;
 mod live;
+
+#[cfg(test)]
+#[path = "../../formats/tests/support/mod.rs"]
+mod support;
 pub use live::{built_in_files, refresh};
 
 pub use community::{Community, community};
