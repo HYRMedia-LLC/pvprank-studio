@@ -434,4 +434,40 @@ mod tests {
         // The first row has the last ID.
         assert_eq!(picked, field[1..]);
     }
+
+    /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
+    #[test]
+    #[ignore = "a benchmark"]
+    fn benchmark() {
+        fn best<T>(name: &str, mut work: impl FnMut() -> T) {
+            let time = |_| {
+                let start = std::time::Instant::now();
+                std::hint::black_box(work());
+                start.elapsed().as_secs_f64() * 1e3
+            };
+            let time = (0..40).map(time).fold(f64::INFINITY, f64::min);
+            println!("bench {name} {time:.6}");
+        }
+        use crate::{Battles, matchups};
+        use studio_formats::Draft;
+        // The Great League with one ban, so that it is a custom cup.
+        let draft = Draft {
+            types: vec![],
+            bans: vec!["ditto".into()],
+            ..Draft::default()
+        };
+        let battles = Battles::run(&draft).unwrap();
+        let rows = battles.ids().to_vec();
+        let matrix = matchups::ratings(&draft, &rows, draft.shields).unwrap();
+        assert!(rows.len() > 1400);
+        best("win_counts", || counts(&matrix));
+        best("metrics", || metrics(&rows, &matrix));
+        best("forecast", || crate::forecast::forecast(&matrix));
+        let field = battles.field(&rows).unwrap();
+        assert_eq!(field.members().len(), rows.len());
+        best("field_points", || battles.field(&rows).unwrap());
+        best("field_without_200_forms", || {
+            (0..200).fold(field.clone(), |field, i| battles.without(&field, &[i]))
+        });
+    }
 }

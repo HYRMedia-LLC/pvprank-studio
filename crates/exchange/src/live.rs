@@ -389,6 +389,44 @@ mod tests {
         );
     }
 
+    /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
+    #[test]
+    #[ignore = "a benchmark"]
+    fn benchmark() {
+        /// Each ranking has the entries of a PvPoke file, with the fields that Studio removes.
+        struct Full(String);
+        impl Web for Full {
+            fn listed(&self, _: &str) -> Result<Listed, String> {
+                Err("not used".into())
+            }
+            fn text(&self, url: &str) -> Result<Option<String>, String> {
+                let ranking = url.contains("/rankings/");
+                Ok(Some(if ranking { &self.0 } else { "[]" }.into()))
+            }
+        }
+        let matchup = r#"{"opponent":"corsola_galarian","rating":510}"#;
+        let used = r#"{"moveId":"DOUBLE_IRON_BASH","uses":47479}"#;
+        let entry = |i| {
+            let (matchups, moves) = ([matchup; 5].join(","), [used; 7].join(","));
+            format!(
+                r#"{{"speciesId":"form_{i}","speciesName":"Form","rating":427,"matchups":[{matchups}],
+                "counters":[{matchups}],"moves":{{"fastMoves":[{used}],"chargedMoves":[{moves}]}},
+                "moveset":["A","B","C"],"score":94.1,"scores":[88.3,87.2,91.2,95.2,85,94]}}"#
+            )
+        };
+        let web = Full(format!(
+            "[{}]",
+            (0..1100).map(entry).collect::<Vec<_>>().join(",")
+        ));
+        let time = |_| {
+            let start = std::time::Instant::now();
+            assert_eq!(files(&web, NEW).unwrap().1.len(), 22);
+            start.elapsed().as_secs_f64() * 1e3
+        };
+        let time = (0..40).map(time).fold(f64::INFINITY, f64::min);
+        println!("bench trim_11_rankings {time:.6}");
+    }
+
     /// The real services. Run it with `--ignored`; `STUDIO_DATA_COMMIT` selects a PvPoke commit.
     #[test]
     #[ignore = "needs a connection"]
