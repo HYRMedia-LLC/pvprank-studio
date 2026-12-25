@@ -28,7 +28,7 @@ mod words;
 
 use pvpoke_rust::{
     damage::Type,
-    gamemaster::{GameMaster, PokemonData, base_id},
+    gamemaster::{GameMaster, LEAGUES, PokemonData, base_id},
     ranker,
 };
 use serde::{Deserialize, Serialize};
@@ -181,7 +181,7 @@ impl Draft {
         if self.name.trim().is_empty() {
             return Err("Enter a cup name.".into());
         }
-        if !matches!(self.cp, 500 | 1500 | 2500 | 10000) {
+        if !LEAGUES.contains(&self.cp) {
             return Err(UNKNOWN_CP.into());
         }
         if !(1..=51).contains(&self.level_cap) {

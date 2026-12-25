@@ -3,7 +3,7 @@
 
 use super::{Draft, Filter, official, quick_add::Name};
 use pvpoke_rust::{
-    gamemaster::{GameMaster, RankingEntry, Rules},
+    gamemaster::{GameMaster, RankingEntry, Rules, override_path},
     ranker,
 };
 use serde::{Deserialize, Serialize};
@@ -39,10 +39,7 @@ const MIN_TOP: usize = 80;
 
 /// The ranking and the overrides of a cup, by their paths in PvPoke's data directory.
 pub fn paths(cup: &str, cp: i32) -> [String; 2] {
-    [
-        ranker::overall_path(cup, cp),
-        format!("overrides/{cup}/{cp}.json"),
-    ]
+    [ranker::overall_path(cup, cp), override_path(cup, cp)]
 }
 
 /// A league of PvPRank with an official Overall list.
@@ -313,6 +310,33 @@ pub fn leagues() -> &'static [League] {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::support::check;
+    use pvpoke_rust::gamemaster::LEAGUES;
+
+    #[test]
+    fn the_engine_names_the_files_that_studio_downloads() {
+        let agree = |cup: &str, cp: i32| {
+            let ranking = format!("rankings/{cup}/overall/rankings-{cp}.json");
+            assert_eq!(
+                paths(cup, cp),
+                [ranking, format!("overrides/{cup}/{cp}.json")]
+            );
+        };
+        check(300, |random| {
+            let parts = ["all", "mega", "/", "..", "é", " ", "2027", "-", "{cp}"];
+            let cup: String = (0..random.below(5))
+                .map(|_| parts[random.below(parts.len())])
+                .collect();
+            agree(&cup, random.below(20_001) as i32 - 10_000);
+        });
+        for cup in &built_in().gm.cups {
+            LEAGUES.into_iter().for_each(|cp| agree(&cup.name, cp));
+        }
+        let mut used: Vec<_> = LEAGUE_LISTS.map(|(_, cp)| cp).into();
+        used.sort_unstable();
+        used.dedup();
+        assert_eq!(used, LEAGUES);
+    }
 
     #[test]
     fn a_digest_has_two_digits_for_each_byte() {
