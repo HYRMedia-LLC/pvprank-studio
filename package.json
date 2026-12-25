@@ -20,8 +20,8 @@
   },
   "devDependencies": {
     "@types/node": "24.19.5",
-    "playwright": "1.66.0",
-    "typescript": "7.0.2",
-    "wrangler": "4.173.1"
+    "playwright": "1.66.1",
+    "typescript": "7.1.2",
+    "wrangler": "4.176.0"
   }
 }
