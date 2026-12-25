@@ -5,7 +5,7 @@ mod community;
 mod csv;
 mod import;
 mod live;
-pub use live::refresh;
+pub use live::{built_in_files, refresh};
 
 pub use community::{Community, community};
 pub use import::{Import, read_import};

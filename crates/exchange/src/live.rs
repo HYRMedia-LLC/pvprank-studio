@@ -15,6 +15,7 @@ use studio_formats::{Bundle, Data, LEAGUE_LISTS, League, OFFICIAL_CUPS, RankChec
 
 const SITE: &str = "https://pvprank.win";
 const REPOSITORY: &str = "pvpoke/pvpoke";
+const GAME_MASTER: &str = "gamemaster.json";
 const MAX_FILE: u64 = 32 * 1024 * 1024;
 
 /// The page, the CP limit and the Mega switch of each league, in the order of the League list.
@@ -38,14 +39,14 @@ struct Listed {
     sha256: String,
 }
 
-/// The part of a ranking entry that the ranker reads.
+/// The part of a ranking entry that the ranker reads. `Data::new` reads the values.
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct Entry {
     species_id: String,
     score: serde_json::Value,
     #[serde(default)]
-    moveset: Vec<String>,
+    moveset: Vec<serde_json::Value>,
     #[serde(default)]
     moves: Moves,
 }
@@ -161,6 +162,24 @@ fn league(web: &impl Web, name: &str, page: &str, cp: i32, megas: bool) -> Resul
     })
 }
 
+/// The seven league lists that PvPRank has now.
+fn leagues(web: &impl Web) -> Result<Vec<League>, String> {
+    let lists = each(&LEAGUES, |(name, page, cp, megas)| {
+        league(web, name, page, *cp, *megas)
+    });
+    lists.into_iter().collect()
+}
+
+/// The JSON text of the [`Source`] of a PvPoke commit.
+fn source(commit: &str) -> Result<String, String> {
+    let source = Source {
+        repository: REPOSITORY.into(),
+        commit: commit.into(),
+        blob: None,
+    };
+    serde_json::to_string(&source).map_err(|e| e.to_string())
+}
+
 fn trim(text: &str) -> Result<String, serde_json::Error> {
     let mut list: Vec<Entry> = serde_json::from_str(text)?;
     for entry in &mut list {
@@ -171,10 +190,10 @@ fn trim(text: &str) -> Result<String, serde_json::Error> {
     serde_json::to_string(&list)
 }
 
-/// The game master and the lists of a PvPoke commit.
+/// The game master and the lists of a PvPoke commit, without a byte-order mark.
 fn files(web: &impl Web, commit: &str) -> Result<(String, BTreeMap<String, String>), String> {
     let cups = OFFICIAL_CUPS.map(|cup| (cup, 1500));
-    let mut wanted = vec![("gamemaster.json".to_owned(), true)];
+    let mut wanted = vec![(GAME_MASTER.to_owned(), true)];
     for (i, (cup, cp)) in LEAGUE_LISTS.into_iter().chain(cups).enumerate() {
         // PvPoke removes an official cup some time after its season.
         let needed = i < LEAGUE_LISTS.len();
@@ -187,21 +206,25 @@ fn files(web: &impl Web, commit: &str) -> Result<(String, BTreeMap<String, Strin
         if text.is_none() && *needed {
             return Err(format!("{url} does not exist."));
         }
-        Ok(text.map(|t| t.trim_start_matches('\u{feff}').to_owned()))
+        let file = |text: String| {
+            let text = text.trim_start_matches('\u{feff}');
+            if path.starts_with("rankings/") {
+                trim(text).map_err(|e| format!("{path}: {e}"))
+            } else {
+                Ok(text.to_owned())
+            }
+        };
+        text.map(file).transpose()
     });
     let mut files = BTreeMap::new();
-    let mut game_master = String::new();
     for ((path, _), text) in wanted.into_iter().zip(texts) {
-        let Some(text) = text? else { continue };
-        if path == "gamemaster.json" {
-            game_master = text;
-        } else if path.starts_with("rankings/") {
-            let text = trim(&text).map_err(|e| format!("{path}: {e}"))?;
-            files.insert(path, text);
-        } else {
+        if let Some(text) = text? {
             files.insert(path, text);
         }
     }
+    let game_master = files
+        .remove(GAME_MASTER)
+        .expect("the game master is needed");
     Ok((game_master, files))
 }
 
@@ -252,20 +275,11 @@ fn download(web: &impl Web, current: &Data, listed: &[Listed]) -> Result<Data, S
     let commit = &listed[GREAT].commit;
     let mut bundle = current.bundle();
     if *commit != current.commit {
-        let source = Source {
-            repository: REPOSITORY.into(),
-            commit: commit.clone(),
-            blob: None,
-        };
-        bundle.source = serde_json::to_string(&source).map_err(|e| e.to_string())?;
+        bundle.source = source(commit)?;
         (bundle.game_master, bundle.files) = files(web, commit)?;
     }
     if !same_lists(current, listed) {
-        bundle.leagues = each(&LEAGUES, |(name, page, cp, megas)| {
-            league(web, name, page, *cp, *megas)
-        })
-        .into_iter()
-        .collect::<Result<_, _>>()?;
+        bundle.leagues = leagues(web)?;
     }
     let mut data = checked_data(bundle)?;
     data.ranks = Some(RankCheck {
@@ -277,6 +291,36 @@ fn download(web: &impl Web, current: &Data, listed: &[Listed]) -> Result<Data, S
 
 fn checked_data(bundle: Bundle) -> Result<Data, String> {
     Data::new(bundle).map_err(|e| format!("Studio cannot use the new game data. {e}"))
+}
+
+/// The files for the built-in copy of a build: the PvPoke files of the commit of `current`, or with
+/// `latest` of the commit that PvPRank uses now, and the league lists of PvPRank.
+pub fn built_in_files(current: &Data, latest: bool) -> Result<Bundle, String> {
+    fresh(&Internet::new(), current, latest)
+}
+
+fn fresh(web: &impl Web, current: &Data, latest: bool) -> Result<Bundle, String> {
+    let (_, page, cp, _) = LEAGUES[GREAT];
+    let now = || web.listed(&list_url(page, cp)).map(|listed| listed.commit);
+    let commit = if latest {
+        now()?
+    } else {
+        current.commit.clone()
+    };
+    let (game_master, files) = files(web, &commit)?;
+    let bundle = Bundle {
+        source: source(&commit)?,
+        game_master,
+        files,
+        leagues: leagues(web)?,
+        ranks: None,
+    };
+    // The league lists must come from the same data as the other files.
+    if latest && now()? != commit {
+        return Err("PvPRank changed its data during the download. Try again.".into());
+    }
+    checked_data(bundle.clone())?;
+    Ok(bundle)
 }
 
 /// The game data that PvPRank uses now, or `None` when `current` is the same. With
@@ -380,6 +424,63 @@ mod tests {
     }
 
     #[test]
+    fn the_built_in_copy_has_the_files_of_the_shipped_download() {
+        struct Copy(Fake, Mutex<Vec<&'static str>>);
+        impl Web for Copy {
+            fn listed(&self, url: &str) -> Result<Listed, String> {
+                let commit = self.1.lock().unwrap().remove(0).into();
+                Ok(Listed {
+                    commit,
+                    ..self.0.listed(url)?
+                })
+            }
+            fn text(&self, url: &str) -> Result<Option<String>, String> {
+                let Some(page) = url.strip_prefix(SITE) else {
+                    return self.0.text(url);
+                };
+                let (_, _, cp, megas) = LEAGUES
+                    .into_iter()
+                    .find(|(_, name, ..)| page.contains(&format!("/{name}/")))
+                    .unwrap();
+                let mut leagues = built_in().leagues.iter();
+                let league = leagues.find(|l| (l.cp, l.megas) == (cp, megas)).unwrap();
+                let list = league
+                    .top
+                    .iter()
+                    .map(|id| serde_json::json!({"speciesId": id}));
+                Ok(Some(serde_json::Value::from_iter(list).to_string()))
+            }
+        }
+        let copy = |commit, commits: &[&'static str], missing: &[&'static str]| {
+            let web = Fake {
+                missing: missing.into(),
+                ..Fake::new(commit)
+            };
+            let latest = !commits.is_empty();
+            fresh(&Copy(web, Mutex::new(commits.into())), built_in(), latest)
+        };
+        // The game master of the test has a byte-order mark.
+        let new = copy(NEW, &[NEW, NEW], &[]).unwrap();
+        assert!(new.source.contains(NEW));
+        assert!(new.game_master == built_in().game_master);
+        let old = built_in().bundle().files;
+        assert!(new.files.keys().eq(old.keys()));
+        for (path, text) in &new.files {
+            let json = |text| serde_json::from_str::<serde_json::Value>(text).unwrap();
+            assert!(json(text) == json(&old[path]), "{path}");
+        }
+        assert_eq!(new.leagues[1].top, built_in().leagues[1].top);
+
+        let same = copy(&built_in().commit, &[], &[]).unwrap();
+        assert!(same.source.contains(&built_in().commit));
+        let removed = copy(NEW, &[NEW, NEW], &["/mountain/"]).unwrap();
+        assert_eq!(removed.files.len(), 20);
+        assert!(copy(NEW, &[NEW, NEW], &["/little/"]).is_err());
+        let error = copy(NEW, &[NEW, NEXT], &[]).unwrap_err();
+        assert!(error.contains("Try again"), "{error}");
+    }
+
+    #[test]
     fn a_trimmed_list_keeps_what_the_ranker_reads() {
         let text = r#"[{"speciesId":"a","rating":1,"score":99.0,"scores":[1],"moveset":["X","Y"],
             "moves":{"fastMoves":[{"moveId":"X","uses":3},{"moveId":"Z","uses":1}],"chargedMoves":[]}}]"#;
@@ -387,6 +488,11 @@ mod tests {
             trim(text).unwrap(),
             r#"[{"speciesId":"a","score":99.0,"moveset":["X","Y"],"moves":{"fastMoves":[{"moveId":"X"}]}}]"#
         );
+        // The engine also reads a fast move in a list, as PvPoke can write it.
+        let text = r#"[{"speciesId":"a","score":1,"moveset":[["X"],"Y"],"moves":{}}]"#;
+        assert_eq!(trim(text).unwrap(), text);
+        // A missing score is an error, never a default.
+        assert!(trim(r#"[{"speciesId":"a","moveset":[],"moves":{}}]"#).is_err());
     }
 
     /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
