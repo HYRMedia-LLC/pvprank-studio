@@ -59,7 +59,7 @@ function footer(h: H) {
           h.a.attr("href", "/LICENSE-pvpoke.txt").children("PvPoke credit")
         )
       ),
-      h.p("PvPRank Studio is an independent project. It has no affiliation with Niantic, Scopely, Nintendo, or The Pokémon Company.")
+      h.p("PvPRank Studio is an independent project. It has no affiliation with Niantic, Scopely, Nintendo, Creatures, GAME FREAK, or The Pokémon Company.")
     )
   )
 }

@@ -75,6 +75,8 @@ Read the [full design guide](.impeccable/design-full.md) for the current control
 
 Use [Rune palette roles](crates/desktop/src/appearance.rs) for light, dark, and Catppuccin themes. Pair each [type color](crates/desktop/types.json) with its name.
 
+The [type colors](crates/desktop/types.json) are the palette of Studio. pvprank.win and other apps have their own type palettes on purpose (owner decision of 2026-12-25). Do not make them equal.
+
 ## Typography
 
 Use the system font for labels. Align ranks and scores to the right in a monospace font. Keep the numeric columns in place when a name wraps.
