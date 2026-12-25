@@ -7,7 +7,7 @@ import {
 export function creation() {
   const fresh = { size: "1080x740", fresh: true }
   const launch = render("launch", [], 1, fresh)
-  launch.has("Choose a league", "Little League", "Great League", "Ultra League", "Master League")
+  launch.has("Choose a league", "Little Cup", "Great League", "Ultra League", "Master League")
   assert(!launch.element("run") && !launch.element("field-334") && !launch.element("editor"))
   const updates = render("launch-updates", [click(0.6, "updates")], 1.3, fresh)
   updates.has("Software updates", "Include prereleases", "Check for updates")
