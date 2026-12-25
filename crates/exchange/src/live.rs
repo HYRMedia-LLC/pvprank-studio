@@ -2,7 +2,6 @@
 //! reads the same files of that commit from PvPoke, and the league lists from PvPRank.
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::{
     collections::BTreeMap,
     env,
@@ -11,7 +10,9 @@ use std::{
     time::{Duration, Instant},
 };
 use studio_analysis::ENGINE;
-use studio_formats::{Bundle, Data, LEAGUE_LISTS, League, OFFICIAL_CUPS, RankCheck, Source, paths};
+use studio_formats::{
+    Bundle, Data, LEAGUE_LISTS, League, OFFICIAL_CUPS, RankCheck, Source, paths, sha256,
+};
 
 const SITE: &str = "https://pvprank.win";
 const REPOSITORY: &str = "pvpoke/pvpoke";
@@ -153,7 +154,7 @@ fn league(web: &impl Web, name: &str, page: &str, cp: i32, megas: bool) -> Resul
         cp,
         megas,
         source: format!("{SITE}/rankings/{page}"),
-        sha256: hex::encode(Sha256::digest(&text)),
+        sha256: sha256(text.as_bytes()),
         top: list
             .into_iter()
             .take(100)

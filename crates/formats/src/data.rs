@@ -40,7 +40,7 @@ const MIN_TOP: usize = 80;
 /// The ranking and the overrides of a cup, by their paths in PvPoke's data directory.
 pub fn paths(cup: &str, cp: i32) -> [String; 2] {
     [
-        format!("rankings/{cup}/overall/rankings-{cp}.json"),
+        ranker::overall_path(cup, cp),
         format!("overrides/{cup}/{cp}.json"),
     ]
 }
@@ -128,8 +128,14 @@ struct Stamp {
     timestamp: String,
 }
 
-fn hex(bytes: &[u8]) -> bool {
-    bytes.len() == 40 && bytes.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+/// The SHA-256 of `bytes` as 64 lower-case hexadecimal digits.
+pub fn sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_commit(id: &str) -> bool {
+    id.len() == 40 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 impl Data {
@@ -137,7 +143,7 @@ impl Data {
     pub fn new(bundle: Bundle) -> Result<Self, String> {
         let source: Source = serde_json::from_str(&bundle.source)
             .map_err(|e| format!("Invalid data source. {e}"))?;
-        if source.repository != "pvpoke/pvpoke" || !hex(source.commit.as_bytes()) {
+        if source.repository != "pvpoke/pvpoke" || !is_commit(&source.commit) {
             return Err("The game data does not come from a PvPoke commit.".into());
         }
         let stamp: Stamp = serde_json::from_str(&bundle.game_master)
@@ -148,7 +154,7 @@ impl Data {
             source: bundle.source,
             commit: source.commit,
             timestamp: stamp.timestamp,
-            sha256: format!("{:x}", HexDigest(&Sha256::digest(&bundle.game_master))),
+            sha256: sha256(bundle.game_master.as_bytes()),
             game_master: bundle.game_master,
             gm,
             leagues: bundle.leagues,
@@ -229,24 +235,13 @@ impl Data {
             .map_err(|e| e.to_string())?;
         let (_, lists) = ranker::pipeline(&self.gm, &config, ranker::RunOptions::default())
             .map_err(|e| e.to_string())?;
-        let sha256 = format!(
-            "{:x}",
-            HexDigest(&Sha256::digest(ranker::encode(&lists.overall)))
-        );
+        let sha256 = sha256(&ranker::encode(&lists.overall));
         let great = |l: &&League| l.cp == 1500 && !l.megas;
         Ok(self
             .leagues
             .iter()
             .find(great)
             .is_some_and(|l| l.sha256 == sha256))
-    }
-}
-
-struct HexDigest<'a>(&'a [u8]);
-
-impl std::fmt::LowerHex for HexDigest<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.iter().try_for_each(|b| write!(f, "{b:02x}"))
     }
 }
 

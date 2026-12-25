@@ -3710,7 +3710,6 @@ dependencies = [
  "pvpoke-rust",
  "serde",
  "serde_json",
- "sha2",
  "studio-formats",
 ]
 
@@ -3760,7 +3759,6 @@ dependencies = [
  "pvpoke-rust",
  "serde",
  "serde_json",
- "sha2",
  "studio-analysis",
  "studio-formats",
  "ureq",
@@ -3781,12 +3779,10 @@ name = "studio-library"
 version = "0.3.14"
 dependencies = [
  "directories",
- "hex",
  "pvpoke-rust",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "studio-analysis",
  "studio-formats",
  "tempfile",

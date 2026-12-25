@@ -305,7 +305,7 @@ fn other_data(timestamp: &str) -> Snapshot {
             "a".repeat(40)
         ),
         license: LICENSE.into(),
-        data_sha256: digest(game_master.as_bytes()),
+        data_sha256: sha256(game_master.as_bytes()),
         game_master,
     }
 }
@@ -433,8 +433,8 @@ fn a_checksum_cannot_authorize_bad_game_data_and_nothing_is_written() {
         |a| {
             let kept = &mut a.project.snapshot;
             kept.game_master = "{}".into();
-            kept.data_sha256 = digest(b"{}");
-            a.project.revisions[0].data_sha256 = digest(b"{}");
+            kept.data_sha256 = sha256(b"{}");
+            a.project.revisions[0].data_sha256 = sha256(b"{}");
         },
         // The rules must agree with the data of their own revision.
         |a| a.project.revisions[0].draft.exceptions = vec!["pikachu".into()],
@@ -473,7 +473,7 @@ fn a_hostile_game_master_cannot_stop_studio() {
         let project = &mut archive.project;
         let changed = project.snapshot.game_master.replace(from, to);
         assert_ne!(changed, project.snapshot.game_master, "{from}");
-        project.snapshot.data_sha256 = digest(changed.as_bytes());
+        project.snapshot.data_sha256 = sha256(changed.as_bytes());
         project.snapshot.game_master = changed;
         project.revisions[0].data_sha256 = project.snapshot.data_sha256.clone();
         project.revisions[0].draft.advanced =

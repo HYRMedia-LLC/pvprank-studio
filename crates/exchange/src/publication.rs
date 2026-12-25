@@ -1,9 +1,8 @@
 //! One browser approval permits a single new format. Only the native process holds the verifier.
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{collections::HashSet, time::Duration};
-use studio_formats::{Draft, eligible, prepare_pvprank};
+use studio_formats::{Draft, eligible, prepare_pvprank, sha256};
 
 const SITE: &str = "https://pvprank.win";
 
@@ -83,7 +82,7 @@ impl Session {
         let mut random = [0; 32];
         getrandom::fill(&mut random).map_err(|_| "Cannot start a secure connection.")?;
         let verifier = hex::encode(random);
-        let challenge = hex::encode(Sha256::digest(verifier.as_bytes()));
+        let challenge = sha256(verifier.as_bytes());
         let (prefix, code) = challenge.split_at(56);
         Ok((
             Self {
@@ -243,10 +242,7 @@ mod tests {
             pairing.url.split_once('=').unwrap().1,
             pairing.code.to_lowercase()
         );
-        assert_eq!(
-            challenge,
-            hex::encode(Sha256::digest(session.verifier.as_bytes()))
-        );
+        assert_eq!(challenge, sha256(session.verifier.as_bytes()));
         assert!(!pairing.url.contains(&session.verifier));
         let draft = prepare_pvprank(&Draft::default()).unwrap().draft;
         let saved = Some(("1", &draft));
