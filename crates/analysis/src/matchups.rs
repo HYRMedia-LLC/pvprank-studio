@@ -1,7 +1,8 @@
 //! The matchups of a group of forms: totals, the opponents that no form beats, and the forms that
 //! help. A form is the number of its row in the matrix.
 
-use super::{battle, metrics};
+use super::battle;
+pub use super::metrics::Outcome;
 use studio_formats::{Draft, Part, setup, snapshot};
 
 /// The ratings between the forms `ids` of `draft`, in this order, when each side has `shields`.
@@ -27,24 +28,8 @@ pub fn ratings(draft: &Draft, ids: &[String], shields: i32) -> Result<Vec<Vec<i3
     Ok(rows.iter().map(row).collect())
 }
 
-/// The result of a battle for its first form.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Outcome {
-    HardLoss,
-    Loss,
-    Tie,
-    Win,
-    HardWin,
-}
-
 pub fn outcome(matrix: &[Vec<i32>], form: usize, opponent: usize) -> Outcome {
-    match metrics::points(matrix, form, opponent) {
-        2 if matrix[form][opponent] >= metrics::HARD_WIN => Outcome::HardWin,
-        2 => Outcome::Win,
-        1 => Outcome::Tie,
-        _ if matrix[opponent][form] >= metrics::HARD_WIN => Outcome::HardLoss,
-        _ => Outcome::Loss,
-    }
+    Outcome::of(matrix[form][opponent], matrix[opponent][form])
 }
 
 /// The form of `group` with the best result against `opponent`. A member has no result.
@@ -71,7 +56,7 @@ pub fn totals(matrix: &[Vec<i32>], form: usize, opponents: &[usize]) -> Totals {
     let mut totals = Totals::default();
     let mut sum = 0.0;
     for &o in opponents.iter().filter(|o| **o != form) {
-        match metrics::points(matrix, form, o) {
+        match outcome(matrix, form, o).points() {
             2 => totals.wins += 1,
             1 => totals.draws += 1,
             _ => totals.losses += 1,
@@ -98,7 +83,7 @@ pub fn open(matrix: &[Vec<i32>], group: &[usize], opponents: &[usize]) -> Vec<us
     let beaten = |o: usize| {
         group
             .iter()
-            .any(|&a| a == o || metrics::points(matrix, a, o) == 2)
+            .any(|&a| a == o || outcome(matrix, a, o) > Outcome::Tie)
     };
     opponents.iter().copied().filter(|&o| !beaten(o)).collect()
 }
@@ -194,6 +179,15 @@ mod tests {
         };
         assert_eq!(found(&rules), (vec![[0, 2], [1, 2]], vec![2]));
         assert_eq!(found(&Part::default()).0.len(), 3);
+    }
+
+    #[test]
+    fn the_higher_rating_wins_after_the_time_limit() {
+        assert_eq!(Outcome::of(500, 499), Outcome::Win);
+        assert_eq!(Outcome::of(499, 500), Outcome::Loss);
+        assert_eq!(Outcome::of(500, 500), Outcome::Tie);
+        assert_eq!(Outcome::of(700, 300), Outcome::HardWin);
+        assert_eq!(Outcome::of(301, 699), Outcome::Loss);
     }
 
     #[test]

@@ -5,6 +5,10 @@ mod metrics;
 mod official;
 mod targets;
 
+#[cfg(test)]
+#[path = "../../formats/tests/support/mod.rs"]
+mod support;
+
 pub use battles::{Battles, Field};
 pub use official::{Rankings, Role, Scored};
 pub use targets::{Balance, Band, Target};
@@ -213,7 +217,7 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
     let rows = ids
         .into_iter()
         .zip(&order)
-        .zip(metrics::counts(&matrix))
+        .zip(&summary.counts)
         .map(|((id, i), counts)| {
             let form = gm
                 .pokemon_by_id(&id)

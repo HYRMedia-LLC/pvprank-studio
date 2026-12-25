@@ -25,6 +25,8 @@ pub struct Summary {
     pub hard_cycles: u64,
     pub cycle_exposure: Option<f64>,
     pub threats: Vec<Threat>,
+    /// The results of each row against the whole field. `measure` leaves them out.
+    pub counts: Vec<Counts>,
 }
 
 impl Summary {
@@ -38,9 +40,63 @@ impl Summary {
     }
 }
 
+/// The result of a battle for its first form.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Outcome {
+    HardLoss,
+    Loss,
+    Tie,
+    Win,
+    HardWin,
+}
+
+impl Outcome {
+    /// The higher raw rating wins, as in the battles of PvPoke and of the engine. A rating of 500
+    /// alone is not a tie: the two ratings can be 500 and 499 when time ends the battle.
+    pub fn of(own: i32, other: i32) -> Self {
+        match own.cmp(&other) {
+            Ordering::Greater if own >= HARD_WIN => Self::HardWin,
+            Ordering::Greater => Self::Win,
+            Ordering::Equal => Self::Tie,
+            Ordering::Less if other >= HARD_WIN => Self::HardLoss,
+            Ordering::Less => Self::Loss,
+        }
+    }
+
+    /// Two for a win and one for a draw.
+    pub fn points(self) -> u8 {
+        match self {
+            Self::Win | Self::HardWin => 2,
+            Self::Tie => 1,
+            Self::Loss | Self::HardLoss => 0,
+        }
+    }
+}
+
+/// Visits each form with its own ratings and the ratings of its opponents against it.
+pub fn each_form(matrix: &[Vec<i32>], mut visit: impl FnMut(usize, &[i32], &[i32])) {
+    // One pass over all rows collects the columns of some forms. One column at a time would load
+    // a new part of memory for each rating.
+    const FORMS: usize = 16;
+    let n = matrix.len();
+    let mut columns = vec![0; FORMS * n];
+    for first in (0..n).step_by(FORMS) {
+        let forms = first..n.min(first + FORMS);
+        for (b, row) in matrix.iter().enumerate() {
+            for (k, rating) in row[forms.clone()].iter().enumerate() {
+                columns[k * n + b] = *rating;
+            }
+        }
+        for (form, column) in forms.zip(columns.chunks(n)) {
+            visit(form, &matrix[form], column);
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Counts {
     pub wins: usize,
+    pub draws: usize,
     pub hard_wins: usize,
     pub hard_losses: usize,
 }
@@ -60,29 +116,22 @@ pub struct Threat {
     pub counters: usize,
 }
 
-/// Points of `a` against `b`: two for a win and one for a draw.
-pub fn points(matrix: &[Vec<i32>], a: usize, b: usize) -> usize {
-    match matrix[a][b].cmp(&matrix[b][a]) {
-        Ordering::Greater => 2,
-        Ordering::Equal => 1,
-        Ordering::Less => 0,
-    }
-}
-
-/// The wins and losses of each form against the whole field.
+/// The wins, draws and losses of each form against the whole field.
 pub fn counts(matrix: &[Vec<i32>]) -> Vec<Counts> {
     let mut counts = vec![Counts::default(); matrix.len()];
-    for i in 0..matrix.len() {
-        for j in 0..matrix.len() {
-            if i != j && matrix[i][j] > matrix[j][i] {
-                counts[i].wins += 1;
-                if matrix[i][j] >= HARD_WIN {
-                    counts[i].hard_wins += 1;
-                    counts[j].hard_losses += 1;
-                }
-            }
-        }
-    }
+    each_form(matrix, |form, own, others| {
+        let count = |wanted: fn(Outcome) -> bool| {
+            let outcomes = own.iter().zip(others).map(|(a, b)| Outcome::of(*a, *b));
+            outcomes.map(|o| u32::from(wanted(o))).sum::<u32>() as usize
+        };
+        counts[form] = Counts {
+            wins: count(|o| o > Outcome::Tie),
+            // The form has a tie with itself.
+            draws: count(|o| o == Outcome::Tie) - 1,
+            hard_wins: count(|o| o == Outcome::HardWin),
+            hard_losses: count(|o| o == Outcome::HardLoss),
+        };
+    });
     counts
 }
 
@@ -114,16 +163,11 @@ pub fn strongest(rows: &[String], points: &[usize], field: &[usize]) -> Vec<usiz
 /// Measures the strongest forms of a complete field. `rows` is in rank order.
 pub fn metrics(rows: &[String], matrix: &[Vec<i32>]) -> Summary {
     let field: Vec<_> = (0..rows.len()).collect();
-    let total = |a: &usize| {
-        field
-            .iter()
-            .filter(|b| *b != a)
-            .map(|b| points(matrix, *a, *b))
-            .sum()
-    };
-    let totals: Vec<usize> = field.iter().map(total).collect();
-    let field = strongest(rows, &totals, &field);
+    let counts = counts(matrix);
+    let points: Vec<_> = counts.iter().map(|c| 2 * c.wins + c.draws).collect();
+    let field = strongest(rows, &points, &field);
     Summary {
+        counts,
         cycles: examples(rows, matrix, &field),
         ..measure(rows, matrix, &field)
     }
@@ -132,7 +176,7 @@ pub fn metrics(rows: &[String], matrix: &[Vec<i32>]) -> Summary {
 /// Cycles between the highest-ranked forms. Each form is in one example, so that the examples
 /// show different forms. A form shows the cycle with the most decisive weakest win.
 fn examples(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Vec<Cycle> {
-    let beats = |a: usize, b: usize| matrix[a][b] > matrix[b][a];
+    let beats = |a: usize, b: usize| Outcome::of(matrix[a][b], matrix[b][a]) > Outcome::Tie;
     let mut free: Vec<_> = field.iter().copied().take(EXAMPLE_FORMS).collect();
     let mut cycles = vec![];
     while cycles.len() < MAX_CYCLES && !free.is_empty() {
@@ -180,10 +224,10 @@ pub fn measure(rows: &[String], matrix: &[Vec<i32>], field: &[usize]) -> Summary
     for i in 0..n {
         for j in i + 1..n {
             summary.pairs += 1;
-            let (winner, loser) = match rating(i, j).cmp(&rating(j, i)) {
-                Ordering::Greater => (i, j),
-                Ordering::Less => (j, i),
-                Ordering::Equal => {
+            let (winner, loser) = match Outcome::of(rating(i, j), rating(j, i)) {
+                Outcome::Win | Outcome::HardWin => (i, j),
+                Outcome::Loss | Outcome::HardLoss => (j, i),
+                Outcome::Tie => {
                     half_points[i] += 1;
                     half_points[j] += 1;
                     continue;
