@@ -1,3 +1,7 @@
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
+mod support;
+
 mod changes;
 pub mod conditions;
 pub use changes::changes;
@@ -5,7 +9,7 @@ mod data;
 mod eligibility;
 pub use data::{
     Bundle, Data, LEAGUE_LISTS, League, OFFICIAL_CUPS, PVPOKE_LICENSE, RankCheck, Source, built_in,
-    data, install, leagues, paths, snapshot,
+    data, install, leagues, paths, sha256, snapshot,
 };
 mod official;
 pub use official::{
@@ -24,14 +28,14 @@ mod words;
 
 use pvpoke_rust::{
     damage::Type,
-    gamemaster::{GameMaster, PokemonData},
+    gamemaster::{GameMaster, LEAGUES, PokemonData, base_id},
     ranker,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 
 pub use conditions::Conditions;
-pub use eligibility::{Explanation, Filter, explain};
+pub use eligibility::{Explanation, Filter, covers, explain};
 pub use pvpoke::{Converted, export_pvpoke, import_pvpoke};
 pub use roster::{Limit, Member, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
 pub use words::{form_name, points, range, tag_name, thousands};
@@ -168,15 +172,16 @@ impl Draft {
         self.shadows && self.advanced.as_ref().is_some_and(|a| a.expand_exceptions)
     }
     pub fn is_exception(&self, id: &str) -> bool {
-        self.exceptions.iter().any(|candidate| candidate == id)
-            || (self.expand_exceptions() && self.exceptions.contains(&eligibility::base_form(id)))
+        let expand = self.expand_exceptions();
+        let base = if expand { base_id(id) } else { id.into() };
+        self.exceptions.iter().any(|e| e == id || *e == base)
     }
 
     fn validate(&self, gm: &GameMaster) -> Result<(), String> {
         if self.name.trim().is_empty() {
             return Err("Enter a cup name.".into());
         }
-        if !matches!(self.cp, 500 | 1500 | 2500 | 10000) {
+        if !LEAGUES.contains(&self.cp) {
             return Err(UNKNOWN_CP.into());
         }
         if !(1..=51).contains(&self.level_cap) {

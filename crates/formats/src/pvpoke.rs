@@ -5,7 +5,7 @@ use super::{
 };
 use pvpoke_rust::{
     damage::Type,
-    gamemaster::{Cup, Filter, FilterType, GameMaster},
+    gamemaster::{Cup, Filter, FilterType, GameMaster, base_id},
     ranker::{self, CUSTOM_CUP},
 };
 use serde::{Deserialize, Serialize};
@@ -173,7 +173,8 @@ impl Rule {
                 if !self.include_shadows.is_off() {
                     let forms = gm.pokemon.iter().map(|p| &p.species_id);
                     let covered = |id: &&String| {
-                        !names.contains(*id) && names.contains(&super::eligibility::base_form(id))
+                        let base = base_id(id);
+                        !names.contains(*id) && names.iter().any(|name| *name == base)
                     };
                     let more: Vec<_> = forms.filter(covered).cloned().collect();
                     names.extend(more);

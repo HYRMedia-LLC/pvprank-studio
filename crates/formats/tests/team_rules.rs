@@ -1,22 +1,16 @@
 //! Compares the messages about team rules with each possible team of small random cups.
 
+mod support;
+
 use serde_json::{Value, json};
 use studio_formats::{Draft, Part, check_roster, eligible, team::problems};
+use support::{Random, check};
 
 const TYPES: [&str; 9] = [
     "fire", "fighting", "water", "dark", "flying", "psychic", "fairy", "ghost", "steel",
 ];
 
-struct Random(u64);
-
 impl Random {
-    fn below(&mut self, n: usize) -> usize {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 11) as usize % n
-    }
-
     fn filter(&mut self, ids: &[String]) -> Value {
         match self.below(4) {
             0 => json!({"type": TYPES[self.below(9)]}),
@@ -68,7 +62,7 @@ fn the_messages_agree_with_each_possible_team() {
         ..Draft::default()
     };
     let all = eligible(&open).unwrap();
-    let mut random = Random(4242);
+    let mut random = Random::new(4242);
     let (mut possible, mut impossible) = (0, 0);
     // A cup with fewer than six forms cannot fill a team.
     for size in [8; 40].into_iter().chain((3..=7).cycle().take(25)) {
@@ -131,4 +125,60 @@ fn the_messages_agree_with_each_possible_team() {
         }
     }
     assert!(possible > 12 && impossible > 12);
+}
+
+/// Costs in tenths make sums that a binary number cannot hold, such as 0.1 + 0.1 + 0.4.
+#[test]
+fn the_check_of_a_team_agrees_with_whole_numbers_and_ignores_a_bad_selection() {
+    let ids = [
+        "machamp",
+        "medicham",
+        "hypno",
+        "umbreon",
+        "azumarill",
+        "skarmory",
+    ]
+    .map(String::from);
+    let of_type = |kind| match kind {
+        "fighting" | "psychic" => 2,
+        "dark" | "water" | "fairy" | "flying" | "steel" => 1,
+        _ => 0,
+    };
+    check(60, |random| {
+        let costs = [0; 6].map(|_| random.below(30));
+        let sum: usize = costs.iter().sum();
+        let budget = (sum + 1).saturating_sub(random.below(3)).max(1);
+        let kind = TYPES[random.below(TYPES.len())];
+        let min = random.below(4);
+        let max = min + random.below(4);
+        let points = ids
+            .iter()
+            .zip(costs)
+            .map(|(id, cost)| json!({"cost": cost as f64 / 10.0, "filter": {"baseForm": id}}));
+        let rules = json!({"budget": budget as f64 / 10.0, "points": Value::from_iter(points),
+            "limits": [{"min": min, "max": max, "filter": {"type": kind}}]});
+        let draft = Draft {
+            types: vec![],
+            advanced: serde_json::from_value(json!({"roster": rules})).unwrap(),
+            ..Draft::default()
+        };
+        let team = check_roster(&draft, &ids, &[]).unwrap();
+        assert_eq!(team.points, sum as f64 / 10.0, "{rules}");
+        let says = |words: &str| team.violations.iter().any(|v| v.contains(words));
+        assert_eq!(says("budget"), sum > budget, "{rules} {team:?}");
+        let in_range = (min..=max).contains(&of_type(kind));
+        assert_eq!(says("-type Pokémon"), !in_range, "{rules} {team:?}");
+        assert!(!says("{"), "{team:?}");
+        assert_eq!(team.legal, team.violations.is_empty());
+
+        let mut selected = vec![ids[0].clone(); 1 + random.below(3)];
+        if random.below(2) == 0 {
+            selected[0] = "missing".into();
+        }
+        let both = check_roster(&draft, &ids, &selected).unwrap();
+        assert!(!both.legal);
+        assert_eq!(both.points, team.points);
+        assert!(both.violations.starts_with(&team.violations), "{both:?}");
+        assert!(both.violations.len() > team.violations.len(), "{both:?}");
+    });
 }

@@ -5,6 +5,10 @@ mod metrics;
 mod official;
 mod targets;
 
+#[cfg(test)]
+#[path = "../../formats/tests/support/mod.rs"]
+mod support;
+
 pub use battles::{Battles, Field};
 pub use official::{Rankings, Role, Scored};
 pub use targets::{Balance, Band, Target};
@@ -26,12 +30,13 @@ pub const METHOD: &str = "quick-v3";
 /// method does not change them. `quick-v2` had a ranking of its own and did not use the official
 /// moves. `quick-v1` measured the balance of every eligible form.
 pub const METHODS: &[&str] = &[METHOD, "quick-v2", "quick-v1"];
-pub const ENGINE: &str = "58af071b50dcb52f8e4b6a6c1220877e789420a6";
+pub const ENGINE: &str = "eb44cf5e7bf0badfcb459b90072674bc3a13a8b6";
 /// Engine pins that this version opens. A revision keeps only rules, so an older pin does not change
 /// them. `7c1e1e33` and the pins before it select other moves for the Megas of a custom cup. Each
 /// other matchup is the same. Compare results before adding a pin.
 pub const ENGINES: &[&str] = &[
     ENGINE,
+    "58af071b50dcb52f8e4b6a6c1220877e789420a6",
     "7c1e1e33b4cabeb5e0101f467ded1f1f50554f89",
     "78595dbacfe1940bea340514d87663f4d7623743",
     "f61b7a786a82c71b96d68f84e7e2e6ab20864159",
@@ -213,7 +218,7 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
     let rows = ids
         .into_iter()
         .zip(&order)
-        .zip(metrics::counts(&matrix))
+        .zip(&summary.counts)
         .map(|((id, i), counts)| {
             let form = gm
                 .pokemon_by_id(&id)

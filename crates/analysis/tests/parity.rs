@@ -4,12 +4,11 @@
 use pvpoke_rust::damage::Type;
 use pvpoke_rust::ranker::{RunOptions, encode, pipeline};
 use serde::Deserialize;
-use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 use studio_analysis::{Role, analyze, compare};
 use studio_formats::{
     Draft, custom_ranking_setup, eligible, import_pvprank, league, leagues, official_cup,
-    official_draft, ranking_setup, snapshot,
+    official_draft, ranking_setup, sha256, snapshot,
 };
 
 #[derive(Deserialize)]
@@ -62,14 +61,10 @@ fn every_list_has_the_bytes_that_pvprank_publishes() {
         files.push(("consistency".into(), encode(&overall.consistency)));
         assert_eq!((files.len(), cup.files.len()), (7, 7));
         for (name, bytes) in files {
-            let hash = hex(&Sha256::digest(&bytes));
+            let hash = sha256(&bytes);
             assert_eq!(hash, cup.files[&name], "{} {name}", cup.page);
         }
     }
-}
-
-fn hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
 #[test]

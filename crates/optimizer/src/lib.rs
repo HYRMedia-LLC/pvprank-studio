@@ -650,7 +650,7 @@ pub fn optimize_until(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use studio_formats::{Advanced, Filter, Limit, TeamRules, import_pvprank};
+    use studio_formats::{Advanced, Filter, Limit, TeamRules, covers, import_pvprank};
 
     fn small_field(ids: &[&str]) -> Draft {
         Draft {
@@ -681,6 +681,49 @@ mod tests {
 
     fn optimize(draft: &Draft) -> (Report, Search) {
         optimize_with_report(draft, &Options::default()).unwrap()
+    }
+
+    /// The battles of a search for `draft`, and its first state.
+    fn start(draft: &Draft, options: &Options) -> (Pool, State) {
+        let inside = eligible(draft).unwrap();
+        let original = dex(inside.iter()).unwrap().into_iter().collect();
+        let balance = Balance::assess(0.0, 0.0, None);
+        let pool = Pool::new(draft, options, &inside, original, balance).unwrap();
+        let state = State {
+            draft: draft.clone(),
+            field: pool.battles.field(&inside).unwrap(),
+            balance,
+            retained: 0,
+            id: String::new(),
+            edits: vec![],
+            actions: vec![],
+        };
+        (pool, state)
+    }
+
+    #[test]
+    fn a_ban_removes_a_form_with_its_shadow_and_xs_forms() {
+        let ids = || snapshot().unwrap().pokemon.iter().map(|p| &p.species_id);
+        for banned in ids() {
+            let forms = covered(banned);
+            for id in ids() {
+                assert_eq!(covers(banned, id), forms.contains(id), "{banned} {id}");
+            }
+        }
+    }
+
+    /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
+    #[test]
+    #[ignore = "a benchmark"]
+    fn benchmark() {
+        let (pool, state) = start(&nightfall(), &Options::default());
+        let time = |_| {
+            let start = std::time::Instant::now();
+            assert!(!pool.edits(0, &state).is_empty());
+            start.elapsed().as_secs_f64() * 1e3
+        };
+        let time = (0..200).map(time).fold(f64::INFINITY, f64::min);
+        println!("bench optimizer_edits {time:.6}");
     }
 
     #[test]

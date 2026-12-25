@@ -16,6 +16,17 @@ export function tools() {
     click(1.6, "rule-tools"), click(2, "form-id"), type(2.2, "Shadow Gardevoir"), click(2.8, "explain")
   ], 3.6)
   eligibility.has("Gardevoir (Shadow) (gardevoir_shadow)  ·  Excluded", "The ban on Gardevoir covers this form.")
+  // Each reason is the reason of the CLI: a wrong type, a form above the CP limit, and a permitted form.
+  for (const [scene, id, part] of [
+    ["explanation-type", "tinkaton", "none of the allowed types"],
+    ["explanation-cp", "mewtwo", "unavailable at 1500 CP"],
+    ["explanation-eligible", "annihilape", "The cup permits"]
+  ]) {
+    const { name, eligible, reasons } = cli(["explain", "examples/willpower.json", id])
+    assert(reasons[0].includes(part), reasons[0])
+    render(scene, [click(1.6, "rule-tools"), click(2, "form-id"), type(2.2, id), click(2.8, "explain")], 3.6)
+      .has(`${name} (${id})  ·  ${eligible ? "Eligible" : "Excluded"}`, ...reasons)
+  }
   const roster = [
     click(1.6, "rule-tools"), click(2, "tools-tabs/segment2"), click(2.3, "example-rules"),
     click(2.6, "apply-rules"), click(3.2, "tools-tabs/segment1"), click(3.5, "example-roster"), click(3.8, "check-roster")

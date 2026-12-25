@@ -1,3 +1,4 @@
+use super::metrics::{Outcome, each_form};
 use serde::Serialize;
 
 const TOLERANCE: f64 = 0.001;
@@ -62,17 +63,12 @@ fn response(outcomes: &[Vec<f64>], field: &[f64]) -> Vec<f64> {
 pub(super) fn forecast(matrix: &[Vec<i32>]) -> Forecast {
     let n = matrix.len();
     let mut outcomes = vec![vec![0.0; n]; n];
-    for i in 0..n {
-        for j in i + 1..n {
-            let points = match matrix[i][j].cmp(&matrix[j][i]) {
-                std::cmp::Ordering::Greater => 1.0,
-                std::cmp::Ordering::Less => 0.0,
-                std::cmp::Ordering::Equal => 0.5,
-            };
-            outcomes[i][j] = points;
-            outcomes[j][i] = 1.0 - points;
+    each_form(matrix, |form, own, others| {
+        for ((points, own), other) in outcomes[form].iter_mut().zip(own).zip(others) {
+            *points = f64::from(Outcome::of(*own, *other).points()) / 2.0;
         }
-    }
+        outcomes[form][form] = 0.0;
+    });
     let mut rounds = vec![vec![1.0 / n as f64; n]];
     let mut consecutive = 0;
     for _ in 0..LIMIT {

@@ -1,3 +1,5 @@
+mod support;
+
 use serde_json::{Value, json};
 use studio_formats::{
     Draft, check_roster, eligible, explain, export_pvpoke, import_pvprank, prepare_pvprank,
@@ -274,6 +276,56 @@ fn a_rule_that_pvprank_cannot_hold_has_its_name_in_the_error() {
         let error = prepare_pvprank(&draft(advanced)).unwrap_err();
         assert!(error.contains(words), "{error}");
     }
+}
+
+/// PvPRank uses these two names for its own limits. It removes the spaces around a name first.
+#[test]
+fn a_limit_cannot_have_a_name_that_pvprank_keeps() {
+    let import = |name: &str| {
+        let mut data = rules();
+        data["teamRules"]["limits"][0]["name"] = json!(name);
+        import_pvprank(&data.to_string()).map(|_| ())
+    };
+    let prepare = |name: &str| {
+        let limit = json!({"name": name, "max": 1, "filter": {"type": "dark"}});
+        let roster = json!({"roster": {"uniqueDex": true, "limits": [limit]}});
+        let draft = Draft {
+            advanced: Some(serde_json::from_value(roster).unwrap()),
+            ..Draft::default()
+        };
+        prepare_pvprank(&draft).map(|_| ())
+    };
+    for name in ["mega", "restricted", " mega", "restricted "] {
+        for result in [import(name), prepare(name)] {
+            let error = result.expect_err(name);
+            assert!(error.contains("another name"), "{error}");
+        }
+    }
+    for name in ["Mega", "megas", "Restricted", "restricted picks"] {
+        assert_eq!((import(name), prepare(name)), (Ok(()), Ok(())), "{name}");
+    }
+}
+
+#[test]
+fn only_a_kept_name_with_its_spaces_is_refused() {
+    let letters: Vec<char> = "megarstictdMR ".chars().collect();
+    support::check(300, |random| {
+        let mut name: Vec<char> = ["mega", "restricted"][random.below(2)].chars().collect();
+        for _ in 0..random.below(3) {
+            let (at, letter) = (random.below(name.len() + 1), random.below(letters.len()));
+            name.insert(at, letters[letter]);
+        }
+        if random.below(4) == 0 {
+            name.remove(random.below(name.len()));
+        }
+        let [before, after] = [0; 2].map(|_| " ".repeat(random.below(2)));
+        let name = format!("{before}{}{after}", String::from_iter(name));
+        let mut data = rules();
+        data["teamRules"]["limits"][0]["name"] = json!(name);
+        let kept = matches!(name.trim(), "mega" | "restricted");
+        let result = import_pvprank(&data.to_string());
+        assert_eq!(result.is_err(), kept, "{name:?}");
+    });
 }
 
 /// The Team rules pane writes one choice without a list, and a name is optional.

@@ -1,6 +1,7 @@
 //! Quick add: groups of forms, and lists of names, that change the bans or the exceptions.
 
-use super::{Draft, GameMaster, PokemonData, data, eligibility::base_form, form, snapshot};
+use super::{Draft, GameMaster, PokemonData, data, form, snapshot};
+use pvpoke_rust::gamemaster::base_id;
 use std::{
     collections::{BTreeSet, HashSet},
     str::FromStr,
@@ -38,8 +39,8 @@ impl SpeciesList {
             .iter()
             .filter(|p| match self {
                 Self::Bans => {
-                    let base = base_form(&p.species_id);
-                    base == p.species_id || !ids.contains(base.as_str())
+                    let base = base_id(&p.species_id);
+                    base == p.species_id || !ids.contains(&*base)
                 }
                 Self::Exceptions => {
                     (draft.shadows || !p.has_tag("shadow")) && (draft.megas || !p.has_tag("mega"))
@@ -52,7 +53,7 @@ impl SpeciesList {
     fn covers(self, draft: &Draft, listed: &HashSet<&str>, id: &str) -> bool {
         listed.contains(id)
             || match self {
-                Self::Bans => listed.contains(base_form(id).as_str()),
+                Self::Bans => listed.contains(&*base_id(id)),
                 Self::Exceptions => draft.is_exception(id),
             }
     }
@@ -64,8 +65,8 @@ impl SpeciesList {
         let mut seen = HashSet::new();
         ids.iter()
             .filter(|id| {
-                let base = base_form(id);
-                let doubled = self == Self::Bans && base != **id && new.contains(base.as_str());
+                let base = base_id(id);
+                let doubled = self == Self::Bans && base != **id && new.contains(&*base);
                 !doubled && !self.covers(draft, &listed, id) && seen.insert(id.as_str())
             })
             .cloned()
@@ -504,8 +505,8 @@ fn without_shadows<'a>(query: &[String], found: Vec<&'a Name>) -> Vec<&'a Name> 
     }
     let ids: BTreeSet<&str> = found.iter().map(|n| n.id.as_str()).collect();
     let base = |n: &&Name| {
-        let base = base_form(&n.id);
-        base == n.id || !ids.contains(base.as_str())
+        let base = base_id(&n.id);
+        base == n.id || !ids.contains(&*base)
     };
     found.iter().copied().filter(base).collect()
 }

@@ -114,6 +114,9 @@ impl Pool {
 /// The name of the Mega limit, which PvPRank writes as a number.
 const MEGA: &str = "Mega or Primal";
 
+/// The names that PvPRank keeps for its own limits. `maxMegas` is the limit `mega`.
+const TAKEN: [&str; 2] = ["mega", "restricted"];
+
 /// The longest name of a team rule.
 const NAME: usize = 40;
 
@@ -152,6 +155,12 @@ impl Team {
             roster.factions.push(faction.types);
         }
         for rule in self.limits {
+            if TAKEN.contains(&rule.name.trim()) {
+                return Err(format!(
+                    "PvPRank keeps the limit name \"{}\" for its own rules. Give the limit another name.",
+                    rule.name.trim()
+                ));
+            }
             roster.limits.push(Limit {
                 name: Some(label(rule.name)?),
                 filter: rule.pool.filter()?,

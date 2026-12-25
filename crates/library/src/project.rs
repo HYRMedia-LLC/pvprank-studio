@@ -2,10 +2,9 @@ use super::{Library, Revision, error, parse_id};
 use pvpoke_rust::gamemaster::{GameMaster, Rules};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
 use studio_analysis::{ENGINES, METHODS};
-use studio_formats::{Data, PVPOKE_LICENSE as LICENSE, Source, custom_setup, data, setup};
+use studio_formats::{Data, PVPOKE_LICENSE as LICENSE, Source, custom_setup, data, setup, sha256};
 
 const MAX_PROJECT_MIB: usize = 64;
 /// A game master takes approximately 1 MiB, and a project can hold more than one.
@@ -46,10 +45,6 @@ struct Snapshot {
     game_master: String,
 }
 
-fn digest(bytes: &[u8]) -> String {
-    hex::encode(Sha256::digest(bytes))
-}
-
 fn check_size(text: &str) -> Result<(), String> {
     if text.len() > MAX_PROJECT_BYTES {
         return Err(format!("The project exceeds {MAX_PROJECT_MIB} MiB."));
@@ -60,7 +55,7 @@ fn check_size(text: &str) -> Result<(), String> {
 impl Snapshot {
     /// The game master, or none when it is the one in use.
     fn validate(&self, current: &Data) -> Result<Option<GameMaster>, String> {
-        if digest(self.game_master.as_bytes()) != self.data_sha256 {
+        if sha256(self.game_master.as_bytes()) != self.data_sha256 {
             return Err("A game master of the project does not match its SHA-256.".into());
         }
         if self.license != LICENSE {
@@ -86,7 +81,7 @@ impl Snapshot {
 
 impl Project {
     fn checksum(&self) -> Result<String, String> {
-        Ok(digest(&serde_json::to_vec(self).map_err(error)?))
+        Ok(sha256(&serde_json::to_vec(self).map_err(error)?))
     }
 
     fn version(&self) -> u32 {

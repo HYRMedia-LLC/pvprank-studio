@@ -3,7 +3,7 @@
 
 use super::{Draft, Filter, official, quick_add::Name};
 use pvpoke_rust::{
-    gamemaster::{GameMaster, RankingEntry, Rules},
+    gamemaster::{GameMaster, RankingEntry, Rules, override_path},
     ranker,
 };
 use serde::{Deserialize, Serialize};
@@ -39,10 +39,7 @@ const MIN_TOP: usize = 80;
 
 /// The ranking and the overrides of a cup, by their paths in PvPoke's data directory.
 pub fn paths(cup: &str, cp: i32) -> [String; 2] {
-    [
-        format!("rankings/{cup}/overall/rankings-{cp}.json"),
-        format!("overrides/{cup}/{cp}.json"),
-    ]
+    [ranker::overall_path(cup, cp), override_path(cup, cp)]
 }
 
 /// A league of PvPRank with an official Overall list.
@@ -128,8 +125,14 @@ struct Stamp {
     timestamp: String,
 }
 
-fn hex(bytes: &[u8]) -> bool {
-    bytes.len() == 40 && bytes.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+/// The SHA-256 of `bytes` as 64 lower-case hexadecimal digits.
+pub fn sha256(bytes: &[u8]) -> String {
+    let digest = Sha256::digest(bytes);
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+fn is_commit(id: &str) -> bool {
+    id.len() == 40 && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 impl Data {
@@ -137,7 +140,7 @@ impl Data {
     pub fn new(bundle: Bundle) -> Result<Self, String> {
         let source: Source = serde_json::from_str(&bundle.source)
             .map_err(|e| format!("Invalid data source. {e}"))?;
-        if source.repository != "pvpoke/pvpoke" || !hex(source.commit.as_bytes()) {
+        if source.repository != "pvpoke/pvpoke" || !is_commit(&source.commit) {
             return Err("The game data does not come from a PvPoke commit.".into());
         }
         let stamp: Stamp = serde_json::from_str(&bundle.game_master)
@@ -148,7 +151,7 @@ impl Data {
             source: bundle.source,
             commit: source.commit,
             timestamp: stamp.timestamp,
-            sha256: format!("{:x}", HexDigest(&Sha256::digest(&bundle.game_master))),
+            sha256: sha256(bundle.game_master.as_bytes()),
             game_master: bundle.game_master,
             gm,
             leagues: bundle.leagues,
@@ -229,24 +232,13 @@ impl Data {
             .map_err(|e| e.to_string())?;
         let (_, lists) = ranker::pipeline(&self.gm, &config, ranker::RunOptions::default())
             .map_err(|e| e.to_string())?;
-        let sha256 = format!(
-            "{:x}",
-            HexDigest(&Sha256::digest(ranker::encode(&lists.overall)))
-        );
+        let sha256 = sha256(&ranker::encode(&lists.overall));
         let great = |l: &&League| l.cp == 1500 && !l.megas;
         Ok(self
             .leagues
             .iter()
             .find(great)
             .is_some_and(|l| l.sha256 == sha256))
-    }
-}
-
-struct HexDigest<'a>(&'a [u8]);
-
-impl std::fmt::LowerHex for HexDigest<'_> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.0.iter().try_for_each(|b| write!(f, "{b:02x}"))
     }
 }
 
@@ -313,4 +305,45 @@ pub fn snapshot() -> Result<&'static GameMaster, String> {
 /// The seven leagues of PvPRank.
 pub fn leagues() -> &'static [League] {
     &data().leagues
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::support::check;
+    use pvpoke_rust::gamemaster::LEAGUES;
+
+    #[test]
+    fn the_engine_names_the_files_that_studio_downloads() {
+        let agree = |cup: &str, cp: i32| {
+            let ranking = format!("rankings/{cup}/overall/rankings-{cp}.json");
+            assert_eq!(
+                paths(cup, cp),
+                [ranking, format!("overrides/{cup}/{cp}.json")]
+            );
+        };
+        check(300, |random| {
+            let parts = ["all", "mega", "/", "..", "é", " ", "2027", "-", "{cp}"];
+            let cup: String = (0..random.below(5))
+                .map(|_| parts[random.below(parts.len())])
+                .collect();
+            agree(&cup, random.below(20_001) as i32 - 10_000);
+        });
+        for cup in &built_in().gm.cups {
+            LEAGUES.into_iter().for_each(|cp| agree(&cup.name, cp));
+        }
+        let mut used: Vec<_> = LEAGUE_LISTS.map(|(_, cp)| cp).into();
+        used.sort_unstable();
+        used.dedup();
+        assert_eq!(used, LEAGUES);
+    }
+
+    #[test]
+    fn a_digest_has_two_digits_for_each_byte() {
+        // The known digest of these three letters has a byte below 16.
+        let digest = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        assert_eq!(sha256(b"abc"), digest);
+        assert!(is_commit(&digest[..40]));
+        assert!(!is_commit(digest) && !is_commit(&digest[..40].to_uppercase()));
+    }
 }

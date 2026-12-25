@@ -3,7 +3,7 @@
 use rune::{El, ScrollSpec, col, el, spacer};
 use rune_kit::{ButtonVariant, ControlSize, Dialog, Kit, SelectAppearance};
 use std::collections::HashMap;
-use studio_analysis::{Entry, Rankings, Role};
+use studio_analysis::{Entry, Rankings, Role, matchups::Outcome};
 use studio_formats::MoveOverride;
 
 use super::rankings::{PAGE_SIZE, meaning, pages, row_list, warning};
@@ -14,10 +14,10 @@ use crate::studio::{MatchFilter, MatchSort, Run, Studio, Tab};
 const MATCH_HEIGHT: f32 = 32.0;
 
 fn outcome(a: i32, b: i32) -> &'static str {
-    match a.cmp(&b) {
-        std::cmp::Ordering::Greater => "Win",
-        std::cmp::Ordering::Less => "Loss",
-        std::cmp::Ordering::Equal => "Tie",
+    match Outcome::of(a, b) {
+        Outcome::HardWin | Outcome::Win => "Win",
+        Outcome::HardLoss | Outcome::Loss => "Loss",
+        Outcome::Tie => "Tie",
     }
 }
 

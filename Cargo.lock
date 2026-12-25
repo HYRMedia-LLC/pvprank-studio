@@ -2797,7 +2797,7 @@ dependencies = [
 [[package]]
 name = "pvpoke-rust"
 version = "0.1.0"
-source = "git+https://github.com/HYRMedia-LLC/pvpoke-rust?rev=58af071b50dcb52f8e4b6a6c1220877e789420a6#58af071b50dcb52f8e4b6a6c1220877e789420a6"
+source = "git+https://github.com/HYRMedia-LLC/pvpoke-rust?rev=eb44cf5e7bf0badfcb459b90072674bc3a13a8b6#eb44cf5e7bf0badfcb459b90072674bc3a13a8b6"
 dependencies = [
  "libm",
  "serde",
@@ -3710,7 +3710,6 @@ dependencies = [
  "pvpoke-rust",
  "serde",
  "serde_json",
- "sha2",
  "studio-formats",
 ]
 
@@ -3760,7 +3759,6 @@ dependencies = [
  "pvpoke-rust",
  "serde",
  "serde_json",
- "sha2",
  "studio-analysis",
  "studio-formats",
  "ureq",
@@ -3781,12 +3779,10 @@ name = "studio-library"
 version = "0.3.14"
 dependencies = [
  "directories",
- "hex",
  "pvpoke-rust",
  "rusqlite",
  "serde",
  "serde_json",
- "sha2",
  "studio-analysis",
  "studio-formats",
  "tempfile",

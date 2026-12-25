@@ -1,5 +1,7 @@
 use super::{Draft, GameMaster, PokemonData, Type, form, snapshot, validate_type};
+use pvpoke_rust::gamemaster::base_id;
 use pvpoke_rust::pokemon::{Arena, Pokemon, knows_move, knows_move_type};
+use pvpoke_rust::roster::{self, Exclusion, ListOptions};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
@@ -25,8 +27,9 @@ pub enum Filter {
     Distance(i32),
 }
 
-pub(super) fn base_form(id: &str) -> String {
-    id.replacen("_shadow", "", 1).replacen("_xs", "", 1)
+/// Whether a ban on `listed` also covers the form `id`: the form, and its Shadow and XS forms.
+pub fn covers(listed: &str, id: &str) -> bool {
+    listed == id || listed == base_id(id)
 }
 
 /// The last Pokédex number of each generation but the ninth.
@@ -104,7 +107,7 @@ impl Filter {
             Self::Type(name) => data.types.iter().any(|t| t.as_str() == name),
             Self::TypeCount(count) => *count == if data.types[1] == Type::None { 1 } else { 2 },
             Self::Form(id) => *id == data.species_id,
-            Self::BaseForm(id) => *id == data.species_id || *id == base_form(&data.species_id),
+            Self::BaseForm(id) => covers(id, &data.species_id),
             Self::Species(id) => gm
                 .pokemon_by_id(id)
                 .is_some_and(|other| other.dex == data.dex),
@@ -146,9 +149,19 @@ fn minimum_level(data: &PokemonData) -> f64 {
         .max(if data.has_tag("shadow") { 8.0 } else { 1.0 })
 }
 
+fn condition(draft: &Draft) -> Option<&Filter> {
+    draft.advanced.as_ref()?.eligibility.as_ref()
+}
+
+fn passes_condition(gm: &GameMaster, draft: &Draft, id: &str) -> Result<bool, String> {
+    let Some(rule) = condition(draft).filter(|_| !draft.is_exception(id)) else {
+        return Ok(true);
+    };
+    Ok(rule.matches(gm, &build(gm, draft, id)?))
+}
+
 pub(super) fn species(gm: &GameMaster, draft: &Draft) -> Result<Option<Vec<String>>, String> {
-    let rule = draft.advanced.as_ref().and_then(|a| a.eligibility.as_ref());
-    if rule.is_none() && draft.level_cap == super::default_cap() {
+    if condition(draft).is_none() && draft.level_cap == super::default_cap() {
         return Ok(None);
     }
     let mut ids = vec![];
@@ -157,15 +170,23 @@ pub(super) fn species(gm: &GameMaster, draft: &Draft) -> Result<Option<Vec<Strin
             continue;
         }
         let id = &data.species_id;
-        if let Some(rule) = rule
-            && !draft.is_exception(id)
-            && !rule.matches(gm, &build(gm, draft, id)?)
-        {
-            continue;
+        if passes_condition(gm, draft, id)? {
+            ids.push(id.clone());
         }
-        ids.push(id.clone());
     }
     Ok(Some(ids))
+}
+
+/// The rules of the engine that keep a form out of the cup.
+fn exclusions(gm: &GameMaster, draft: &Draft, id: &str) -> Result<Vec<Exclusion>, String> {
+    let arena = Arena::new(draft.cp, f64::from(draft.level_cap));
+    let cup = super::official::cup(draft);
+    let options = ListOptions {
+        include: &cup.include,
+        exclude: &cup.exclude,
+        ..ListOptions::default()
+    };
+    roster::exclusions(gm, &arena, Some(&cup), &options, id).map_err(|e| e.to_string())
 }
 
 #[derive(Debug, Serialize)]
@@ -185,13 +206,8 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
     let id = found.as_str();
     let data = form(gm, id)?;
     let eligible = super::eligible(draft)?.contains(&data.species_id);
-    let mut relaxed = draft.clone();
-    let below_floor = !eligible
-        && relaxed
-            .advanced
-            .as_mut()
-            .is_some_and(|a| std::mem::take(&mut a.stat_product_floor))
-        && super::eligible(&relaxed)?.contains(&data.species_id);
+    let excluded = exclusions(gm, draft, id)?;
+    let rule = |rule| excluded.contains(&rule);
     let mut reasons = vec![];
     if !data.released {
         reasons.push("This form is unavailable in the game data.".into());
@@ -201,22 +217,18 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
             minimum_level(data),
             draft.level_cap
         ));
-    } else if draft.cp < 2500 && gm.great_league_ineligible.contains(&data.species_id) {
+    } else if rule(Exclusion::LeagueBan) {
         reasons.push(format!("This form is unavailable at {} CP.", draft.cp));
-    } else if !eligible && data.has_tag("duplicate1500") {
+    } else if rule(Exclusion::Duplicate) {
         reasons.push("The engine excludes this duplicate form in custom cups.".into());
-    } else if draft.cp == 500 && data.has_tag("shadow") && build(gm, draft, id)?.level < 8.0 {
+    } else if rule(Exclusion::ShadowLevel) {
         reasons.push("This Shadow form would need a level below 8 at 500 CP.".into());
-    } else if below_floor {
+    } else if excluded == [Exclusion::StatProduct] && passes_condition(gm, draft, id)? {
         reasons.push("This form is below the league stat product floor.".into());
     } else if draft.is_exception(id) && eligible {
         reasons.push("This form is an exception, so the cup filters do not apply to it.".into());
     } else {
-        if let Some(ban) = draft
-            .bans
-            .iter()
-            .find(|ban| **ban == id || **ban == base_form(id))
-        {
+        if let Some(ban) = draft.bans.iter().find(|ban| covers(ban, id)) {
             let ban = form(gm, ban).map_or(ban.as_str(), |p| &p.species_name);
             reasons.push(format!("The ban on {ban} covers this form."));
         }
@@ -236,7 +248,7 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
                 draft.types.join(", ")
             ));
         }
-        if let Some(rule) = draft.advanced.as_ref().and_then(|a| a.eligibility.as_ref()) {
+        if let Some(rule) = condition(draft) {
             let p = build(gm, draft, id)?;
             let one = std::slice::from_ref(rule);
             let all = if let Filter::And(all) = rule {
@@ -289,4 +301,136 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
         eligible,
         reasons,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{built_in, eligible, quick_add::SpeciesList, support::check};
+    use pvpoke_rust::gamemaster::LEAGUES;
+    use std::collections::HashSet;
+
+    #[test]
+    fn a_form_has_a_reason_of_the_engine_or_of_studio_or_is_in_the_list() {
+        let gm = &built_in().gm;
+        let condition: Filter = serde_json::from_str(
+            r#"{"or":[{"stage":1},{"type":"water"},{"not":{"moveType":"ice"}}]}"#,
+        )
+        .unwrap();
+        let cups = ["gymbreakers", "mountain", "little", "euic2027"];
+        let cups = cups.map(|cup| crate::official_draft(gm, cup).unwrap());
+        check(12, |random| {
+            let mut draft = cups[random.below(cups.len())].clone();
+            draft.cp = LEAGUES[random.below(LEAGUES.len())];
+            draft.level_cap = [50, 40, 20, 7][random.below(4)];
+            draft.shadows = random.below(3) > 0;
+            draft.megas = random.below(2) > 0;
+            let advanced = draft.advanced.get_or_insert_default();
+            advanced.stat_product_floor = random.below(3) > 0;
+            advanced.expand_exceptions = random.below(2) > 0;
+            advanced.eligibility = (random.below(2) > 0).then(|| condition.clone());
+            let mut open = draft.clone();
+            open.advanced.as_mut().unwrap().stat_product_floor = false;
+            let (list, open) = (eligible(&draft).unwrap(), eligible(&open).unwrap());
+            let (list, open) = [list, open].map(HashSet::<String>::from_iter).into();
+            for data in &gm.pokemon {
+                let id = &data.species_id;
+                let excluded = exclusions(gm, &draft, id).unwrap();
+                let studio = minimum_level(data) <= f64::from(draft.level_cap)
+                    && passes_condition(gm, &draft, id).unwrap();
+                let (listed, floor) = (list.contains(id), excluded == [Exclusion::StatProduct]);
+                assert_eq!(listed, excluded.is_empty() && studio, "{id} {draft:?}");
+                assert_eq!(
+                    open.contains(id) && !listed,
+                    floor && studio,
+                    "{id} {draft:?}"
+                );
+            }
+            let id = &gm.pokemon[random.below(gm.pokemon.len())].species_id;
+            let reasons = explain(&draft, id).unwrap().reasons;
+            let floor = open.contains(id) && !list.contains(id);
+            assert_eq!(
+                reasons[0].contains("stat product floor"),
+                floor,
+                "{id} {draft:?}"
+            );
+        });
+    }
+
+    #[test]
+    fn the_engine_leaves_a_duplicate_form_out_of_each_custom_cup() {
+        // The built-in data has no such form now.
+        let mut gm = built_in().gm.clone();
+        let draft = crate::official_draft(&gm, "little").unwrap();
+        let open = Draft {
+            types: vec![],
+            bans: vec![],
+            ..draft
+        };
+        gm.pokemon[0].tags.push("duplicate1500".into());
+        for cp in LEAGUES {
+            let draft = Draft { cp, ..open.clone() };
+            let excluded = |form: usize| exclusions(&gm, &draft, &gm.pokemon[form].species_id);
+            assert!(excluded(0).unwrap().contains(&Exclusion::Duplicate), "{cp}");
+            assert!(
+                !excluded(1).unwrap().contains(&Exclusion::Duplicate),
+                "{cp}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_ban_covers_the_form_without_its_shadow_part_and_its_xs_part() {
+        let parts = ["_shadow", "_xs", "_", "shadow", "xs", "é", "muk", "_alolan"];
+        let agree = |listed: &str, id: &str| {
+            let base = id.replacen("_shadow", "", 1).replacen("_xs", "", 1);
+            assert_eq!(base_id(id), base, "{id}");
+            assert_eq!(covers(listed, id), listed == id || listed == base, "{id}");
+            assert!(covers(id, id) && covers(&base, id), "{id}");
+        };
+        check(2000, |random| {
+            let mut name = || -> String {
+                (0..random.below(6))
+                    .map(|_| parts[random.below(parts.len())])
+                    .collect()
+            };
+            agree(&name(), &name());
+        });
+        let ids = || built_in().gm.pokemon.iter().map(|p| p.species_id.as_str());
+        for listed in ids() {
+            ids().for_each(|id| agree(listed, id));
+        }
+    }
+
+    /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
+    #[test]
+    #[ignore = "a benchmark"]
+    fn benchmark() {
+        let time = |name: &str, runs: usize, work: &dyn Fn()| {
+            let time = |_| {
+                let start = std::time::Instant::now();
+                work();
+                start.elapsed().as_secs_f64() * 1e3
+            };
+            let time = (0..runs).map(time).fold(f64::INFINITY, f64::min);
+            println!("bench {name} {time:.6}");
+        };
+        let ids: Vec<_> = built_in()
+            .gm
+            .pokemon
+            .iter()
+            .map(|p| &p.species_id)
+            .collect();
+        let cup = crate::official_draft(&built_in().gm, "gymbreakers").unwrap();
+        assert!(cup.advanced.as_ref().unwrap().stat_product_floor);
+        time("eligibility_reasons", 20, &|| {
+            for id in ids.iter().step_by(40) {
+                assert!(!explain(&cup, id).unwrap().reasons.is_empty());
+            }
+        });
+        let ids: Vec<_> = ids.into_iter().cloned().collect();
+        time("base_id_lookup", 60, &|| {
+            assert!(SpeciesList::Bans.missing(&cup, &ids).len() < ids.len());
+        });
+    }
 }

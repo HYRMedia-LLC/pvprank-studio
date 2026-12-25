@@ -1,7 +1,7 @@
 //! The official rankings of a cup: the lists that PvPRank publishes for the same rules.
 
 use pvpoke_rust::{
-    gamemaster::GameMaster,
+    gamemaster::{GameMaster, RANKING_CATEGORIES},
     ranker::{self, Config, RankEntry, RunOptions},
 };
 use serde::Serialize;
@@ -162,7 +162,7 @@ fn rank(gm: &GameMaster, config: &Config, cup: Option<&'static str>) -> Result<R
         }
         Err(e) => return Err(e.to_string()),
     };
-    let role = |slug: &str| {
+    let role = |slug| {
         let entries = run.scenarios.iter().find(|s| s.slug == slug);
         let entries: &[RankEntry] = entries.map_or(&[], |s| &s.entries);
         let scored = |e: &RankEntry| {
@@ -173,15 +173,44 @@ fn rank(gm: &GameMaster, config: &Config, cup: Option<&'static str>) -> Result<R
         };
         entries.iter().filter_map(scored).collect()
     };
+    let [_, leads, closers, switches, chargers, attackers, _] = RANKING_CATEGORIES.map(role);
     Ok(Rankings {
         cup,
         overall: totals(&overall.overall),
-        leads: role("leads"),
-        closers: role("closers"),
-        switches: role("switches"),
-        chargers: role("chargers"),
-        attackers: role("attackers"),
+        leads,
+        closers,
+        switches,
+        chargers,
+        attackers,
         consistency: totals(&overall.consistency),
         custom: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use studio_formats::{official_draft, snapshot};
+
+    #[test]
+    fn each_list_has_the_category_with_its_name() {
+        assert_eq!(
+            Role::ALL.map(|r| r.label().to_lowercase()),
+            RANKING_CATEGORIES
+        );
+        let gm = snapshot().unwrap();
+        let config = ranking_setup(gm, &official_draft(gm, "gymbreakers").unwrap()).unwrap();
+        let (run, _) = ranker::pipeline(gm, &config, RunOptions::default()).unwrap();
+        let rankings = rank(gm, &config, None).unwrap();
+        for scenario in &run.scenarios {
+            let role = |r: &Role| r.label().to_lowercase() == scenario.slug;
+            let list = rankings.list(Role::ALL.into_iter().find(role).unwrap());
+            let entries = scenario
+                .entries
+                .iter()
+                .filter_map(|e| Some((&e.species_id, e.score?)));
+            assert!(!list.is_empty() && list.iter().map(|s| (&s.id, s.score)).eq(entries));
+        }
+        assert_eq!(run.scenarios.len(), 5);
+    }
 }
