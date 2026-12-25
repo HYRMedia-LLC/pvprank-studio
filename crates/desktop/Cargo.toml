@@ -27,4 +27,4 @@ ureq = "=3.6.0"
 rustix = { version = "=1.1.6", features = ["fs"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_UI_Shell"] }
+windows-sys = { version = "=0.101.0", features = ["Win32_UI_Shell"] }
