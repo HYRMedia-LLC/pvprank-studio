@@ -62,13 +62,20 @@ Report the commit, command, exit status, entry point, observed result, and untes
 
 ## Cleanup
 
-The driver closes its own browser and Worker in a final step. The desktop test removes its temporary profiles on success. On failure, inspect the printed profile of the failed group. Copy any missing evidence before you remove only that profile. Stop only processes that you started. The two helper scripts remove their temporary directories also after a failure. Confirm that the proof survived.
+The driver closes its own browser and Worker in a final step. The desktop test removes its temporary profiles on success. On failure, inspect the printed profile of the failed group. Copy any missing evidence before you remove only that profile. Stop only processes that you started. The two helper scripts remove their temporary directories also after a failure. Confirm that the proof survived. After a full run, each of these files exists:
 
 ```sh
 test -s "$STUDIO_PROOF/web/trace.zip" && test -s "$STUDIO_PROOF/web/links.json"
 test -s "$STUDIO_PROOF/charm.events" && test -s "$STUDIO_PROOF/charm.png"
 test -s "$STUDIO_PROOF/cli/summary.json" && test -s "$STUDIO_PROOF/data-update.log"
 ```
+
+After the commands of one feature, check only the files of those commands:
+
+- `site/check.mjs` writes `web/trace.zip` and `web/links.json`.
+- A scene group writes `<scene>.events` and `<scene>.png` for each of its scenes. `charm` is a scene of the group `revisions`.
+- `cli-proof.mjs` writes `cli/summary.json`.
+- `data-update.mjs` writes `data-update.log`.
 
 ## Helpers
 
