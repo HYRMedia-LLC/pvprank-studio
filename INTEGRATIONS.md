@@ -78,6 +78,7 @@ Sign-out clears local access and leaves local projects intact.
 
 The eligibility check covers each form. The roster check covers combinations of six.
 It preserves faction membership, type restrictions, group limits, Mega limits, and the order of point costs.
+PvPRank keeps the limit names `mega` and `restricted` for its own rules, so Studio refuses a limit with one of these names.
 Two rosters can contain only eligible Pokémon and still differ in legality.
 Studio compares the actual team rules even if the ranking set ID stays the same.
 

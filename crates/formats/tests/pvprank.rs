@@ -276,6 +276,34 @@ fn a_rule_that_pvprank_cannot_hold_has_its_name_in_the_error() {
     }
 }
 
+/// PvPRank uses these two names for its own limits. It removes the spaces around a name first.
+#[test]
+fn a_limit_cannot_have_a_name_that_pvprank_keeps() {
+    let import = |name: &str| {
+        let mut data = rules();
+        data["teamRules"]["limits"][0]["name"] = json!(name);
+        import_pvprank(&data.to_string()).map(|_| ())
+    };
+    let prepare = |name: &str| {
+        let limit = json!({"name": name, "max": 1, "filter": {"type": "dark"}});
+        let roster = json!({"roster": {"uniqueDex": true, "limits": [limit]}});
+        let draft = Draft {
+            advanced: Some(serde_json::from_value(roster).unwrap()),
+            ..Draft::default()
+        };
+        prepare_pvprank(&draft).map(|_| ())
+    };
+    for name in ["mega", "restricted", " mega", "restricted "] {
+        for result in [import(name), prepare(name)] {
+            let error = result.expect_err(name);
+            assert!(error.contains("another name"), "{error}");
+        }
+    }
+    for name in ["Mega", "megas", "Restricted", "restricted picks"] {
+        assert_eq!((import(name), prepare(name)), (Ok(()), Ok(())), "{name}");
+    }
+}
+
 /// The Team rules pane writes one choice without a list, and a name is optional.
 #[test]
 fn publication_completes_the_team_rules_of_the_editor() {
