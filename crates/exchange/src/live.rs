@@ -1,7 +1,8 @@
 //! Follows the game data of PvPRank. PvPRank names the PvPoke commit of its lists. Studio then
 //! reads the same files of that commit from PvPoke, and the league lists from PvPRank.
 
-use serde::{Deserialize, Serialize};
+use pvpoke_rust::gamemaster::trim_rankings;
+use serde::Deserialize;
 use std::{
     collections::BTreeMap,
     env,
@@ -38,35 +39,6 @@ const REFUSED: Duration = Duration::from_secs(5 * 60);
 struct Listed {
     commit: String,
     sha256: String,
-}
-
-/// The part of a ranking entry that the ranker reads. `Data::new` reads the values.
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Entry {
-    species_id: String,
-    score: serde_json::Value,
-    #[serde(default)]
-    moveset: Vec<serde_json::Value>,
-    #[serde(default)]
-    moves: Moves,
-}
-
-#[derive(Default, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", default)]
-struct Moves {
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    fast_moves: Vec<Used>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    charged_moves: Vec<Used>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    extra_charged_moves: Vec<Used>,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Used {
-    move_id: String,
 }
 
 /// Where the files come from. Tests give their own.
@@ -181,16 +153,6 @@ fn source(commit: &str) -> Result<String, String> {
     serde_json::to_string(&source).map_err(|e| e.to_string())
 }
 
-fn trim(text: &str) -> Result<String, serde_json::Error> {
-    let mut list: Vec<Entry> = serde_json::from_str(text)?;
-    for entry in &mut list {
-        entry.moves.fast_moves.truncate(1);
-        entry.moves.charged_moves.truncate(2);
-        entry.moves.extra_charged_moves.truncate(1);
-    }
-    serde_json::to_string(&list)
-}
-
 /// The game master and the lists of a PvPoke commit, without a byte-order mark.
 fn files(web: &impl Web, commit: &str) -> Result<(String, BTreeMap<String, String>), String> {
     let cups = OFFICIAL_CUPS.map(|cup| (cup, 1500));
@@ -210,7 +172,8 @@ fn files(web: &impl Web, commit: &str) -> Result<(String, BTreeMap<String, Strin
         let file = |text: String| {
             let text = text.trim_start_matches('\u{feff}');
             if path.starts_with("rankings/") {
-                trim(text).map_err(|e| format!("{path}: {e}"))
+                let list = trim_rankings(text.as_bytes()).map_err(|e| format!("{path}: {e}"))?;
+                String::from_utf8(list).map_err(|e| format!("{path}: {e}"))
             } else {
                 Ok(text.to_owned())
             }
@@ -479,6 +442,10 @@ mod tests {
         assert!(copy(NEW, &[NEW, NEW], &["/little/"]).is_err());
         let error = copy(NEW, &[NEW, NEXT], &[]).unwrap_err();
         assert!(error.contains("Try again"), "{error}");
+    }
+
+    fn trim(text: &str) -> Result<String, pvpoke_rust::gamemaster::Error> {
+        trim_rankings(text.as_bytes()).map(|list| String::from_utf8(list).unwrap())
     }
 
     #[test]
