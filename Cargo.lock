@@ -2797,7 +2797,7 @@ dependencies = [
 [[package]]
 name = "pvpoke-rust"
 version = "0.1.0"
-source = "git+https://github.com/HYRMedia-LLC/pvpoke-rust?rev=58af071b50dcb52f8e4b6a6c1220877e789420a6#58af071b50dcb52f8e4b6a6c1220877e789420a6"
+source = "git+https://github.com/HYRMedia-LLC/pvpoke-rust?rev=6a50ffb91168c33daf4f7db4ea772bc9aeb4cbee#6a50ffb91168c33daf4f7db4ea772bc9aeb4cbee"
 dependencies = [
  "libm",
  "serde",
