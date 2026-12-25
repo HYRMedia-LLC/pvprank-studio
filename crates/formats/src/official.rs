@@ -90,7 +90,7 @@ pub(super) fn pool(gm: &GameMaster, draft: &Draft) -> Result<Config, String> {
     Ok(config)
 }
 
-fn cup(draft: &Draft) -> Cup {
+pub(super) fn cup(draft: &Draft) -> Cup {
     let (include, exclude) = pvpoke::filters(draft);
     let mut cup = Cup {
         name: ranker::CUSTOM_CUP.into(),
