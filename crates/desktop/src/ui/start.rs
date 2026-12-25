@@ -12,7 +12,7 @@ use crate::draft::project_roots;
 use crate::studio::{Appearance, Saved, Screen, Studio};
 
 pub const LEAGUES: [(&str, i32, &str); 4] = [
-    ("Little League", 500, "#3fb4a4"),
+    ("Little Cup", 500, "#3fb4a4"),
     ("Great League", 1500, "#6099ea"),
     ("Ultra League", 2500, "#e7a33f"),
     ("Master League", 10000, "#ad82dc"),
