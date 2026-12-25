@@ -59,27 +59,6 @@
       "smt": "(set-logic QF_LIA)\n(declare-const x Int)(declare-const y Int)\n(assert (and (<= 0 x 255) (<= 0 y 255)))\n(assert (or (not (<= 0 (div x 16) 15)) (and (distinct x y) (= (div x 16) (div y 16)) (= (mod x 16) (mod y 16)))))\n(check-sat)\n"
     },
     {
-      "id": "S-09",
-      "component": "over",
-      "claim": "A plain comparison of binary sums refuses a team with the costs 0.1, 0.1 and 0.4 and the budget 0.6",
-      "kind": "asymmetry",
-      "smt": "(set-logic QF_FPLRA)\n(define-fun s () (_ FloatingPoint 11 53) (fp.add RNE (fp.add RNE ((_ to_fp 11 53) RNE 0.1) ((_ to_fp 11 53) RNE 0.1)) ((_ to_fp 11 53) RNE 0.4)))\n(define-fun b () (_ FloatingPoint 11 53) ((_ to_fp 11 53) RNE 0.6))\n(assert (fp.gt s b))\n(check-sat)\n(get-value (s b))\n"
-    },
-    {
-      "id": "S-10",
-      "component": "over",
-      "claim": "The tolerance accepts each team of six whose exact cost is equal to the budget",
-      "kind": "proven",
-      "smt": "(set-logic QF_NRA)\n(define-fun u () Real (/ 1.0 9007199254740992.0))\n(declare-const S Real)(declare-const B Real)(declare-const s Real)(declare-const b Real)\n(assert (and (>= S 0.0) (<= S 7000.0) (<= s (* S (* (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u)))) (>= s (* S (* (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u)))) (<= b (* B (+ 1.0 u))) (>= b (* B (- 1.0 u)))))\n(define-fun over () Bool (> (- s b) (* 16.0 u s)))\n(assert (= S B))\n(assert over)\n(check-sat)\n"
-    },
-    {
-      "id": "S-11",
-      "component": "over",
-      "claim": "The tolerance refuses each team whose exact cost is 0.000001 or more over the budget",
-      "kind": "proven",
-      "smt": "(set-logic QF_NRA)\n(define-fun u () Real (/ 1.0 9007199254740992.0))\n(declare-const S Real)(declare-const B Real)(declare-const s Real)(declare-const b Real)\n(assert (and (>= S 0.0) (<= S 7000.0) (<= s (* S (* (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u)))) (>= s (* S (* (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u)))) (<= b (* B (+ 1.0 u))) (>= b (* B (- 1.0 u)))))\n(define-fun over () Bool (> (- s b) (* 16.0 u s)))\n(assert (and (>= B 0.0) (>= S (+ B 0.000001))))\n(assert (not over))\n(check-sat)\n"
-    },
-    {
       "id": "S-12",
       "component": "covers",
       "claim": "The base ID of a form with at most one Shadow part and at most one XS part does not change when the engine takes the base ID again",
@@ -120,6 +99,20 @@
       "claim": "The reason \"below the stat product floor\" with one rule of the engine is the same as \"in the cup without the floor, and not in it with the floor\"",
       "kind": "proven",
       "smt": "(set-logic QF_UF)\n(declare-const unreleased Bool)(declare-const banned Bool)(declare-const duplicate Bool)(declare-const stats Bool)(declare-const shadow Bool)(declare-const filters Bool)(declare-const low Bool)(declare-const condition Bool)\n(define-fun others () Bool (or unreleased banned duplicate shadow filters))\n(define-fun open () Bool (not (or others low condition)))\n(define-fun listed () Bool (and open (not stats)))\n; the reasons before this one are not true\n(assert (not (or unreleased low banned duplicate shadow)))\n(assert (not (= (and open (not listed)) (and stats (not others) (not condition)))))\n(check-sat)\n"
+    },
+    {
+      "id": "S-18",
+      "component": "TeamRules::check",
+      "claim": "When no cost is below the floor, a full team of six is in the budget only if the engine lets each pick join",
+      "kind": "proven",
+      "smt": "(set-logic QF_LRA)\n(declare-const budget Real)(declare-const floor Real)\n(declare-const c1 Real)(declare-const c2 Real)(declare-const c3 Real)(declare-const c4 Real)(declare-const c5 Real)(declare-const c6 Real)\n(assert (>= floor 0.0))\n(assert (and (>= c1 floor) (>= c2 floor) (>= c3 floor) (>= c4 floor) (>= c5 floor) (>= c6 floor)))\n(define-fun picks () Bool (and (<= (+ c1 (* 5.0 floor)) budget) (<= (+ c1 c2 (* 4.0 floor)) budget) (<= (+ c1 c2 c3 (* 3.0 floor)) budget) (<= (+ c1 c2 c3 c4 (* 2.0 floor)) budget) (<= (+ c1 c2 c3 c4 c5 (* 1.0 floor)) budget) (<= (+ c1 c2 c3 c4 c5 c6 (* 0.0 floor)) budget)))\n(define-fun team () Bool (<= (+ c1 c2 c3 c4 c5 c6) budget))\n(assert (not (= picks team)))\n(check-sat)\n"
+    },
+    {
+      "id": "S-19",
+      "component": "TeamRules::check",
+      "claim": "With a cost below the floor, Studio permits a full team that the engine blocks at an earlier pick, because the engine keeps the floor points for each empty place",
+      "kind": "asymmetry",
+      "smt": "(set-logic QF_LRA)\n(declare-const budget Real)(declare-const floor Real)\n(declare-const c1 Real)(declare-const c2 Real)(declare-const c3 Real)(declare-const c4 Real)(declare-const c5 Real)(declare-const c6 Real)\n(assert (>= floor 0.0))\n(assert (and (>= c1 0.0) (>= c2 0.0) (>= c3 0.0) (>= c4 0.0) (>= c5 0.0) (>= c6 0.0)))\n(define-fun picks () Bool (and (<= (+ c1 (* 5.0 floor)) budget) (<= (+ c1 c2 (* 4.0 floor)) budget) (<= (+ c1 c2 c3 (* 3.0 floor)) budget) (<= (+ c1 c2 c3 c4 (* 2.0 floor)) budget) (<= (+ c1 c2 c3 c4 c5 (* 1.0 floor)) budget) (<= (+ c1 c2 c3 c4 c5 c6 (* 0.0 floor)) budget)))\n(define-fun team () Bool (<= (+ c1 c2 c3 c4 c5 c6) budget))\n(assert (and team (not picks)))\n(check-sat)\n(get-value (budget floor c1 c2 c3 c4 c5 c6))\n"
     }
   ]
 }

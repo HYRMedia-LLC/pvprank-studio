@@ -3,6 +3,7 @@ use super::{
     snapshot, team::Team, unique, validate_type,
 };
 use pvpoke_rust::pokemon::Pokemon;
+use pvpoke_rust::teamrules::{decimal_points, over_budget};
 use serde::{Deserialize, Serialize};
 use serde_json::Number;
 use std::collections::{HashMap, HashSet};
@@ -93,16 +94,6 @@ pub(super) fn fits(types: &[String], p: &Pokemon<'_>) -> bool {
     p.data.types.iter().any(has)
 }
 
-/// Whether a sum of costs is over the budget. A sum of decimal costs has a small rounding error.
-pub(super) fn over(points: f64, budget: f64) -> bool {
-    points - budget > 8.0 * f64::EPSILON * points
-}
-
-/// A sum of costs without its rounding error.
-pub(super) fn tidy(points: f64) -> f64 {
-    (points * 1e6).round() / 1e6
-}
-
 /// A member of a checked roster.
 #[derive(Debug, Serialize)]
 pub struct Member {
@@ -189,11 +180,11 @@ impl TeamRules {
         }
         let points: f64 = members.iter().map(|p| self.cost(gm, p)).sum();
         if let Some(PointValue(budget)) = self.budget
-            && over(points, budget)
+            && over_budget(points, budget)
         {
             violations.push(format!(
                 "The {label} costs {} points. The budget is {budget}.",
-                tidy(points)
+                decimal_points(points)
             ));
         }
         for limit in &self.limits {
@@ -334,7 +325,7 @@ pub fn check_roster(
                 points: rules.cost(gm, p),
             })
             .collect();
-        result.points = tidy(result.members.iter().map(|m| m.points).sum());
+        result.points = decimal_points(result.members.iter().map(|m| m.points).sum());
     }
 
     let before = violations.len();

@@ -2,11 +2,12 @@
 
 use super::conditions::{any, joined};
 use super::part::Apart;
-use super::roster::{self, over, tidy};
+use super::roster;
 use super::{
     Advanced, Draft, Filter, PointRule, PointValue, TeamRules, eligibility, eligible, points,
     snapshot,
 };
+use pvpoke_rust::teamrules::{decimal_points, over_budget};
 use std::collections::HashMap;
 
 /// The team that a set of rules applies to.
@@ -120,7 +121,7 @@ impl TeamRules {
     pub fn most(&self, cost: PointValue, size: u8) -> Option<u8> {
         let (budget, floor) = (self.budget?.value(), self.floor.unwrap_or_default().value());
         let sum = |n: u8| f64::from(n) * cost.value() + f64::from(size - n) * floor;
-        let fits = |n: &u8| !over(sum(*n), budget);
+        let fits = |n: &u8| !over_budget(sum(*n), budget);
         (0..=size).rev().find(fits)
     }
 
@@ -130,7 +131,7 @@ impl TeamRules {
         let floor = self.floor.unwrap_or_default().value();
         let most = f64::from(size) * costs.fold(floor, f64::max);
         self.budget
-            .is_some_and(|budget| !over(most, budget.value()))
+            .is_some_and(|budget| !over_budget(most, budget.value()))
     }
 }
 
@@ -249,10 +250,10 @@ fn survey_of(draft: &Draft, team: Team, ids: &[String]) -> Result<Survey, String
         let mut costs = distinct(&mut costs.into_iter());
         costs.sort_by(f64::total_cmp);
         let least: f64 = costs.iter().take(size).sum();
-        if over(least, budget.value()) {
+        if over_budget(least, budget.value()) {
             survey.problems.push(format!(
                 "The cheapest team of {size} costs {}. The budget is {}.",
-                tidy(least),
+                decimal_points(least),
                 points(budget)
             ));
         }

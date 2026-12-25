@@ -108,7 +108,7 @@ Keep credential handling in the operating system. Never include credentials in a
 Require a separate user action for every publish, replacement, or unpublish operation.
 
 The public build must work without a private repository or account.
-Changes to shared combat mechanics start in the public engine. Pin the reviewed revision in Studio.
+Changes to shared combat mechanics and to the shared parts of the team rules start in the public engine. Pin the reviewed revision in Studio.
 PvPRank runs a separate Rust service. The [rankings must be equal](SIMULATION.md#official-rankings) for the same inputs. The parity tests use its public files.
 Its private code, data, and credentials stay outside this repository.
 
