@@ -78,6 +78,48 @@
       "claim": "The tolerance refuses each team whose exact cost is 0.000001 or more over the budget",
       "kind": "proven",
       "smt": "(set-logic QF_NRA)\n(define-fun u () Real (/ 1.0 9007199254740992.0))\n(declare-const S Real)(declare-const B Real)(declare-const s Real)(declare-const b Real)\n(assert (and (>= S 0.0) (<= S 7000.0) (<= s (* S (* (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u) (+ 1.0 u)))) (>= s (* S (* (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u) (- 1.0 u)))) (<= b (* B (+ 1.0 u))) (>= b (* B (- 1.0 u)))))\n(define-fun over () Bool (> (- s b) (* 16.0 u s)))\n(assert (and (>= B 0.0) (>= S (+ B 0.000001))))\n(assert (not over))\n(check-sat)\n"
+    },
+    {
+      "id": "S-12",
+      "component": "covers",
+      "claim": "The base ID of a form with at most one Shadow part and at most one XS part does not change when the engine takes the base ID again",
+      "kind": "proven",
+      "smt": "(set-logic QF_LIA)\n(declare-const shadows Int)(declare-const xs Int)\n; the number of parts of each kind in an ID; the engine removes the first one of each kind\n(define-fun less ((n Int)) Int (ite (> n 0) (- n 1) 0))\n(assert (and (<= 0 shadows 1) (<= 0 xs 1)))\n(assert (not (and (= (less shadows) 0) (= (less xs) 0) (= (less (less shadows)) (less shadows)) (= (less (less xs)) (less xs)))))\n(check-sat)\n"
+    },
+    {
+      "id": "S-13",
+      "component": "covers",
+      "claim": "An ID with two Shadow parts keeps one of them. The game data has no such ID",
+      "kind": "asymmetry",
+      "smt": "(set-logic QF_S)\n(define-fun base ((x String)) String (str.replace (str.replace x \"_shadow\" \"\") \"_xs\" \"\"))\n(declare-const id String)\n(assert (= id \"muk_shadow_shadow\"))\n(assert (not (= (base (base id)) (base id))))\n(check-sat)\n(get-value (id (base id)))\n"
+    },
+    {
+      "id": "S-14",
+      "component": "paths",
+      "claim": "Two cups without a separator in the name never have the same ranking path at one CP limit",
+      "kind": "proven",
+      "smt": "(set-logic QF_S)\n(declare-const a String)(declare-const b String)\n(define-fun path ((cup String)) String (str.++ \"rankings/\" cup \"/overall/rankings-1500.json\"))\n(assert (and (not (str.contains a \"/\")) (not (str.contains b \"/\")) (<= (str.len a) 30) (<= (str.len b) 30)))\n(assert (and (distinct a b) (= (path a) (path b))))\n(check-sat)\n"
+    },
+    {
+      "id": "S-15",
+      "component": "paths",
+      "claim": "With a separator in the name, one path can come from two cups in two categories. Studio uses fixed cup names only",
+      "kind": "asymmetry",
+      "smt": "(set-logic QF_S)\n(declare-const cup String)(declare-const category String)\n(define-fun path ((cup String)(category String)) String (str.++ \"rankings/\" cup \"/\" category \"/rankings-1500.json\"))\n(assert (= (path cup category) (path \"all\" \"leads/overall\")))\n(assert (= category \"overall\"))\n(check-sat)\n(get-value (cup category))\n"
+    },
+    {
+      "id": "S-16",
+      "component": "explain",
+      "claim": "Each form outside the cup has a rule of the engine, the level cap or a condition as its reason, and a form in the cup has none",
+      "kind": "proven",
+      "smt": "(set-logic QF_UF)\n(declare-const unreleased Bool)(declare-const banned Bool)(declare-const duplicate Bool)(declare-const stats Bool)(declare-const shadow Bool)(declare-const filters Bool)(declare-const low Bool)(declare-const condition Bool)\n; the list: the checks of the engine, then the forms that Studio selects\n(define-fun listed () Bool (and (not unreleased) (not banned) (not duplicate) (not stats) (not shadow) (not filters) (not low) (not condition)))\n(define-fun reason () Bool (or unreleased low banned duplicate shadow stats filters condition))\n(assert (not (= listed (not reason))))\n(check-sat)\n"
+    },
+    {
+      "id": "S-17",
+      "component": "explain",
+      "claim": "The reason \"below the stat product floor\" with one rule of the engine is the same as \"in the cup without the floor, and not in it with the floor\"",
+      "kind": "proven",
+      "smt": "(set-logic QF_UF)\n(declare-const unreleased Bool)(declare-const banned Bool)(declare-const duplicate Bool)(declare-const stats Bool)(declare-const shadow Bool)(declare-const filters Bool)(declare-const low Bool)(declare-const condition Bool)\n(define-fun others () Bool (or unreleased banned duplicate shadow filters))\n(define-fun open () Bool (not (or others low condition)))\n(define-fun listed () Bool (and open (not stats)))\n; the reasons before this one are not true\n(assert (not (or unreleased low banned duplicate shadow)))\n(assert (not (= (and open (not listed)) (and stats (not others) (not condition)))))\n(check-sat)\n"
     }
   ]
 }
