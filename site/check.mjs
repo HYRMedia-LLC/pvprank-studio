@@ -69,6 +69,11 @@ try {
 
   await page.goto("/")
   await checkPage("/")
+  const notice = await page.getByRole("contentinfo").getByRole("paragraph").textContent()
+  for (const company of ["Niantic", "Scopely", "Nintendo", "Creatures", "GAME FREAK", "The Pokémon Company"]) {
+    assert(notice.includes(company), "The notice does not name " + company)
+  }
+  if (!live) assert(readFileSync("README.md", "utf8").includes(notice), "README.md has a different notice")
   for (const icon of await icons.all()) await icon.evaluate(link => {
     const image = new Image()
     image.src = link.href

@@ -221,4 +221,4 @@ Report a result that you can reproduce in [Issues](https://github.com/HYRMedia-L
 Studio uses the [MIT license](LICENSE). [PvPoke](https://github.com/pvpoke/pvpoke) and its contributors created the original battle simulator and ranking methods.
 The built-in game data has a [source record](data/SOURCE.json) and a [license notice](data/LICENSE-pvpoke.txt).
 The [ranking data](data/official) comes from the same PvPoke commit. A download uses the same sources. The [league lists](data/official/leagues.json) come from PvPRank and record each source page.
-Studio is an independent project. Pokémon and Pokémon GO belong to their respective owners.
+PvPRank Studio is an independent project. It has no affiliation with Niantic, Scopely, Nintendo, Creatures, GAME FREAK, or The Pokémon Company. Pokémon and Pokémon GO belong to their respective owners.
