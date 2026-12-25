@@ -3,6 +3,7 @@ use super::{
     Advanced, Conditions, Draft, Filter, Limit, PointRule, TeamRules, conditions::any,
     quick_add::SpeciesList, snapshot, team,
 };
+use pvpoke_rust::teamrules::{LIMIT_MEGA, LIMIT_RESTRICTED};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -115,7 +116,7 @@ impl Pool {
 const MEGA: &str = "Mega or Primal";
 
 /// The names that PvPRank keeps for its own limits. `maxMegas` is the limit `mega`.
-const TAKEN: [&str; 2] = ["mega", "restricted"];
+const TAKEN: [&str; 2] = [LIMIT_MEGA, LIMIT_RESTRICTED];
 
 /// The longest name of a team rule.
 const NAME: usize = 40;

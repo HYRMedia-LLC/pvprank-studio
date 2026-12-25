@@ -1,10 +1,11 @@
 //! Whether some Pokémon can be a part of a legal team.
 
-use super::roster::{fits, over};
+use super::roster::fits;
 use super::team::{Team, too_few};
 use super::{Draft, eligibility, snapshot};
 use pvpoke_rust::damage::Type;
 use pvpoke_rust::pokemon::Pokemon;
+use pvpoke_rust::teamrules::over_budget;
 use std::cell::RefCell;
 use std::collections::{BTreeSet, HashSet};
 use std::rc::Rc;
@@ -268,7 +269,7 @@ impl Rule {
                         open -= 1;
                     }
                 }
-                over(cost, *budget)
+                over_budget(cost, *budget)
             }
             Test::Species => used.len() < members.len(),
             Test::Types(types) => !types.fits(members, self.size),

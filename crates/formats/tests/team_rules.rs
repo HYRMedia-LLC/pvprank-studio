@@ -2,8 +2,9 @@
 
 mod support;
 
+use pvpoke_rust::teamrules::{Species, group_key, parse_json};
 use serde_json::{Value, json};
-use studio_formats::{Draft, Part, check_roster, eligible, team::problems};
+use studio_formats::{Draft, Part, check_roster, eligible, snapshot, team::problems};
 use support::{Random, check};
 
 const TYPES: [&str; 9] = [
@@ -181,4 +182,155 @@ fn the_check_of_a_team_agrees_with_whole_numbers_and_ignores_a_bad_selection() {
         assert!(both.violations.starts_with(&team.violations), "{both:?}");
         assert!(both.violations.len() > team.violations.len(), "{both:?}");
     });
+}
+
+/// Whether each Pokémon can join the team in order, with the check of the engine for one pick.
+fn joins(rules: &Value, ids: &[String]) -> bool {
+    let gm = snapshot().unwrap();
+    let cup = json!({"teamRules": rules}).to_string();
+    let rules = parse_json("mine", cup.as_bytes()).unwrap();
+    let mut team = vec![];
+    ids.iter().all(|id| {
+        let data = gm.pokemon_by_id(id).unwrap();
+        let pick = rules.entry(&Species {
+            id,
+            group: group_key(data.dex, "", "", id),
+            dex: data.dex,
+            types: data.types.iter().map(|t| t.as_str()).collect(),
+            tags: &data.tags,
+        });
+        let open = rules.check(&team, &pick, 6).is_none();
+        team.push(pick);
+        open
+    })
+}
+
+fn draft(roster: &Value) -> Draft {
+    Draft {
+        types: vec![],
+        megas: true,
+        advanced: serde_json::from_value(json!({"roster": roster})).unwrap(),
+        ..Draft::default()
+    }
+}
+
+/// Studio checks a full team and reports each broken rule. The engine checks one pick at a time. For the
+/// rules that both have, they permit the same teams.
+#[test]
+fn a_full_team_is_legal_when_each_pick_can_join_in_the_engine() {
+    let forms = [
+        "charizard",
+        "charizard_shadow",
+        "charizard_mega_x",
+        "gyarados",
+        "gyarados_mega",
+        "swampert",
+        "swampert_shadow",
+        "machamp_shadow",
+        "azumarill",
+        "skarmory",
+        "umbreon",
+        "medicham",
+    ];
+    let seen = std::cell::Cell::new([0; 2]);
+    check(400, |random| {
+        // The same group for Studio and for the engine.
+        let group = |random: &mut Random| {
+            let (ours, theirs, values) = match random.below(3) {
+                0 => ("type", "type", [0; 3].map(|_| TYPES[random.below(9)])),
+                1 => ("baseForm", "id", [0; 3].map(|_| forms[random.below(12)])),
+                _ => ("tag", "tag", ["shadow", "mega", "starter"]),
+            };
+            let values = &values[..1 + random.below(3)];
+            let any: Vec<_> = values.iter().map(|v| json!({ours: v})).collect();
+            let pool = json!([{"filterType": theirs, "values": values}]);
+            (json!({"or": any}), pool)
+        };
+        let megas = random.below(4);
+        let mut ours =
+            json!({"uniqueDex": true, "limits": [{"max": megas, "filter": {"tag": "mega"}}]});
+        let mut theirs = json!({"maxMegas": megas});
+        if random.below(2) == 0 {
+            let (filter, pool) = group(random);
+            let min = random.below(2);
+            let max = min + 1 + random.below(5);
+            let limit = json!({"min": min, "max": max, "filter": filter});
+            ours["limits"].as_array_mut().unwrap().push(limit);
+            theirs["limits"] = json!([{"name": "A", "min": min, "max": max, "pool": pool}]);
+        }
+        if random.below(2) == 0 {
+            // Tenths, and no cost below the floor.
+            let tenths = |n: usize| n as f64 / 10.0;
+            let floor = random.below(5);
+            let budget = tenths(6 * floor + 1 + random.below(60));
+            let floor_cost = tenths(floor);
+            let (mut points, mut costs) = (vec![], vec![]);
+            for _ in 0..3 {
+                let (filter, pool) = group(random);
+                let cost = tenths(floor + random.below(12));
+                points.push(json!({"cost": cost, "filter": filter}));
+                costs.push(json!({"points": cost, "pool": pool}));
+            }
+            ours["budget"] = json!(budget);
+            ours["floor"] = json!(floor_cost);
+            ours["points"] = json!(points);
+            theirs["points"] = json!({"budget": budget, "floor": floor_cost, "costs": costs});
+        }
+        if random.below(6) == 0 {
+            let types =
+                [0, 3].map(|at| [TYPES[at], TYPES[at + 1], TYPES[at + 2 + random.below(4)]]);
+            ours["factions"] = json!(types);
+            let pool = types.map(|t| json!({"pool": [{"filterType": "type", "values": t}]}));
+            theirs["factions"] = json!(pool);
+        }
+        if random.below(8) == 0 {
+            ours["noSharedTypes"] = json!(true);
+            theirs["uniqueTypes"] = json!(true);
+        }
+        let mut left = forms.to_vec();
+        // Most teams have no second form of a species.
+        if random.below(8) > 0 {
+            left.retain(|id| {
+                !["charizard", "charizard_shadow", "gyarados", "swampert"].contains(id)
+            });
+        }
+        let ids: Vec<String> = (0..6)
+            .map(|_| left.remove(random.below(left.len())).into())
+            .collect();
+        let result = check_roster(&draft(&ours), &ids, &[]).unwrap();
+        assert_eq!(
+            result.legal,
+            joins(&theirs, &ids),
+            "{ours} {theirs} {ids:?} {result:?}"
+        );
+        let mut count = seen.get();
+        count[usize::from(result.legal)] += 1;
+        seen.set(count);
+    });
+    let [illegal, legal] = seen.get();
+    assert!(illegal > 60 && legal > 60, "{illegal} {legal}");
+}
+
+/// The one intended difference. The engine keeps the floor points for each empty place, also when a later
+/// pick costs less. Studio adds the costs of the full team.
+#[test]
+fn a_cost_below_the_floor_counts_for_the_full_team_only() {
+    let ids = [
+        "medicham",
+        "azumarill",
+        "skarmory",
+        "umbreon",
+        "swampert",
+        "charizard",
+    ];
+    let ids = ids.map(String::from);
+    let free = &ids[1..];
+    let filters: Vec<_> = free.iter().map(|id| json!({"baseForm": id})).collect();
+    let ours = json!({"budget": 6, "floor": 2, "points": [{"cost": 0, "filter": {"or": filters}}]});
+    let pool = json!([{"filterType": "id", "values": free}]);
+    let theirs =
+        json!({"points": {"budget": 6, "floor": 2, "costs": [{"points": 0, "pool": pool}]}});
+    let result = check_roster(&draft(&ours), &ids, &[]).unwrap();
+    assert!(result.legal && result.points == 2.0, "{result:?}");
+    assert!(!joins(&theirs, &ids));
 }
