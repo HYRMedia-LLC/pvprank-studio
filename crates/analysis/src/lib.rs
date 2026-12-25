@@ -30,7 +30,7 @@ pub const METHOD: &str = "quick-v3";
 /// method does not change them. `quick-v2` had a ranking of its own and did not use the official
 /// moves. `quick-v1` measured the balance of every eligible form.
 pub const METHODS: &[&str] = &[METHOD, "quick-v2", "quick-v1"];
-pub const ENGINE: &str = "6a50ffb91168c33daf4f7db4ea772bc9aeb4cbee";
+pub const ENGINE: &str = "369a4173c629874beffb80dcdde0340f83ae30c5";
 /// Engine pins that this version opens. A revision keeps only rules, so an older pin does not change
 /// them. `7c1e1e33` and the pins before it select other moves for the Megas of a custom cup. Each
 /// other matchup is the same. Compare results before adding a pin.
