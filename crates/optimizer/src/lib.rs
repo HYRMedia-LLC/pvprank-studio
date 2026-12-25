@@ -683,6 +683,38 @@ mod tests {
         optimize_with_report(draft, &Options::default()).unwrap()
     }
 
+    /// The battles of a search for `draft`, and its first state.
+    fn start(draft: &Draft, options: &Options) -> (Pool, State) {
+        let inside = eligible(draft).unwrap();
+        let original = dex(inside.iter()).unwrap().into_iter().collect();
+        let balance = Balance::assess(0.0, 0.0, None);
+        let pool = Pool::new(draft, options, &inside, original, balance).unwrap();
+        let state = State {
+            draft: draft.clone(),
+            field: pool.battles.field(&inside).unwrap(),
+            balance,
+            retained: 0,
+            id: String::new(),
+            edits: vec![],
+            actions: vec![],
+        };
+        (pool, state)
+    }
+
+    /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
+    #[test]
+    #[ignore = "a benchmark"]
+    fn benchmark() {
+        let (pool, state) = start(&nightfall(), &Options::default());
+        let time = |_| {
+            let start = std::time::Instant::now();
+            assert!(!pool.edits(0, &state).is_empty());
+            start.elapsed().as_secs_f64() * 1e3
+        };
+        let time = (0..200).map(time).fold(f64::INFINITY, f64::min);
+        println!("bench optimizer_edits {time:.6}");
+    }
+
     #[test]
     fn only_the_excess_above_each_goal_counts() {
         let exact = Balance::assess(0.45, 0.50, Some(0.04));

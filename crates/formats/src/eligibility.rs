@@ -290,3 +290,41 @@ pub fn explain(draft: &Draft, id: &str) -> Result<Explanation, String> {
         reasons,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{built_in, quick_add::SpeciesList};
+
+    /// Prints the best time of some runs. Run it with `--release` and `--ignored --nocapture`.
+    #[test]
+    #[ignore = "a benchmark"]
+    fn benchmark() {
+        let time = |name: &str, runs: usize, work: &dyn Fn()| {
+            let time = |_| {
+                let start = std::time::Instant::now();
+                work();
+                start.elapsed().as_secs_f64() * 1e3
+            };
+            let time = (0..runs).map(time).fold(f64::INFINITY, f64::min);
+            println!("bench {name} {time:.6}");
+        };
+        let ids: Vec<_> = built_in()
+            .gm
+            .pokemon
+            .iter()
+            .map(|p| &p.species_id)
+            .collect();
+        let cup = crate::official_draft(&built_in().gm, "gymbreakers").unwrap();
+        assert!(cup.advanced.as_ref().unwrap().stat_product_floor);
+        time("eligibility_reasons", 20, &|| {
+            for id in ids.iter().step_by(40) {
+                assert!(!explain(&cup, id).unwrap().reasons.is_empty());
+            }
+        });
+        let ids: Vec<_> = ids.into_iter().cloned().collect();
+        time("base_id_lookup", 60, &|| {
+            assert!(SpeciesList::Bans.missing(&cup, &ids).len() < ids.len());
+        });
+    }
+}
