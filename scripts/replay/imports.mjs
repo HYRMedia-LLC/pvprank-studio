@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync, writeFileSync } from "node:fs"
 import { join, resolve } from "node:path"
 import {
-  awaitField, cli, click, home, render, type
+  awaitField, cli, click, home, read, render
 } from "./harness.mjs"
 
 export function imports() {
@@ -31,6 +31,16 @@ export function imports() {
   }
   preview.has("Nightfall Cup", "Open local copy", "Willpower Cup", "Pokémon with a low stat product for the league cannot enter.",
     "Ghost picks: 1 to 3. Ghost.", "The team can cost 8 points.", "2.5 points: Machamp and its Shadow.", "Each other Pokémon costs 1 point.")
+  // PvPRank keeps two limit names for its own rules. Studio refuses the file and gives the message of the CLI.
+  const kept = join(home, "kept-name.json")
+  const file = read(format)
+  file.rules.teamRules.limits[0].name = "mega"
+  writeFileSync(kept, JSON.stringify(file))
+  const why = 'PvPRank keeps the limit name "mega" for its own rules. Give the limit another name.'
+  assert.throws(() => cli(["import-pvprank", kept]), { stderr: why + "\n" })
+  const refused = render("import-kept-name", [...choosePvprank, { t: 2.7, type: "file-dialog", path: kept }], 3.5, compact)
+  refused.has("Import failed. " + why)
+  assert(!refused.element("open-pvprank"))
   const copyView = render("local-copy", [
     click(0.4, "import-rules"), click(0.9, "import-file"), { t: 1.3, type: "file-dialog", path: format },
     click(2.2, "open-pvprank"), awaitField(2.8, 160)

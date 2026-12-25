@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import {
-  awaitField, checkRankings, cli, click, home, render, type
+  awaitField, checkRankings, cli, click, home, read, render, type
 } from "./harness.mjs"
 
 export function openCup() {
@@ -17,6 +17,26 @@ export function openCup() {
   ], 9.7)
   checkRankings(full, unrestricted)
   full.has("75  /  924")
+}
+
+// Each other league shows the ranks of the CLI. The lists of the league are the published lists of PvPRank.
+export function leagues() {
+  const { draft } = cli(["analyze", "examples/willpower.json"])
+  const published = read("data/official/leagues.json")
+  for (const name of ["500", "2500", "10000", "mega-1500", "mega-2500", "mega-10000"]) {
+    const cp = Number(name.replace("mega-", "")), megas = name.startsWith("mega-")
+    const { report } = cli(["analyze", "-"], JSON.stringify({ ...draft, name: "Untitled cup", cp, megas, types: [], bans: [] }))
+    // The 500 CP list of PvPRank is Little Cup, which has rules of its own. An open cup at 500 CP is not that cup.
+    if (cp > 500) {
+      const { top } = published.find(league => league.cp === cp && league.megas === megas)
+      assert.deepEqual(report.rankings.overall.slice(0, top.length).map(entry => entry.id), top)
+    }
+    const size = cp === 1500 ? 1510 : cp === 500 ? report.rows.length : 1560
+    checkRankings(render("league-" + name, [
+      click(1.6, "history"), click(2, "new"), click(2.4, "league-" + cp), click(2.8, "create-format"), awaitField(3, size),
+      ...(megas ? [click(3.4, "megas"), click(3.8, "run"), awaitField(4.2, report.rows.length)] : [])
+    ], 5), report)
+  }
 }
 
 export function leagueBan() {

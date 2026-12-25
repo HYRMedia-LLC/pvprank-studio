@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import {
-  cli, click, render, type
+  cli, click, press, render, type
 } from "./harness.mjs"
 
 export function publish() {
@@ -22,6 +22,19 @@ export function publish() {
   ], 2.3, { fresh: true })
   blocked.has("PvPRank cannot hold this cup", "PvPRank cannot hold rules for the selected three. Psychic: at least 1.")
   assert(!blocked.element("connect-discord"))
+  // A limit with a name that PvPRank keeps stops the publication before the connection. Another name permits it.
+  const limit = name => [
+    click(1.5, "edit-team"), click(2, "limit-add"), click(2.4, "team-search"), type(2.6, "steel"), press(3.2, "Enter"),
+    { t: 3.6, type: "move", key: "team-name", wait_s: 30 }, click(4.2, "team-name"), type(4.4, name),
+    click(5.6, "tabs/segment6")
+  ]
+  const kept = render("publish-kept-name", [...limit("restricted"), { t: 6, type: "move", key: "blocked-rulesheet", wait_s: 90 }], 6.6)
+  kept.has("restricted: at most 1", "PvPRank cannot hold this cup",
+    'PvPRank keeps the limit name "restricted" for its own rules. Give the limit another name.')
+  assert(!kept.element("connect-discord") && !kept.element("adopt"))
+  const free = render("publish-free-name", [...limit("restricted picks"), { t: 6, type: "move", key: "adopt", wait_s: 90 }], 6.6)
+  free.has("restricted picks: at most 1", "Apply team rules", "Sign in with Discord")
+  assert(!free.element("blocked-rulesheet"))
   const prepared = render("prepare", [
     click(1.6, "tabs/segment6"), click(2.2, "adopt"), click(3.6, "save-for-publish")
   ], 4.6, { theme: "dark" })
