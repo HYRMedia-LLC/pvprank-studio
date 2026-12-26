@@ -318,7 +318,7 @@ mod tests {
             draft: draft.clone(),
         });
         let p = &mut s.publication;
-        p.staged = Some("1".into());
+        p.staged = s.saved.clone();
         p.remote = Remote::Review {
             account: "Editor".into(),
             format_id: "fmt_test".into(),
@@ -352,7 +352,7 @@ mod tests {
         ));
         s.remote_action(PublishAction::Status);
         assert!(s.publication.busy);
-        assert_eq!(s.publication.staged.as_deref(), Some("1"));
+        assert_eq!(s.publication.staged, s.saved);
     }
 
     #[test]

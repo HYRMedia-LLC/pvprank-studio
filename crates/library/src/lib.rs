@@ -190,7 +190,7 @@ impl Library {
     }
 
     /// Whether the history has the revision `saved` with the same rules.
-    fn has(&self, saved: &Saved) -> Result<bool, String> {
+    pub fn has(&self, saved: &Saved) -> Result<bool, String> {
         Ok(self.find_draft(&saved.id)?.as_ref() == Some(&saved.draft))
     }
 

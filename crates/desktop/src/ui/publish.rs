@@ -209,7 +209,7 @@ pub fn publish(v: &V, run: &Run) -> El {
                 heading(
                     k,
                     match &p.staged {
-                        Some(staged) => format!("Published revision #{staged}"),
+                        Some(staged) => format!("Published revision #{}", staged.id),
                         None => "Published revision".into(),
                     },
                 ),
@@ -235,10 +235,11 @@ pub fn publish(v: &V, run: &Run) -> El {
         out.push(center().children(row));
     }
     if let Some(staged) = &p.staged
-        && (!current || app.saved.as_ref().is_none_or(|s| s.id != *staged))
+        && (!current || app.saved.as_ref().is_none_or(|s| s != staged))
     {
         out.push(text(format!(
-            "Reopen revision #{staged} to continue. Disconnect to prepare another format."
+            "Reopen revision #{} to continue. Disconnect to prepare another format.",
+            staged.id
         )));
     }
     if matches!(remote, Remote::Ranking { .. }) {
