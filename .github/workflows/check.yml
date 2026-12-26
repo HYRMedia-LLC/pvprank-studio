@@ -11,10 +11,12 @@ permissions:
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+# A release has the commit of a push to main, which already passed each job. Only the public downloads are new, so a release runs only `site`.
 jobs:
   # The groups of one system together select each test one time: names with `a_re` or `a_ban`, the other names with `a_`, and all other names.
   # macOS has two groups, because GitHub runs only five macOS jobs at the same time.
   verify:
+    if: github.event_name != 'release'
     name: Test ${{ matrix.os }} (${{ matrix.tests }})
     runs-on: ${{ matrix.os }}
     strategy:
@@ -49,6 +51,7 @@ jobs:
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: cargo test --locked --workspace -- ${{ matrix.tests }}
   replay:
+    if: github.event_name != 'release'
     name: Replay ${{ matrix.shard }} of 3
     runs-on: macos-15
     strategy:
@@ -122,7 +125,7 @@ jobs:
   # The main ruleset requires this job. It fails unless every other job passes.
   passed:
     name: Studio checks passed
-    if: always()
+    if: always() && github.event_name != 'release'
     needs: [verify, replay, guides, site]
     runs-on: ubuntu-24.04
     permissions:
