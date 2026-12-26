@@ -301,11 +301,14 @@ fn summary(draft: &Draft, r: &Report) -> serde_json::Value {
         "cycleExposure":r.cycle_exposure,"cycleCount":r.cycle_count,"highestPressure":r.threats[0]})
 }
 
+fn source() -> serde_json::Value {
+    json!({"engine":ENGINE,"dataSha256":data().sha256,"method":METHOD})
+}
+
 fn run(command: Operation) -> Result<(), String> {
     if command.uses_game_data() {
         update_data();
     }
-    let source = json!({"engine":ENGINE,"dataSha256":data().sha256,"method":METHOD});
     match command {
         Operation::Data => {
             let data = data();
@@ -327,7 +330,7 @@ fn run(command: Operation) -> Result<(), String> {
                 report: Report,
             }
             write(&Output {
-                source,
+                source: source(),
                 draft,
                 report,
             })
@@ -340,7 +343,7 @@ fn run(command: Operation) -> Result<(), String> {
             let changes = studio_analysis::compare(&left, &right);
             let rules = studio_formats::changes(&a, &b);
             write(
-                &json!({"source":source,"original":summary(&a,&left),"revised":summary(&b,&right),"rules":rules,"changes":changes}),
+                &json!({"source":source(),"original":summary(&a,&left),"revised":summary(&b,&right),"rules":rules,"changes":changes}),
             )
         }
         Operation::Optimize {
@@ -357,7 +360,7 @@ fn run(command: Operation) -> Result<(), String> {
             };
             let (report, search) = optimize_with_report(&draft, &options)?;
             write(
-                &json!({"source":source,"draft":draft,"balance":report.balance,
+                &json!({"source":source(),"draft":draft,"balance":report.balance,
                 "trials":search.trials,"stop":search.stop,"problem":search.problem,"improved":search.improved,
                 "tested":search.tested,"editLimit":search.edit_limit,
                 "originalSpecies":search.original_species,
@@ -367,7 +370,7 @@ fn run(command: Operation) -> Result<(), String> {
         Operation::Shields { file } => {
             let draft = draft(&file)?;
             let balances = studio_analysis::shield_balances(&draft)?;
-            write(&json!({"source":source,"draft":draft,"balances":balances}))
+            write(&json!({"source":source(),"draft":draft,"balances":balances}))
         }
         Operation::Core { file, names, top } => {
             let draft = draft(&file)?;
@@ -403,7 +406,7 @@ fn run(command: Operation) -> Result<(), String> {
                 .map(|p| json!({"id":rows[p.form].id,"open":ids(&p.open)}))
                 .collect();
             write(
-                &json!({"source":source,"draft":draft,"core":ids(&core),"opponents":results,
+                &json!({"source":source(),"draft":draft,"core":ids(&core),"opponents":results,
                 "open":ids(&open),"brokenRule":rules.broken(&core),"partners":partners}),
             )
         }
@@ -508,15 +511,11 @@ fn run(command: Operation) -> Result<(), String> {
             write(&Library::open()?.save(&draft(&file)?, parent.as_deref())?)
         }
         Operation::History { id } => {
-            let revisions = Library::open()?.history()?;
+            let library = Library::open()?;
             if let Some(id) = id {
-                let revision = revisions
-                    .iter()
-                    .find(|r| r.id == id)
-                    .ok_or_else(|| format!("Unknown revision {id}."))?;
-                write(&revision.draft)
+                write(&library.draft_by_id(&id)?)
             } else {
-                write(&revisions)
+                write(&library.history()?)
             }
         }
         Operation::Delete { id } => {
