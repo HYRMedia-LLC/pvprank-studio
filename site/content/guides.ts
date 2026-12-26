@@ -337,7 +337,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Review the public result",
-        text: "PvPRank chooses its own moves and battle settings. Studio blocks publication during an active ranking run or if the eligible forms differ. If the remote draft changes, review it again.",
+        text: "PvPRank chooses its own moves and battle settings. Studio blocks publication during an active ranking run or if the eligible forms differ. If the remote draft or the game data changes, select **Refresh status** and review it again.",
         steps: [
           "Check the rank and move changes. If your local run used the ranking data of a league or an official cup, Studio shows no changes, because PvPRank ranks a published format as a custom format. Review any eligible forms below the Leads cutoff. Select **Preview official rankings** to inspect the official result.",
           "Enter a **Public URL ending**. Select **Review publication**. Check the account, revision, ranking set, and URL.",

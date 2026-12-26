@@ -209,6 +209,22 @@ impl Studio {
         self.review_changed();
     }
 
+    /// A review compares the eligible forms of the old data. The next status compares them again.
+    pub(super) fn forget_review(&mut self) {
+        let p = &mut self.publication;
+        if let Remote::Review {
+            account, format_id, ..
+        } = &p.remote
+        {
+            p.remote = Remote::Draft {
+                account: account.clone(),
+                format_id: format_id.clone(),
+                message: "The game data changed. Refresh the status to review the official rankings again."
+                    .into(),
+            };
+        }
+    }
+
     fn publish_failed(&mut self, message: String) {
         let p = &mut self.publication;
         p.busy = false;

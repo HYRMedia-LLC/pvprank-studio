@@ -171,6 +171,7 @@ impl Studio {
         self.condition_counts = None;
         self.counting = None;
         self.team.forget_surveys();
+        self.forget_review();
         self.go_search = None;
         self.result = None;
         if self.screen == Screen::Setup {
@@ -306,6 +307,52 @@ mod tests {
         assert!(s.baseline().is_none());
         s.undo();
         assert_eq!(s.draft(), Draft::default());
+    }
+
+    #[test]
+    fn new_data_requires_a_new_review_before_publication() {
+        let mut s = with_cup();
+        let draft = s.draft();
+        s.saved = Some(Saved {
+            id: "1".into(),
+            draft: draft.clone(),
+        });
+        let p = &mut s.publication;
+        p.staged = Some("1".into());
+        p.remote = Remote::Review {
+            account: "Editor".into(),
+            format_id: "fmt_test".into(),
+            set_id: "set_test".into(),
+            snapshot: "fixture".into(),
+            eligible: vec![],
+            rankings: vec![],
+        };
+        s.data_replaced();
+        // The new ranking and the new rule check make the revision ready again.
+        let report = Arc::new(studio_analysis::analyze(&draft).unwrap());
+        s.ranked(s.version, report, None);
+        s.publication.asking = Some(s.version);
+        let proposal = Proposal {
+            changes: false,
+            draft,
+            notes: vec![],
+            added: vec![],
+            slug: None,
+        };
+        s.proposed(s.version, Ok(Ok(proposal)));
+        assert!(s.ready_to_publish());
+        s.confirm_publish(true);
+        s.remote_action(PublishAction::Publish);
+        assert!(!s.publication.busy);
+        // The status of the same private format gives the new review.
+        assert!(matches!(
+            &s.publication.remote,
+            Remote::Draft { account, format_id, .. }
+                if account == "Editor" && format_id == "fmt_test"
+        ));
+        s.remote_action(PublishAction::Status);
+        assert!(s.publication.busy);
+        assert_eq!(s.publication.staged.as_deref(), Some("1"));
     }
 
     #[test]
