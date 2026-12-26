@@ -282,7 +282,10 @@ impl Studio {
             self.past.remove(others[0]);
         }
         self.past.push(step);
-        self.future.clear();
+        // Redo ends here, so Undo opens its unsaved formats after all the older steps.
+        let mut left = std::mem::take(&mut self.future);
+        left.retain(|step| self.left_work(step).is_some());
+        self.past.splice(0..0, left.into_iter().rev());
     }
 
     /// An edit of the rule pane.
@@ -454,13 +457,11 @@ impl Studio {
     }
 
     pub fn redo(&mut self) {
-        let Some(target) = self.future.first().cloned() else {
-            return;
-        };
-        if self.saving || self.sheet_open() {
+        if self.future.is_empty() || self.saving || self.sheet_open() {
             return;
         }
-        let rest = self.future[1..].to_vec();
+        let mut rest = std::mem::take(&mut self.future);
+        let target = rest.remove(0);
         self.change(target.editor, target.project.is_some());
         if let Some(project) = target.project {
             self.saved = project;
@@ -1058,6 +1059,38 @@ mod tests {
         }
         assert_eq!(s.past.len(), 101);
         assert_eq!(s.work()[0].draft, cup("First"));
+    }
+
+    #[test]
+    fn an_edit_after_undo_keeps_the_unsaved_formats_that_redo_opened() {
+        let mut s = studio();
+        for name in ["A", "B", "C"] {
+            s.open_format(cup(name), None);
+        }
+        s.undo();
+        s.undo();
+        s.redo();
+        s.undo();
+        let mut editor = s.editor.clone();
+        editor.draft.shields = 0;
+        s.edit_rules(editor.clone());
+        let names =
+            |s: &Studio| -> Vec<String> { s.work().into_iter().map(|w| w.draft.name).collect() };
+        assert_eq!(names(&s), ["C", "B", "A"]);
+        assert!(s.future.is_empty());
+
+        // Undo reverses the edit, then opens the other formats.
+        s.undo();
+        assert_eq!(s.draft(), cup("A"));
+        s.undo();
+        assert_eq!(s.draft(), cup("B"));
+        s.undo();
+        assert_eq!(s.draft(), cup("C"));
+        for _ in 0..3 {
+            s.redo();
+        }
+        assert_eq!(s.draft(), inputs(&editor));
+        assert_eq!(names(&s), ["C", "B", "A"]);
     }
 
     #[test]
