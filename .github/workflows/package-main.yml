@@ -1,0 +1,11 @@
+name: Package main
+# A release branch can read the build cache of main, but not the cache of an older release branch. This run fills the cache of main.
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.lock, '**/Cargo.toml', rust-toolchain.toml, .cargo/**, .github/workflows/binaries.yml, .github/workflows/package-main.yml]
+permissions:
+  contents: read
+jobs:
+  package:
+    uses: ./.github/workflows/binaries.yml
