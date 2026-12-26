@@ -314,8 +314,10 @@ export function createRelease(io) {
     if (absent.length) refuse("The release notes have no link for " + absent.join(", "))
   }
 
+  const checkoutCommit = async () => (await io.git(["rev-parse", "HEAD"])).trim()
+
   async function facts() {
-    const head = (await io.git(["rev-parse", "HEAD"])).trim()
+    const head = await checkoutCommit()
     const [tagged, release] = await Promise.all([tagCommit(), publicRelease()])
     const commit = tagged ?? head
     await checkVersion(commit)
@@ -370,12 +372,17 @@ export function createRelease(io) {
   /** Does each step that is not done. Gives the name of the step that needs a flag, or null. */
   async function run(/** @type {{ flags?: string[], notes?: string | undefined, dryRun?: boolean | undefined }} */ { flags = [], notes, dryRun = false } = {}) {
     const start = await facts()
+    // The steps before a move checked the packages against another commit.
+    const checkMove = head => {
+      if (head !== start.head) refuse(`The checkout moved from ${short(start.head)} to ${short(head)} during the release. Run the script again to check each step for one commit.`)
+    }
     // The version is already public. Other files need a new version.
     const other = start.tagged ? await checkoutProblem(start) : null
     if (other && !dryRun) refuse(other)
     if (other) io.log("Note: " + other)
     for (const step of steps) {
       let now = await facts()
+      checkMove(now.head)
       const before = await step.state(now)
       if (before.done && !(step.repeat && !dryRun)) {
         io.log(`done     ${step.name}: ${before.detail}`)
@@ -392,8 +399,12 @@ export function createRelease(io) {
       if (absent.length) refuse(absent.map(([name, use]) => `Set ${name} to ${use}.`).join(" "))
       const problem = step.checkout ? await checkoutProblem(now) : null
       if (problem) refuse(problem)
-      for (const action of step.actions(now, before, { notes })) await execute(action)
+      for (const action of step.actions(now, before, { notes })) {
+        checkMove(await checkoutCommit())
+        await execute(action)
+      }
       now = await facts()
+      checkMove(now.head)
       const after = await step.state(now)
       if (!after.done) refuse(`Step ${step.name} did not give the expected result. ${after.detail}`)
       io.log(`done     ${step.name}: ${after.detail}`)
