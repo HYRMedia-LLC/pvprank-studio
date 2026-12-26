@@ -168,15 +168,41 @@ impl Library {
 
     /// Saves rules on the game data in use. The parent can use other game data.
     pub fn save(&self, draft: &Draft, parent: Option<&str>) -> Result<String, String> {
+        let tx = self.0.unchecked_transaction().map_err(error)?;
+        let id = Self::insert(&tx, draft, parent)?;
+        tx.commit().map_err(error)?;
+        Ok(id)
+    }
+
+    /// Saves the edits of the revision `from`. SQLite can give the ID of a deleted revision to
+    /// another one, so the stored rules must also agree.
+    pub fn save_edits(&self, draft: &Draft, from: &Saved) -> Result<String, String> {
+        let tx = self.0.unchecked_transaction().map_err(error)?;
+        if !self.has(from)? {
+            return Err(format!(
+                "Revision {} is no longer in the history. Save the edits as a new project.",
+                from.id
+            ));
+        }
+        let id = Self::insert(&tx, draft, Some(&from.id))?;
+        tx.commit().map_err(error)?;
+        Ok(id)
+    }
+
+    /// Whether the history has the revision `saved` with the same rules.
+    fn has(&self, saved: &Saved) -> Result<bool, String> {
+        Ok(self.find_draft(&saved.id)?.as_ref() == Some(&saved.draft))
+    }
+
+    fn insert(tx: &Transaction<'_>, draft: &Draft, parent: Option<&str>) -> Result<String, String> {
         let data = data();
         setup(&data.gm, draft)?;
         let json = serde_json::to_string(draft).map_err(error)?;
         let parent = parent.map(parse_id).transpose()?;
-        let tx = self.0.unchecked_transaction().map_err(error)?;
         if let Some(id) = parent {
-            project::check_capacity(&tx, id)?;
+            project::check_capacity(tx, id)?;
         }
-        keep_snapshot(&tx, data)?;
+        keep_snapshot(tx, data)?;
         let saved = tx
             .execute(
                 "INSERT INTO revision(parent,draft,digest,engine,method)
@@ -189,9 +215,7 @@ impl Library {
         if saved == 0 {
             return Err("Select an existing parent revision.".into());
         }
-        let id = tx.last_insert_rowid();
-        tx.commit().map_err(error)?;
-        Ok(id.to_string())
+        Ok(tx.last_insert_rowid().to_string())
     }
 
     pub fn record_publication(&self, id: &str, receipt: &Publication) -> Result<(), String> {
@@ -225,17 +249,23 @@ impl Library {
     }
 
     pub fn draft_by_id(&self, id: &str) -> Result<Draft, String> {
-        let unknown = || format!("Unknown revision {id}.");
-        let id = parse_id(id).map_err(|_| unknown())?;
-        let json: String = self
+        self.find_draft(id)?
+            .ok_or_else(|| format!("Unknown revision {id}."))
+    }
+
+    fn find_draft(&self, id: &str) -> Result<Option<Draft>, String> {
+        let Ok(id) = parse_id(id) else {
+            return Ok(None);
+        };
+        let json: Option<String> = self
             .0
             .query_row("SELECT draft FROM revision WHERE id = ?1", [id], |row| {
                 row.get(0)
             })
             .optional()
-            .map_err(error)?
-            .ok_or_else(unknown)?;
-        serde_json::from_str(&json).map_err(error)
+            .map_err(error)?;
+        json.map(|json| serde_json::from_str(&json).map_err(error))
+            .transpose()
     }
 
     pub fn history(&self) -> Result<Vec<Revision>, String> {
@@ -311,6 +341,33 @@ mod tests {
         assert_eq!(rows[0].parent.as_ref(), Some(&parent));
         assert_eq!(rows[0].draft.shields, 2);
     }
+    #[test]
+    fn edits_continue_only_the_revision_that_they_started_from() {
+        let db = Library::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        let draft = Draft::default();
+        let saved = Saved {
+            id: db.save(&draft, None).unwrap(),
+            draft: draft.clone(),
+        };
+        let edited = Draft {
+            shields: 0,
+            ..draft.clone()
+        };
+        let child = db.save_edits(&edited, &saved).unwrap();
+        assert_eq!(db.history().unwrap()[0].parent.as_ref(), Some(&saved.id));
+
+        // SQLite gives the ID of the deleted project to the next one.
+        db.delete_project(&child).unwrap();
+        assert!(db.save_edits(&edited, &saved).is_err());
+        let other = Draft {
+            name: "Another cup".into(),
+            ..draft
+        };
+        assert_eq!(db.save(&other, None).unwrap(), saved.id);
+        assert!(db.save_edits(&edited, &saved).is_err());
+        assert_eq!(db.history().unwrap().len(), 1);
+    }
+
     #[test]
     fn publication_links_stay_local_and_do_not_follow_a_copy() {
         let db = Library::prepare(Connection::open_in_memory().unwrap()).unwrap();

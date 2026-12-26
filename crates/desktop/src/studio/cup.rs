@@ -478,15 +478,17 @@ impl Studio {
         self.saving = true;
         self.save_error.clear();
         let draft = self.draft();
-        let parent = if as_new {
-            None
-        } else {
-            self.saved.as_ref().map(|s| s.id.clone())
-        };
+        let from = self.saved.clone().filter(|_| !as_new);
         self.spawn(
             {
                 let draft = draft.clone();
-                move || Revisions::open()?.save(&draft, parent.as_deref())
+                move || {
+                    let library = Revisions::open()?;
+                    match from {
+                        Some(from) => library.save_edits(&draft, &from),
+                        None => library.save(&draft, None),
+                    }
+                }
             },
             move |s, id, _| {
                 s.saving = false;
