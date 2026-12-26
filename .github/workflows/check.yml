@@ -12,12 +12,99 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
+  # The groups of one system together select each test one time: names with `a_re` or `a_ban`, the other names with `a_`, and all other names.
+  # macOS has two groups, because GitHub runs only five macOS jobs at the same time.
   verify:
+    name: Test ${{ matrix.os }} (${{ matrix.tests }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, windows-2025]
+        os: [ubuntu-24.04, windows-2025]
+        tests: [a_re a_ban, a_ --skip a_re --skip a_ban, --skip a_]
+        include:
+          - { os: macos-15, tests: a_ }
+          - { os: macos-15, tests: --skip a_ }
+    env:
+      LINT: ${{ matrix.tests == '--skip a_' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libvulkan1 mesa-vulkan-drivers libfontconfig1
+      - run: rustup show
+      # Only the job that also runs Clippy has all build files, so only that job saves the cache. Pull requests read the cache of main.
+      # The cache key does not include the build profiles. After a change to a profile in Cargo.toml, change the shared key.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: test
+          save-if: ${{ env.LINT == 'true' && github.ref == 'refs/heads/main' }}
+      - if: env.LINT == 'true'
+        run: cargo fmt --all --check
+      - if: env.LINT == 'true'
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - run: cargo test --locked --workspace -- ${{ matrix.tests }}
+  replay:
+    name: Replay ${{ matrix.shard }} of 3
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: rustup show
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          shared-key: replay
+          save-if: ${{ matrix.shard == 1 && github.ref == 'refs/heads/main' }}
+      - name: Test the native application and CLI
+        env:
+          STUDIO_PROOF: ${{ runner.temp }}/studio-proof
+        run: npm test -- --shard ${{ matrix.shard }}/3
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: studio-proof-${{ matrix.shard }}
+          path: ${{ runner.temp }}/studio-proof
+          if-no-files-found: error
+          retention-days: 30
+  guides:
+    name: Compare the guides with the replay
+    needs: replay
+    runs-on: ubuntu-24.04
+    env:
+      STUDIO_PROOF: ${{ github.workspace }}/dist/proof
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: studio-proof-*
+          path: dist/shards
+      - name: Join the files of the replay jobs
+        run: |
+          repeated="$(find dist/shards -type f -printf '%f\n' | sort | uniq -d)"
+          test -z "$repeated" || { echo "Two scene groups made the same file: $repeated"; exit 1; }
+          mkdir -p "$STUDIO_PROOF"
+          find dist/shards -type f -exec mv -t "$STUDIO_PROOF" {} +
+      - run: node site/fixtures.mjs
+  site:
+    name: Check the public guides
+    # The layout checks need the system fonts of macOS.
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -26,35 +113,28 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install Linux build dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libvulkan1 mesa-vulkan-drivers libfontconfig1
-      - run: rustup show
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - run: npm ci
       - run: npm run check
-      - run: cargo fmt --all --check
-      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
-      - run: cargo test --locked --workspace
-      - name: Test the native application, CLI, and public guides
-        if: runner.os == 'macOS'
-        env:
-          STUDIO_PROOF: ${{ runner.temp }}/studio-proof
+      - run: npx playwright install chromium --only-shell
+      - env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: |
-          npm test
-          node site/fixtures.mjs
-          npx playwright install chromium --only-shell
-          npm run site:check -- ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && '--release' || '' }}
-  # The main ruleset requires this job. It fails unless every platform passes.
+        run: npm run site:check -- ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && '--release' || '' }}
+  # The main ruleset requires this job. It fails unless every other job passes.
   passed:
     name: Studio checks passed
     if: always()
-    needs: verify
+    needs: [verify, replay, guides, site]
     runs-on: ubuntu-24.04
+    permissions:
+      actions: read
     steps:
       - env:
-          RESULT: ${{ needs.verify.result }}
-        run: test "$RESULT" = success
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: test "$RESULTS" = "success success success success"
+      # GitHub gives a matrix the result "success" when no runner took one of its jobs, so also read the result of each job.
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+            --jq '.jobs[] | select(.name != "Studio checks passed") | "\(.conclusion) \(.name)"' | tee jobs.txt
+          test "$(grep -c '^success ' jobs.txt)" = 13

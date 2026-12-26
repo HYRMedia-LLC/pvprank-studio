@@ -27,6 +27,7 @@ The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune app
 Its [scene groups](scripts/replay/groups.mjs) are independent. Each group makes its own test profile, and some groups run together.
 Use `npm test -- --list` to see the groups and `npm test -- league-ban ban` to run only the groups that you name.
 Set `STUDIO_JOBS` to change the number of groups that run together. Run all groups before you open a pull request.
+GitHub divides the groups between three macOS jobs with `--shard`, for example `npm test -- --shard 1/3`. The three parts together run each group one time.
 On a new profile, it checks that Studio shows the league list before it starts a ranking.
 It creates a cup with 501 eligible forms. It opens examples, local revisions, copies, and imports directly.
 It checks keyboard selection for bans, removal, exceptions, and the saved appearance.
@@ -84,7 +85,7 @@ Use the [verification skill](.agents/skills/verify/SKILL.md) and its [feature ma
 After a change to a label, a workflow, or a result, check each affected guide.
 Run the native replay with a new `STUDIO_PROOF` directory. Keep the evidence outside the public site.
 
-The macOS check runs the native replay and `node site/fixtures.mjs`. It checks the tutorial results,
+The pull request checks run the native replay on macOS, and then `node site/fixtures.mjs` on its files. This checks the tutorial results,
 the displayed rankings, and the engine and data identities. It checks names in bold against the replay
 and the app source. Review any instruction that depends on a remote account separately.
 
