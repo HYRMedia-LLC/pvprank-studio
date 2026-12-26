@@ -27,6 +27,10 @@ opt-level = 3
 [profile.dev.package.studio-analysis]
 opt-level = 2
 
+# The engine calls libm for each damage value. Without this, a ranking test used 94 s of CPU time and not 60 s.
+[profile.dev.package.libm]
+opt-level = 3
+
 [profile.test.package.pvpoke-rust]
 opt-level = 3
 
