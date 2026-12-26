@@ -20,10 +20,10 @@ export function openCup() {
 }
 
 // Each other league shows the ranks of the CLI. The lists of the league are the published lists of PvPRank.
-export function leagues() {
+const eachLeague = names => () => {
   const { draft } = cli(["analyze", "examples/willpower.json"])
   const published = read("data/official/leagues.json")
-  for (const name of ["500", "2500", "10000", "mega-1500", "mega-2500", "mega-10000"]) {
+  for (const name of names) {
     const cp = Number(name.replace("mega-", "")), megas = name.startsWith("mega-")
     const { report } = cli(["analyze", "-"], JSON.stringify({ ...draft, name: "Untitled cup", cp, megas, types: [], bans: [] }))
     // The 500 CP list of PvPRank is Little Cup, which has rules of its own. An open cup at 500 CP is not that cup.
@@ -38,6 +38,8 @@ export function leagues() {
     ], 5), report)
   }
 }
+export const leagues = eachLeague(["500", "2500", "10000"])
+export const megaLeagues = eachLeague(["mega-1500", "mega-2500", "mega-10000"])
 
 export function leagueBan() {
   const { draft } = cli(["analyze", "examples/willpower.json"])

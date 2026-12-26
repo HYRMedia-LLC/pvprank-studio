@@ -1,5 +1,6 @@
 // Drives the real desktop app and CLI. Each scene group makes the state that it needs in its own home folder.
-// Usage: npm test [-- [--list] [group ...]]
+// Usage: npm test [-- [--list] [--shard <number>/<total>] [group ...]]
+// --shard runs one part of the groups. The parts together run each group one time.
 // STUDIO_PROOF keeps the event files, element trees and images. STUDIO_JOBS sets the number of groups that run together.
 import assert from "node:assert/strict"
 import { execFileSync, fork } from "node:child_process"
@@ -7,11 +8,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { availableParallelism, tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { parseArgs } from "node:util"
 import { groups } from "./replay/groups.mjs"
 
-const args = process.argv.slice(2)
+const { values, positionals: args } = parseArgs({
+  allowPositionals: true, options: { list: { type: "boolean" }, shard: { type: "string", default: "1/1" } }
+})
 const names = Object.keys(groups)
-if (args.includes("--list")) {
+if (values.list) {
   console.log(names.join("\n"))
   process.exit()
 }
@@ -20,6 +24,8 @@ if (unknown.length) {
   console.error(`Unknown scene group: ${unknown.join(", ")}. The groups are: ${names.join(", ")}.`)
   process.exit(2)
 }
+const [, shard, shards] = (values.shard.match(/^(\d+)\/(\d+)$/) ?? []).map(Number)
+assert(shard && shards && shard <= shards, "Write --shard as a number and a total, for example 1/3.")
 // A scene mostly waits for its own clock, but a small runner draws slowly. Two groups together are safe there.
 const jobs = Number(process.env.STUDIO_JOBS || (availableParallelism() <= 4 ? 2 : 6))
 assert(Number.isInteger(jobs) && jobs > 0, "STUDIO_JOBS must be a whole number of 1 or more.")
@@ -63,7 +69,7 @@ const runGroup = name => new Promise(done => {
   })
 })
 
-const queue = names.filter(name => !args.length || args.includes(name))
+const queue = names.filter(name => !args.length || args.includes(name)).filter((_, i) => i % shards === shard - 1)
 const total = queue.length
 await Promise.all(Array.from({ length: jobs }, async () => {
   for (let name = queue.shift(); name; name = queue.shift()) await runGroup(name)

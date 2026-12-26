@@ -18,7 +18,7 @@ Select **New format**, a league, and **Create format**. For a Mega league, turn 
 
 Preconditions: The doctor check passes. The replay uses the built-in game data.
 
-- Run `npm test -- creation leagues open-cup league-ban`. Each league scene must show the ranks and the scores of the CLI. The first 100 forms of each league, except 500 CP, must have the order in `data/official/leagues.json`.
+- Run `npm test -- creation leagues mega-leagues open-cup league-ban`. Each league scene must show the ranks and the scores of the CLI. The first 100 forms of each league, except 500 CP, must have the order in `data/official/leagues.json`.
 - Check the list under **Choose a league** in `launch.png`. Its first league must be **Little Cup**, 500 CP. `launch` is a scene of the group `creation`.
 - Check the line above the search in `league-mega-10000.png`. It must show **Official Mega Master League ranking**.
 - Run `.agents/skills/verify/scripts/cli-proof.mjs`. It checks that each league has all seven lists, and that `quick-add --top 3` bans the first three forms of the published list.
