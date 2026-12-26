@@ -178,18 +178,19 @@ impl Studio {
         self.has_cup && self.is_work(&self.draft(), self.saved.as_ref())
     }
 
+    /// The unsaved format that `step` opens again, if it opens one.
+    fn left_work(&self, step: &UndoStep) -> Option<Work> {
+        let saved = step.project.clone()?;
+        let draft = inputs(&step.editor);
+        self.is_work(&draft, saved.as_ref())
+            .then_some(Work { draft, saved })
+    }
+
     /// The open format after each unsaved format that Undo or Redo can still open. Empty when
     /// all work is saved.
     fn work(&self) -> Vec<Work> {
         let steps = self.past.iter().chain(self.future.iter().rev());
-        let mut work: Vec<Work> = steps
-            .filter_map(|step| {
-                let saved = step.project.clone()?;
-                let draft = inputs(&step.editor);
-                self.is_work(&draft, saved.as_ref())
-                    .then_some(Work { draft, saved })
-            })
-            .collect();
+        let mut work: Vec<Work> = steps.filter_map(|step| self.left_work(step)).collect();
         if !work.is_empty() || self.unsaved_changes() {
             work.push(Work {
                 draft: self.draft(),
@@ -273,10 +274,12 @@ impl Studio {
     pub fn change(&mut self, editor: Editor, cross_project: bool) {
         let step = self.undo_step(cross_project);
         self.invalidate(editor);
-        if self.past.len() > 99 {
-            // A step that returns to another format stays: it can hold unsaved work.
-            let oldest = self.past.iter().position(|step| step.project.is_none());
-            self.past.remove(oldest.unwrap_or_default());
+        // A step with an unsaved format stays: no other place has that work.
+        let others: Vec<usize> = (0..self.past.len())
+            .filter(|&i| self.left_work(&self.past[i]).is_none())
+            .collect();
+        if others.len() > 99 {
+            self.past.remove(others[0]);
         }
         self.past.push(step);
         self.future.clear();
@@ -1026,6 +1029,33 @@ mod tests {
         let mut s = studio();
         s.open_format(cup("Second"), Some("2".into()));
         assert!(s.work().is_empty());
+    }
+
+    #[test]
+    fn an_edit_keeps_each_unsaved_format_and_the_undo_limit_of_the_edits() {
+        let mut s = studio();
+        for i in 0..=100 {
+            s.open_format(cup(&format!("Cup {i}")), None);
+        }
+        for i in 0..120 {
+            let mut editor = s.editor.clone();
+            editor.draft.shields = i % 3;
+            s.edit_rules(editor);
+        }
+        let names: Vec<String> = s.work().into_iter().map(|w| w.draft.name).collect();
+        let opened: Vec<String> = (0..=100).map(|i| format!("Cup {i}")).collect();
+        assert_eq!(names, opened);
+        let edits = s.past.iter().filter(|step| step.project.is_none());
+        assert_eq!(edits.count(), 100);
+
+        // A saved format has no work to lose, so its step counts as an edit.
+        let mut s = studio();
+        s.open_format(cup("First"), None);
+        for i in 0..=120 {
+            s.open_format(cup("Saved"), Some(i.to_string()));
+        }
+        assert_eq!(s.past.len(), 101);
+        assert_eq!(s.work()[0].draft, cup("First"));
     }
 
     #[test]
