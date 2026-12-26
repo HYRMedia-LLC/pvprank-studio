@@ -224,6 +224,20 @@ impl Library {
             .transpose()
     }
 
+    pub fn draft_by_id(&self, id: &str) -> Result<Draft, String> {
+        let unknown = || format!("Unknown revision {id}.");
+        let id = parse_id(id).map_err(|_| unknown())?;
+        let json: String = self
+            .0
+            .query_row("SELECT draft FROM revision WHERE id = ?1", [id], |row| {
+                row.get(0)
+            })
+            .optional()
+            .map_err(error)?
+            .ok_or_else(unknown)?;
+        serde_json::from_str(&json).map_err(error)
+    }
+
     pub fn history(&self) -> Result<Vec<Revision>, String> {
         let mut stmt = self.0.prepare(
             "SELECT id,parent,draft,created,digest,engine,method FROM revision ORDER BY id DESC",
@@ -262,6 +276,22 @@ fn parse_id(id: &str) -> Result<i64, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_draft_lookup_decodes_only_the_requested_revision() {
+        let db = Library::prepare(Connection::open_in_memory().unwrap()).unwrap();
+        let draft = Draft::default();
+        let parent = db.save(&draft, None).unwrap();
+        let child = db.save(&draft, Some(&parent)).unwrap();
+        db.0.execute("UPDATE revision SET draft = '{' WHERE id = ?1", [&child])
+            .unwrap();
+
+        assert_eq!(db.draft_by_id(&parent).unwrap(), draft);
+        let error = db.draft_by_id(&child).unwrap_err();
+        assert!(error.starts_with("Cannot access local revisions."));
+        assert_eq!(error, db.history().unwrap_err());
+    }
+
     #[test]
     fn a_branch_preserves_its_parent_and_rejects_invalid_edits() {
         let db = Library::prepare(Connection::open_in_memory().unwrap()).unwrap();

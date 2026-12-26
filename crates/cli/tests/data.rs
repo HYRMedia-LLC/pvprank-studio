@@ -65,6 +65,35 @@ fn offline_commands_use_the_built_in_data_without_a_request() {
 }
 
 #[test]
+fn history_returns_one_draft_only_for_an_exact_revision_id() {
+    let cli = Cli::new("history-by-id");
+    let run = |args: &[&str]| {
+        cli.command(args)
+            .env("PVPRANK_STUDIO_OFFLINE", "1")
+            .output()
+            .unwrap()
+    };
+    let charm = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/charm.json");
+    assert_eq!(json(run(&["save", WILLPOWER])), "1");
+    assert_eq!(json(run(&["save", charm, "--parent", "1"])), "2");
+    let history = json(run(&["history"]));
+    assert_eq!(history[0]["parent"], "1");
+    assert_eq!(history[1]["id"], "1");
+    assert_eq!(json(run(&["history", "1"])), history[1]["draft"]);
+    assert_eq!(json(run(&["history", "2"])), history[0]["draft"]);
+    for id in ["0", "01", "+1", " 1", "1.0", "3", "9223372036854775808"] {
+        let result = run(&["history", id]);
+        assert_eq!(result.status.code(), Some(1));
+        assert!(result.stdout.is_empty());
+        assert_eq!(
+            result.stderr,
+            format!("Unknown revision {id}.\n").as_bytes()
+        );
+    }
+    cli.assert_no_request();
+}
+
+#[test]
 fn a_command_that_uses_no_game_data_makes_no_request() {
     let cli = Cli::new("history");
     let mut command = cli.command(&["history"]);
