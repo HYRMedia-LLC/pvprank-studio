@@ -17,7 +17,8 @@ cargo test --locked --workspace
 npm test
 ```
 
-`npm run check` finds type errors in the site and in all scripts. It also runs the [release tests](scripts/release/steps.test.mjs) with local files.
+`npm run check` finds type errors in the site and in all scripts. It also runs the [release tests](scripts/release/steps.test.mjs) and the
+[replay test](scripts/replay/run.test.mjs) with local files.
 
 The native test and the package test set `PVPRANK_STUDIO_OFFLINE=1`. Studio then makes no data request and uses the built-in copy,
 so the results do not change with the data of PvPRank. The [CLI test](crates/cli/tests/data.rs) checks this setting.
