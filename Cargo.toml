@@ -5,7 +5,7 @@ members = ["crates/*"]
 [workspace.package]
 edition = "2024"
 license = "MIT"
-version = "0.3.15"
+version = "0.3.16"
 publish = false
 
 [workspace.dependencies]
@@ -14,7 +14,7 @@ studio-formats = { path = "crates/formats" }
 studio-exchange = { path = "crates/exchange" }
 studio-optimizer = { path = "crates/optimizer" }
 studio-library = { path = "crates/library" }
-pvpoke-rust = { git = "https://github.com/HYRMedia-LLC/pvpoke-rust", rev = "eb44cf5e7bf0badfcb459b90072674bc3a13a8b6" }
+pvpoke-rust = { git = "https://github.com/HYRMedia-LLC/pvpoke-rust", rev = "99f476e8049d67db436f603823831f5c975e3332" }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 

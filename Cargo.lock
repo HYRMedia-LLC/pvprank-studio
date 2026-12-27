@@ -2797,7 +2797,7 @@ dependencies = [
 [[package]]
 name = "pvpoke-rust"
 version = "0.1.0"
-source = "git+https://github.com/HYRMedia-LLC/pvpoke-rust?rev=eb44cf5e7bf0badfcb459b90072674bc3a13a8b6#eb44cf5e7bf0badfcb459b90072674bc3a13a8b6"
+source = "git+https://github.com/HYRMedia-LLC/pvpoke-rust?rev=99f476e8049d67db436f603823831f5c975e3332#99f476e8049d67db436f603823831f5c975e3332"
 dependencies = [
  "libm",
  "serde",
@@ -3705,7 +3705,7 @@ checksum = "7da8b5736845d9f2fcb837ea5d9e2628564b3b043a70948a3f0b778838c5fb4f"
 
 [[package]]
 name = "studio-analysis"
-version = "0.3.15"
+version = "0.3.16"
 dependencies = [
  "pvpoke-rust",
  "serde",
@@ -3715,7 +3715,7 @@ dependencies = [
 
 [[package]]
 name = "studio-cli"
-version = "0.3.15"
+version = "0.3.16"
 dependencies = [
  "clap",
  "serde",
@@ -3729,7 +3729,7 @@ dependencies = [
 
 [[package]]
 name = "studio-desktop"
-version = "0.3.15"
+version = "0.3.16"
 dependencies = [
  "hex",
  "ring",
@@ -3752,7 +3752,7 @@ dependencies = [
 
 [[package]]
 name = "studio-exchange"
-version = "0.3.15"
+version = "0.3.16"
 dependencies = [
  "getrandom 0.4.4",
  "hex",
@@ -3766,7 +3766,7 @@ dependencies = [
 
 [[package]]
 name = "studio-formats"
-version = "0.3.15"
+version = "0.3.16"
 dependencies = [
  "pvpoke-rust",
  "serde",
@@ -3776,7 +3776,7 @@ dependencies = [
 
 [[package]]
 name = "studio-library"
-version = "0.3.15"
+version = "0.3.16"
 dependencies = [
  "directories",
  "pvpoke-rust",
@@ -3790,7 +3790,7 @@ dependencies = [
 
 [[package]]
 name = "studio-optimizer"
-version = "0.3.15"
+version = "0.3.16"
 dependencies = [
  "serde",
  "serde_json",

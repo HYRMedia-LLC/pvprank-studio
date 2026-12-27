@@ -1,0 +1,39 @@
+name: Live PvPRank check
+# Installed copies read these pages, and PvPRank can change without a change in this repository.
+on:
+  schedule:
+    - cron: '43 13 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read:
+    name: Read PvPRank with the released CLI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Download the newest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          tag="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[0].tagName')"
+          gh release download "$tag" --pattern '*-linux-x64-cli.tar.gz' --output cli.tar.gz
+          mkdir cli
+          tar -xzf cli.tar.gz -C cli
+      - name: Read the game data, the public list and one format
+        run: |
+          check() {
+            # The CLI exits with 0 when it cannot update the game data, and gives the reason on stderr.
+            cli/pvprank-studio data 2> errors.txt || return 1
+            test ! -s errors.txt || return 1
+            slug="$(cli/pvprank-studio published | jq -er '.[0].slug')" || return 1
+            cli/pvprank-studio import-pvprank --published "$slug" | jq -e .cp
+          }
+          for wait in 60 120 0; do
+            check && exit 0
+            cat errors.txt
+            sleep "$wait"
+          done
+          echo "::error::The newest release cannot read PvPRank. Correct PvPRank, or release a Studio that reads the new pages."
+          exit 1

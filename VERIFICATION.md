@@ -104,8 +104,8 @@ run `npm run site:deploy` with access to the Cloudflare zone. Then run `node sit
 
 ## A. Reproduce a format change
 
-The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/eb44cf5e7bf0badfcb459b90072674bc3a13a8b6)
-and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/eb44cf5e7bf0badfcb459b90072674bc3a13a8b6/data/SOURCE.json).
+The following reference uses [the public engine](https://github.com/HYRMedia-LLC/pvpoke-rust/tree/99f476e8049d67db436f603823831f5c975e3332)
+and its [game master source](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/99f476e8049d67db436f603823831f5c975e3332/data/SOURCE.json).
 The engine ranks the cup with the [custom format method](SIMULATION.md#official-rankings) of PvPRank.
 These results describe a controlled simulation. They do not predict tournament use.
 
