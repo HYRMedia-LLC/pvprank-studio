@@ -433,22 +433,22 @@ mod tests {
     }
 
     #[test]
-    fn two_processes_can_save_branches_at_the_same_time() {
+    fn a_save_waits_for_the_change_of_another_process() {
         let folder = tempfile::tempdir().unwrap();
         let path = folder.path().join("studio.sqlite3");
         let open = || Library::prepare(Connection::open(&path).unwrap()).unwrap();
-        let root = open().save(&Draft::default(), None).unwrap();
+        let other = open();
+        let root = other.save(&Draft::default(), None).unwrap();
+        let change = Transaction::new_unchecked(&other.0, TransactionBehavior::Immediate).unwrap();
         std::thread::scope(|scope| {
-            for _ in 0..4 {
-                scope.spawn(|| {
-                    let db = open();
-                    for _ in 0..10 {
-                        db.save(&Draft::default(), Some(&root)).unwrap();
-                    }
-                });
-            }
+            let save = scope.spawn(|| open().save(&Draft::default(), Some(&root)));
+            // The save starts during the change. If it reads first, neither of the two can end.
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            Library::insert(&change, &Draft::default(), Some(&root)).unwrap();
+            change.commit().unwrap();
+            save.join().unwrap().unwrap();
         });
-        assert_eq!(open().history().unwrap().len(), 41);
+        assert_eq!(other.history().unwrap().len(), 3);
     }
 
     #[test]
