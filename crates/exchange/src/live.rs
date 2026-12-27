@@ -373,8 +373,8 @@ mod tests {
         assert_eq!(data.sha256, built_in().sha256);
         assert_eq!(data.official_cups, built_in().official_cups);
         assert!(data.ranks.as_ref().unwrap().same);
-        // 11 cups with two files each, and the game master. The league lists did not change.
-        assert_eq!(web.requests.lock().unwrap().len(), 23);
+        // 10 cups with two files each, and the game master. The league lists did not change.
+        assert_eq!(web.requests.lock().unwrap().len(), 21);
 
         let again = Fake::new(NEW);
         assert!(follow(&again, &data).unwrap().is_none());
@@ -425,9 +425,9 @@ mod tests {
     #[test]
     fn a_removed_cup_is_left_out_and_a_missing_league_keeps_the_old_data() {
         let mut web = Fake::new(NEXT);
-        web.missing = vec!["/mountain/"];
+        web.missing = vec!["/gymbreakers/"];
         let data = follow(&web, built_in()).unwrap().unwrap();
-        assert_eq!(data.official_cups, ["gymbreakers", "euic2027"]);
+        assert_eq!(data.official_cups, ["euic2027"]);
 
         web.missing = vec!["rankings/mega/overall/rankings-2500"];
         let error = follow(&web, built_in()).err().unwrap();
@@ -488,8 +488,8 @@ mod tests {
 
         let same = copy(&built_in().commit, &[], &[]).unwrap();
         assert!(same.source.contains(&built_in().commit));
-        let removed = copy(NEW, &[NEW, NEW], &["/mountain/"]).unwrap();
-        assert_eq!(removed.files.len(), 20);
+        let removed = copy(NEW, &[NEW, NEW], &["/gymbreakers/"]).unwrap();
+        assert_eq!(removed.files.len(), 18);
         assert!(copy(NEW, &[NEW, NEW], &["/little/"]).is_err());
         let error = copy(NEW, &[NEW, NEXT], &[]).unwrap_err();
         assert!(error.contains("Try again"), "{error}");
@@ -601,7 +601,7 @@ mod tests {
         ));
         let time = |_| {
             let start = std::time::Instant::now();
-            assert_eq!(files(&web, NEW).unwrap().1.len(), 22);
+            assert_eq!(files(&web, NEW).unwrap().1.len(), 20);
             start.elapsed().as_secs_f64() * 1e3
         };
         let time = (0..40).map(time).fold(f64::INFINITY, f64::min);

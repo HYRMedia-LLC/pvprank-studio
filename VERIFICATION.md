@@ -43,7 +43,7 @@ It compares a cell of the matchup grid with the CLI matrix, and the open opponen
 It checks that the partners obey a team limit, also after a run that ends on another tab.
 It stops a second search during a run and checks that completed trials remain available.
 It checks that the optimizer stops without edits when Gymbreakers meets all three targets.
-The [parity tests](crates/analysis/tests/parity.rs) calculate ten rankings that PvPRank publishes. Each of the 70 files must be equal byte for byte.
+The [parity tests](crates/analysis/tests/parity.rs) calculate nine rankings that PvPRank publishes. Each of the 63 files must be equal byte for byte.
 The [team rule test](crates/formats/tests/team_rules.rs) compares the messages and the core advice with each possible team of small random cups.
 It also compares the check of a full team with the check of each pick in the engine, for the rules that both have.
 The [target tests](crates/analysis/src/targets.rs) check the range limits before rounding.
@@ -213,7 +213,7 @@ The script cannot do these steps:
 
 1. On a branch `release/v<version>`, change the version in `Cargo.toml`, `package.json`, `package-lock.json`, `README.md` and `PROJECTS.md`.
    Edit the JSON files by hand, because `npm version` changes their format. Then run `cargo update --workspace`.
-2. If the CLI output or a control changed, update [the package test](scripts/test-package.mjs). Pull request checks do not run it.
+2. If the CLI output or a control changed, update [the package test](scripts/test-package.mjs). The pull request checks run it on the macOS release build, without an installer.
 3. Push the branch, open the pull request, and wait for [Native binaries](.github/workflows/binaries.yml). Then run the script.
 4. Write the release notes from the text of the previous release. Include the known limits, for example the unsigned Windows packages.
 5. Merge the pull request and check out the merged commit. Run the script with `--publish --notes <file>` as an admin. Nobody can move or delete the tag.

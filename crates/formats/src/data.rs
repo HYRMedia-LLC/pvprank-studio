@@ -20,7 +20,7 @@ static LEAGUES: &str = include_str!("../../../data/official/leagues.json");
 pub static PVPOKE_LICENSE: &str = include_str!("../../../data/LICENSE-pvpoke.txt");
 
 /// PvPoke cups that Studio offers with their official rankings, while PvPoke has them.
-pub const OFFICIAL_CUPS: [&str; 3] = ["mountain", "gymbreakers", "euic2027"];
+pub const OFFICIAL_CUPS: [&str; 2] = ["gymbreakers", "euic2027"];
 
 /// The lists of the seven leagues, and the open list at 500 CP.
 pub const LEAGUE_LISTS: [(&str, i32); 8] = [
@@ -263,7 +263,7 @@ fn built_in_files() -> BTreeMap<String, String> {
     files!(
         "all" "500", "little" "500", "all" "1500", "all" "2500", "all" "10000",
         "mega" "1500", "mega" "2500", "mega" "10000",
-        "mountain" "1500", "gymbreakers" "1500", "euic2027" "1500",
+        "gymbreakers" "1500", "euic2027" "1500",
     )
     .map(|(path, text)| (path.into(), text.into()))
     .into()

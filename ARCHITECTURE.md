@@ -21,6 +21,10 @@ This document specifies the 1.0 design. The [roadmap](ROADMAP.md) identifies the
 Each row describes a responsibility. Introduce a package when the first caller needs it.
 Both clients call the same Rust operations. Keep scoring, legality, and battle calculations out of the view.
 
+The check of a full team stays in `crates/formats`, although the engine has `teamrules`. The engine check answers for one pick and gives
+the first broken rule. Studio reports each broken rule of the full team, and it reads conditions that the engine pools cannot hold.
+The [team rule test](crates/formats/tests/team_rules.rs) compares the two checks on random teams, so a changed rule in one of them fails.
+
 ## Public website
 
 The build renders one HTML file per route in `dist/site`. Cloudflare Workers serves the files at

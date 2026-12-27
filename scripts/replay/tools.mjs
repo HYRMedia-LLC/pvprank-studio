@@ -11,7 +11,7 @@ export function tools() {
     click(1.6, "history"), click(2, "library-tabs/segment3"), click(2.4, "show-search"), click(2.9, "copy-search")
   ], 3.4).has("Copied the search. Paste it in the search field of Pokémon GO.")
   assert.match(run(bin("pvprank-studio"), ["export", "rulesheet", advanced]), /Level limit 40/)
-  assert.equal(cli(["community", "mountain"]).name, "Mountain Cup")
+  assert.equal(cli(["community", "gymbreakers"]).name, "Gymbreakers Invitational Season 7")
   const eligibility = render("explanation", [
     click(1.6, "rule-tools"), click(2, "form-id"), type(2.2, "Shadow Gardevoir"), click(2.8, "explain")
   ], 3.6)

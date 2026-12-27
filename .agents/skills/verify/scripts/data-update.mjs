@@ -66,13 +66,13 @@ process.stdout.write(readFileSync(${JSON.stringify(join(root, "bundle.json"))}))
   assert.equal(text(ranking), good)
 
   // PvPoke removes a cup some time after its season. The script names its files and keeps them.
-  const kept = Object.fromEntries(Object.entries(files).filter(([path]) => !path.includes("/mountain/")))
+  const kept = Object.fromEntries(Object.entries(files).filter(([path]) => !path.includes("/gymbreakers/")))
   download({ ...bundle, files: kept })
   const removed = update("A removed cup")
   assert.equal(removed.status, 1)
   for (const kind of ["rankings", "overrides"]) {
-    assert(removed.stderr.includes(`PvPoke removed official/${kind}/mountain-1500.json.`), removed.stderr)
-    assert(existsSync(data(`official/${kind}/mountain-1500.json`)))
+    assert(removed.stderr.includes(`PvPoke removed official/${kind}/gymbreakers-1500.json.`), removed.stderr)
+    assert(existsSync(data(`official/${kind}/gymbreakers-1500.json`)))
   }
 
   const calls = readFileSync(join(root, "cargo.log"), "utf8").trim().split("\n")

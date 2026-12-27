@@ -43,8 +43,7 @@ export function ban() {
     click(1.5, "species-search"), type(1.7, "annihilape"), click(2.4, "species-add-annihilape"), click(2.8, "run"), awaitField(3.1, 332)
   ]
   const left = render("left", [
-    ...banned, click(4, "shields/segment0"), click(4.3, "run"),
-    { t: 4.6, type: "move", key: "run", wait_s: 30 }, click(6, "tabs/segment4"), click(6.6, "row-annihilape")
+    ...banned, click(4, "shields/segment0"), click(4.3, "tabs/segment4"), ...rerun(4.7), click(6.6, "row-annihilape")
   ], 7.4)
   left.has("Banned: Annihilape and its Shadow", "229 of 333 wins at 1 shield  ·  26 hard losses")
   assert.deepEqual(left.row("annihilape").slice(-3), ["2", "·", "Left"])

@@ -34,12 +34,11 @@ Keep separate results for each symmetric scenario. Do not use a lead rank as an 
 
 Studio ranks a cup with the method of [PvPRank](https://pvprank.win/rankings). The two sites must give the same order,
 scores and moves for the same rules and game data. Studio must not show a ranking of its own.
-The [parity tests](crates/analysis/tests/parity.rs) calculate ten public PvPRank rankings. They compare the SHA-256 digest
+The [parity tests](crates/analysis/tests/parity.rs) calculate nine public PvPRank rankings. They compare the SHA-256 digest
 of all seven files of each ranking: Overall, Leads, Closers, Switches, Chargers, Attackers and Consistency.
 
 - **Engine rules.** PvPRank differs from PvPoke in two rules. Each cup includes the duplicate Swalot form `swalotm`.
-  At CP 2500, Aegislash changes to a Blade Form at `(level + 1) / 2`. Studio selects `Rules::PvPRank` in the engine.
-  PvPRank publishes CP 2500 lists only at level cap 50. For other level caps, the Blade Form level is an inference.
+  Aegislash Blade Form and Minior Meteor Form keep the level of the other form, at each CP limit and level cap. Studio selects `Rules::PvPRank` in the engine.
 - **League and official cup.** The rules match an open league, a Mega league or an official cup of the game data.
   Studio starts from the PvPoke ranking and moveset overrides of that cup.
 - **Custom format.** Studio starts from the PvPoke ranking of the open league, as PvPRank does. It has no hand-set

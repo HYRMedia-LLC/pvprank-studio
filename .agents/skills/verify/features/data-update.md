@@ -18,7 +18,7 @@ Run `node scripts/update-official.mjs --check`, or without `--check` to write. A
 Preconditions: The first two steps make no network request.
 
 - Run `.agents/skills/verify/scripts/data-update.mjs`. Check `data-update.log`: no change gives exit code 0. `--check` gives exit code 1 for a stale file and does not write it. The update restores its bytes. A removed cup gives exit code 1 and the names of its two files.
-- Run `cargo test --locked -p studio-exchange --lib live::`. `the_built_in_copy_has_the_files_of_the_shipped_download` gives the download a game master with a byte-order mark, then a source without Mountain Cup.
+- Run `cargo test --locked -p studio-exchange --lib live::`. `the_built_in_copy_has_the_files_of_the_shipped_download` gives the download a game master with a byte-order mark, then a source without Gymbreakers.
 - For the real download, make a disposable checkout. The script has no option for another directory. This step reads public files from PvPRank and PvPoke.
 
 ```sh
