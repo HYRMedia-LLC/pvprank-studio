@@ -278,8 +278,11 @@ fn deleting_a_format_removes_its_whole_tree_and_keeps_other_formats() {
         set_id: "set_local".into(),
         snapshot: "fixture-data".into(),
     };
-    db.record_publication(&leaf, &receipt).unwrap();
-    db.record_publication(&other, &receipt).unwrap();
+    for id in [&leaf, &other] {
+        let (id, draft) = (id.clone(), db.draft_by_id(id).unwrap());
+        db.record_publication(&crate::Saved { id, draft }, &receipt)
+            .unwrap();
+    }
 
     assert_eq!(db.delete_project(&branch).unwrap(), 3);
     let rows = db.history().unwrap();

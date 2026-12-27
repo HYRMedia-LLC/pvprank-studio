@@ -39,7 +39,7 @@ pub fn request(saved: Option<Saved>, action: Action) -> Result<State, String> {
         ..
     } = &state
     {
-        let id = &saved.as_ref().ok_or("Select the published revision.")?.id;
+        let saved = saved.as_ref().ok_or("Select the published revision.")?;
         let receipt = studio_library::Publication {
             format_id: format_id.clone(),
             slug: slug.clone(),
@@ -48,7 +48,7 @@ pub fn request(saved: Option<Saved>, action: Action) -> Result<State, String> {
             snapshot: snapshot.clone(),
         };
         Library::open()
-            .and_then(|db| db.record_publication(id, &receipt))
+            .and_then(|db| db.record_publication(saved, &receipt))
             .map_err(|e| {
                 format!("Published at https://pvprank.win/f/{slug}. Cannot save the link. {e}")
             })?;

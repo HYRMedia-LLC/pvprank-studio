@@ -178,15 +178,20 @@ impl Library {
     /// another one, so the stored rules must also agree.
     pub fn save_edits(&self, draft: &Draft, from: &Saved) -> Result<String, String> {
         let tx = self.0.unchecked_transaction().map_err(error)?;
-        if !self.has(from)? {
-            return Err(format!(
-                "Revision {} is no longer in the history. Save the edits as a new project.",
-                from.id
-            ));
-        }
+        self.require(from)?;
         let id = Self::insert(&tx, draft, Some(&from.id))?;
         tx.commit().map_err(error)?;
         Ok(id)
+    }
+
+    fn require(&self, saved: &Saved) -> Result<(), String> {
+        if self.has(saved)? {
+            return Ok(());
+        }
+        Err(format!(
+            "Revision {} is no longer in the history. Save the edits as a new project.",
+            saved.id
+        ))
     }
 
     /// Whether the history has the revision `saved` with the same rules.
@@ -218,19 +223,22 @@ impl Library {
         Ok(tx.last_insert_rowid().to_string())
     }
 
-    pub fn record_publication(&self, id: &str, receipt: &Publication) -> Result<(), String> {
-        self.0
-            .execute(
-                "INSERT INTO publication(revision, format_id, receipt) VALUES (?1, ?2, ?3)
+    /// Records the link of `saved`. Another process can replace the revision during the publication,
+    /// so the stored rules must still agree.
+    pub fn record_publication(&self, saved: &Saved, receipt: &Publication) -> Result<(), String> {
+        let tx = self.0.unchecked_transaction().map_err(error)?;
+        self.require(saved)?;
+        tx.execute(
+            "INSERT INTO publication(revision, format_id, receipt) VALUES (?1, ?2, ?3)
             ON CONFLICT(revision, format_id) DO UPDATE SET receipt=excluded.receipt",
-                params![
-                    parse_id(id)?,
-                    receipt.format_id,
-                    serde_json::to_string(receipt).map_err(error)?
-                ],
-            )
-            .map_err(error)?;
-        Ok(())
+            params![
+                parse_id(&saved.id)?,
+                receipt.format_id,
+                serde_json::to_string(receipt).map_err(error)?
+            ],
+        )
+        .map_err(error)?;
+        tx.commit().map_err(error)
     }
 
     pub fn last_publication(&self, id: &str) -> Result<Option<Publication>, String> {
@@ -379,7 +387,18 @@ mod tests {
             set_id: "set_example".into(),
             snapshot: "fixture-data".into(),
         };
-        db.record_publication(&id, &receipt).unwrap();
+        let saved = |draft: Draft| Saved {
+            id: id.clone(),
+            draft,
+        };
+        db.record_publication(&saved(Draft::default()), &receipt)
+            .unwrap();
+        // Another process can give the ID to other rules during the publication.
+        let other = saved(Draft {
+            name: "Another cup".into(),
+            ..Draft::default()
+        });
+        assert!(db.record_publication(&other, &receipt).is_err());
         assert_eq!(db.last_publication(&id).unwrap(), Some(receipt));
         let archive = db.export_project(&id).unwrap();
         assert!(!archive.contains("fixture-name"));
