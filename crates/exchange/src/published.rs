@@ -67,11 +67,20 @@ fn literal(mut s: &str) -> Result<String, String> {
         }
         match byte {
             b'"' => {
-                let mut stream = serde_json::Deserializer::from_str(s).into_iter::<String>();
-                stream.next().ok_or(CHANGED)?.map_err(|_| CHANGED)?;
-                let (string, rest) = s.split_at(stream.byte_offset());
-                json.push_str(string);
-                s = rest;
+                let mut rest = s[1..].chars();
+                json.push('"');
+                loop {
+                    match rest.next().ok_or(CHANGED)? {
+                        '"' => break json.push('"'),
+                        // PvPRank writes `<` as `\x3C`, which JSON does not have.
+                        '\\' => match rest.next().ok_or(CHANGED)? {
+                            'x' => json.push_str("\\u00"),
+                            escaped => json.extend(['\\', escaped]),
+                        },
+                        c => json.push(c),
+                    }
+                }
+                s = rest.as_str();
                 continue;
             }
             b'$' => {
@@ -165,6 +174,13 @@ mod tests {
         ] {
             assert!(slug(invalid).is_err());
         }
+    }
+
+    #[test]
+    fn a_name_with_a_less_than_sign_does_not_hide_the_list() {
+        let html = r#"r={formats:$R[9]=[$R[10]={name:"CP \x3C 500 \\x3C \"❄\"",slug:"low-cup",league:500,levelCap:40},$R[11]={name:"Snow",slug:"ice-cup",league:500,levelCap:40}]}"#;
+        let names: Vec<_> = catalog(html).unwrap().into_iter().map(|p| p.name).collect();
+        assert_eq!(names, [r#"CP < 500 \x3C "❄""#, "Snow"]);
     }
 
     #[test]
