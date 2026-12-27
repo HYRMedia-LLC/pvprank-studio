@@ -29,7 +29,7 @@ function world(t, change = {}) {
   const dir = join(root, "dist", tag)
   /** @type {Record<string, any>} */
   const w = {
-    root, dir, put, commands: [], log: [], head: branch, main: [merged], dirty: "", tagCommit: null, site: "v0.9.0", stopAt: null,
+    root, dir, put, commands: [], log: [], head: branch, main: [merged], dirty: "", tagCommit: null, site: "v0.9.0", stopAt: null, moveAt: null,
     runs: [{ id: 7, head_sha: branch, conclusion: "success" }], release: null, files: {}, corrupt: null, authCode: 0,
     versions: { cargo: version }, env: { APPLE_SIGN_IDENTITY: "identity", ASC_PROFILE: "private-profile" }, ...change
   }
@@ -83,6 +83,7 @@ function world(t, change = {}) {
       const line = [file, ...args].join(" ")
       w.commands.push(line)
       if (w.stopAt && line.includes(w.stopAt)) return { code: 1, output: "" }
+      if (w.moveAt && line.includes(w.moveAt)) w.head = other
       if (line.startsWith("gh run download")) for (const p of ciPlatforms) build(join(args[args.indexOf("--dir") + 1], "pvprank-studio-" + p), p)
       if (file === "asc") return { code: w.authCode, output: "" }
       if (file === "scripts/package-macos.sh") build(dir, macPlatform)
@@ -178,6 +179,22 @@ test("the version, the tag, the commit and the packages must agree", async t => 
   moved.head = other
   assert.equal((await moved.status()).macos, false)
   await refused(moved.run(), /No successful Native binaries run/)
+})
+
+test("a checkout that moves to another commit during a run stops the release", async t => {
+  for (const moveAt of ["cargo test", "run download", "package-macos", "sign-release", "release create"]) {
+    const w = world(t, { head: merged, main: [merged, other], moveAt })
+    await refused(w.all(), /The checkout moved from b{7} to d{7}/)
+    assert.equal(w.tagCommit, null, moveAt)
+    assert.notEqual(w.release?.isDraft, false, moveAt)
+  }
+  // The files of two commits can be in packages that the build made during the move.
+  const w = world(t, { head: merged, moveAt: "package-macos" })
+  await refused(w.run(), /The checkout moved/)
+  Object.assign(w, { head: merged, moveAt: null })
+  assert.equal((await w.status()).macos, false)
+  assert.equal(await w.run(), "publish")
+  assert.equal(count(w, "package-macos"), 2)
 })
 
 test("a damaged upload does not become public", async t => {

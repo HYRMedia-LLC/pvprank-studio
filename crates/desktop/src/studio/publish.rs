@@ -19,7 +19,7 @@ impl Studio {
         self.draft() == saved.draft
             && run.draft.same_results(&saved.draft)
             && p.proposal.as_ref().is_some_and(|p| !p.changes)
-            && p.staged.as_ref().is_none_or(|s| *s == saved.id)
+            && p.staged.as_ref().is_none_or(|s| s == saved)
     }
 
     /// Asks what PvPRank accepts for the rules, and the last public link of the revision.
@@ -151,7 +151,7 @@ impl Studio {
             return;
         }
         let staged = if action == PublishAction::Stage {
-            self.saved.as_ref().map(|s| s.id.clone())
+            self.saved.clone()
         } else {
             p.staged.clone()
         };
@@ -185,7 +185,6 @@ impl Studio {
     }
 
     fn remote_changed(&mut self, remote: Remote) {
-        let saved = self.saved.as_ref().map(|s| s.id.clone());
         let p = &mut self.publication;
         if matches!(remote, Remote::Disconnected) {
             let proposal = p.proposal.take();
@@ -197,7 +196,7 @@ impl Studio {
         } else {
             if let (Remote::Published { slug, .. }, Some(proposal)) = (&remote, &mut p.proposal)
                 && p.staged.is_some()
-                && p.staged == saved
+                && p.staged == self.saved
             {
                 proposal.slug = Some(slug.clone());
             }
@@ -207,6 +206,22 @@ impl Studio {
             p.confirming = false;
         }
         self.review_changed();
+    }
+
+    /// A review compares the eligible forms of the old data. The next status compares them again.
+    pub(super) fn forget_review(&mut self) {
+        let p = &mut self.publication;
+        if let Remote::Review {
+            account, format_id, ..
+        } = &p.remote
+        {
+            p.remote = Remote::Draft {
+                account: account.clone(),
+                format_id: format_id.clone(),
+                message: "The game data changed. Refresh the status to review the official rankings again."
+                    .into(),
+            };
+        }
     }
 
     fn publish_failed(&mut self, message: String) {

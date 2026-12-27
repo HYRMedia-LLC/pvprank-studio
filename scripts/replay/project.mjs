@@ -81,4 +81,15 @@ export function project() {
   assert(deleted.element(projectKey))
   assert.deepEqual(cli(["history"]), kept)
   assert.throws(() => cli(["delete", copyIds[0]]))
+  // Another project gets the ID of a project that the CLI deletes while Studio is closed. The unsaved edits stay apart from it.
+  const gone = cli(["save", original])
+  render("edit-before-delete", [
+    click(0.6, "recent-" + gone), awaitField(1, 334), click(1.4, "shadows"), { t: 1.8, type: "move", key: "undo", wait_s: 30 }
+  ], 2.4, { fresh: true }).has("Unsaved changes")
+  cli(["delete", gone])
+  assert.equal(cli(["save", revised]), gone)
+  render("save-after-delete", [click(0.8, "save"), { t: 1.2, type: "move", key: "delete-format", wait_s: 30 }], 1.8, { fresh: true, keep: true })
+    .has("Willpower Cup", "Recent  4")
+  const [separate, replacement] = cli(["history"])
+  assert.deepEqual([separate.parent, separate.draft.name, replacement.id], [null, "Willpower Cup", gone])
 }

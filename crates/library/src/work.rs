@@ -1,6 +1,6 @@
 //! The unsaved work. A file of its own keeps the revision database readable for older builds.
 
-use super::{folder, replace_file};
+use super::{Library, folder, replace_file};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File, TryLockError},
@@ -87,9 +87,24 @@ pub fn keep_work(work: &[Work]) -> Result<(), String> {
 }
 
 /// The work that closed sessions kept, with the open format last. Studio moves a file that it
-/// cannot read to `unsaved.json.bad`.
+/// cannot read to `unsaved.json.bad`. The work of a deleted revision comes back as a new format.
 pub fn kept_work() -> Result<Vec<Work>, String> {
-    with_slot(collect)
+    let mut work = with_slot(collect)?;
+    // Without the library, the work still comes back. A save compares the revision again.
+    if work.iter().any(|w| w.saved.is_some())
+        && let Ok(library) = Library::open()
+    {
+        forget_deleted(&library, &mut work);
+    }
+    Ok(work)
+}
+
+/// The CLI can delete a revision while Studio is closed.
+fn forget_deleted(library: &Library, work: &mut [Work]) {
+    for item in work {
+        item.saved
+            .take_if(|saved| matches!(library.has(saved), Ok(false)));
+    }
 }
 
 /// The work in the file `own`, after the work of the other processes that ended.
@@ -195,6 +210,36 @@ mod tests {
         keep(&path, &[]).unwrap();
         keep(&path, &[]).unwrap();
         assert_eq!(kept(&path), Ok(vec![]));
+    }
+
+    #[test]
+    fn the_work_of_a_deleted_revision_is_a_new_format() {
+        let library = Library::prepare(rusqlite::Connection::open_in_memory().unwrap()).unwrap();
+        let save = |name: &str| {
+            let draft = Draft {
+                name: name.into(),
+                ..Draft::default()
+            };
+            let id = library.save(&draft, None).unwrap();
+            Saved { id, draft }
+        };
+        let edit = |saved: &Saved| Work {
+            draft: Draft {
+                shields: 0,
+                ..saved.draft.clone()
+            },
+            saved: Some(saved.clone()),
+        };
+        let (kept, deleted) = (save("Kept"), save("Deleted"));
+        let mut work = [edit(&kept), edit(&deleted)];
+        library.delete_project(&deleted.id).unwrap();
+        assert_eq!(save("Another cup").id, deleted.id);
+        forget_deleted(&library, &mut work);
+        assert_eq!(work[0], edit(&kept));
+        assert_eq!(
+            (&work[1].draft, &work[1].saved),
+            (&edit(&deleted).draft, &None)
+        );
     }
 
     #[test]

@@ -216,7 +216,7 @@ pub struct Publication {
     pub error: String,
     pub confirming: bool,
     pub remote: Remote,
-    pub staged: Option<String>,
+    pub staged: Option<Saved>,
     pub proposal: Option<Proposal>,
     /// Why PvPRank cannot hold the rules, when it cannot.
     pub blocked: Option<String>,
