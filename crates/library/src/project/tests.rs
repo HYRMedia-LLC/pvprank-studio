@@ -378,6 +378,16 @@ fn a_project_on_two_versions_of_the_data_can_travel() {
 }
 
 #[test]
+fn a_deleted_project_takes_only_the_game_data_that_no_other_project_uses() {
+    let db = library();
+    let mixed = db.import_project(&sealed(mixed_project())).unwrap();
+    let kept = db.save(&Draft::default(), None).unwrap();
+    db.delete_project(&mixed.id).unwrap();
+    assert_eq!(count(&db, "snapshot"), 1);
+    db.export_project(&kept).unwrap();
+}
+
+#[test]
 fn a_project_with_many_versions_of_the_data_has_a_clear_limit() {
     let mut archive = mixed_project();
     for day in 1..=8 {

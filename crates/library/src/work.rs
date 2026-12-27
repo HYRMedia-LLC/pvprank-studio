@@ -166,7 +166,14 @@ fn kept(path: &Path) -> Result<Vec<Work>, String> {
         text => text.map_err(|e| format!("Cannot read the unsaved changes. {e}"))?,
     };
     serde_json::from_slice(&text).map_err(|_| {
-        let bad = path.with_extension("json.bad");
+        // An older damaged file stays, because it can hold other work.
+        let bad = (1..)
+            .map(|n| match n {
+                1 => path.with_extension("json.bad"),
+                n => path.with_extension(format!("json.bad{n}")),
+            })
+            .find(|bad| !bad.exists())
+            .unwrap_or_default();
         let name = bad.file_name().unwrap_or_default().display();
         match fs::rename(path, &bad) {
             Ok(()) => {
@@ -251,6 +258,11 @@ mod tests {
         assert_eq!(kept(&path), Ok(vec![]));
         let bad = fs::read_to_string(folder.path().join("unsaved.json.bad")).unwrap();
         assert_eq!(bad, "[{\"draft\":");
+        fs::write(&path, "second").unwrap();
+        assert!(kept(&path).unwrap_err().contains("unsaved.json.bad2"));
+        let read = |name| fs::read_to_string(folder.path().join(name)).unwrap();
+        assert_eq!(read("unsaved.json.bad"), bad);
+        assert_eq!(read("unsaved.json.bad2"), "second");
         let work = [Work {
             draft: Draft::default(),
             saved: None,

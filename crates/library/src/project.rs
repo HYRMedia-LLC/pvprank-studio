@@ -1,4 +1,4 @@
-use super::{Library, Revision, error, parse_id};
+use super::{Library, Revision, error, parse_id, write};
 use pvpoke_rust::gamemaster::{GameMaster, Rules};
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
@@ -193,10 +193,11 @@ pub(super) fn check_capacity(db: &rusqlite::Connection, parent: i64) -> Result<(
 
 impl Library {
     /// Delete every revision and publication link in the project that
-    /// contains this revision. Return the number of deleted revisions.
+    /// contains this revision, and the game data that no other revision
+    /// uses. Return the number of deleted revisions.
     pub fn delete_project(&self, id: &str) -> Result<usize, String> {
         let id = parse_id(id)?;
-        let tx = self.0.unchecked_transaction().map_err(error)?;
+        let tx = write(&self.0)?;
         tx.execute(
             &format!("{PROJECT_TREE} DELETE FROM publication WHERE revision IN tree"),
             [id],
@@ -211,6 +212,11 @@ impl Library {
         if deleted == 0 {
             return Err("Project revision not found.".into());
         }
+        tx.execute(
+            "DELETE FROM snapshot WHERE digest NOT IN (SELECT digest FROM revision)",
+            [],
+        )
+        .map_err(error)?;
         tx.commit().map_err(error)?;
         Ok(deleted)
     }
@@ -293,7 +299,7 @@ impl Library {
             return Err("The project checksum does not match its contents.".into());
         }
         project.validate(self)?;
-        let tx = self.0.unchecked_transaction().map_err(error)?;
+        let tx = write(&self.0)?;
         for kept in project.snapshots() {
             tx.execute(
                 "INSERT INTO snapshot(digest,data,source) VALUES (?1,?2,?3)

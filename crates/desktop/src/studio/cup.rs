@@ -618,9 +618,11 @@ impl Studio {
         self.list_revisions();
     }
 
-    /// True while a format cannot replace the open one.
+    /// True while a format cannot replace the open one. The question about what PvPRank accepts
+    /// ends when the rules change, so it does not count.
     pub fn cannot_open_format(&self) -> bool {
-        self.saving || self.job == Some(Job::Optimize) || self.publication.busy
+        let p = &self.publication;
+        self.saving || self.job == Some(Job::Optimize) || p.busy && p.asking.is_none()
     }
 
     /// Removes the results and the choices of the format that was open.
@@ -1091,6 +1093,23 @@ mod tests {
         }
         assert_eq!(s.draft(), inputs(&editor));
         assert_eq!(names(&s), ["C", "B", "A"]);
+    }
+
+    #[test]
+    fn a_format_opens_while_studio_asks_what_pvprank_accepts() {
+        let mut s = studio();
+        s.open_format(cup("First"), None);
+        s.exchanging = true;
+        s.publication.busy = true;
+        s.publication.asking = Some(s.version);
+        s.open_format(cup("Imported"), None);
+        assert_eq!(s.draft(), cup("Imported"));
+        assert!(!s.exchanging && !s.publication.busy);
+
+        // A request to PvPRank still keeps the open format.
+        s.publication.busy = true;
+        s.open_format(cup("Other"), None);
+        assert_eq!(s.draft(), cup("Imported"));
     }
 
     #[test]

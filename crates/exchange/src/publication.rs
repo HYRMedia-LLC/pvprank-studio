@@ -179,6 +179,26 @@ impl Session {
 }
 
 fn post(verifier: &str, message: Value) -> Result<State, String> {
+    settled(message, |message| send(verifier, message))
+}
+
+/// PvPRank can publish the format although its reply is lost. The status then shows the
+/// publication, so that Studio can record its link.
+fn settled(
+    message: Value,
+    send: impl Fn(&Value) -> Result<State, String>,
+) -> Result<State, String> {
+    send(&message).or_else(|error| {
+        if message["action"] == "publish"
+            && let Ok(state @ State::Published { .. }) = send(&json!({"action":"status"}))
+        {
+            return Ok(state);
+        }
+        Err(error)
+    })
+}
+
+fn send(verifier: &str, message: &Value) -> Result<State, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_global(Some(Duration::from_secs(20)))
         .max_redirects(0)
@@ -232,6 +252,42 @@ mod tests {
                 })
                 .collect(),
         }
+    }
+
+    #[test]
+    fn a_lost_publish_reply_asks_for_the_status_one_time() {
+        let published = || State::Published {
+            account: "Editor".into(),
+            format_id: "fmt_test".into(),
+            slug: "fixture".into(),
+            version: 1,
+            set_id: "set_test".into(),
+            snapshot: "fixture".into(),
+        };
+        let run = |action: &str, status: Result<State, String>| {
+            let sent = std::cell::RefCell::new(vec![]);
+            let state = settled(json!({ "action": action }), |message| {
+                let name = message["action"].as_str().unwrap().to_owned();
+                sent.borrow_mut().push(name.clone());
+                if name == "status" && sent.borrow().len() == 2 {
+                    status.clone()
+                } else {
+                    Err("lost".into())
+                }
+            });
+            (state, sent.into_inner())
+        };
+        let (state, sent) = run("publish", Ok(published()));
+        assert!(matches!(state, Ok(State::Published { slug, .. }) if slug == "fixture"));
+        assert_eq!(sent, ["publish", "status"]);
+
+        // The first error tells why PvPRank did not publish the format.
+        for status in [Ok(review(&Draft::default())), Err("status".into())] {
+            assert_eq!(run("publish", status).0.err().unwrap(), "lost");
+        }
+        let (state, sent) = run("stage", Ok(published()));
+        assert_eq!(state.err().unwrap(), "lost");
+        assert_eq!(sent, ["stage"]);
     }
 
     #[test]
