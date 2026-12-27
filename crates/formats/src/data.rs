@@ -71,7 +71,7 @@ pub struct Source {
     pub blob: Option<String>,
 }
 
-/// Whether an engine gives PvPRank's own Great League list from the data.
+/// Whether an engine gives PvPRank's own lists from the data.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct RankCheck {
@@ -225,20 +225,23 @@ impl Data {
             .ok_or_else(|| format!("No official ranking of {cup} at {cp} CP."))
     }
 
-    /// Whether this engine gives PvPRank's own Great League list, byte for byte. New battle rules
-    /// of PvPoke can need a new engine; then Studio must say that its ranks can be different.
-    pub fn gives_same_ranks(&self) -> Result<bool, String> {
-        let config = ranker::sources_config(&self.gm, "all", 1500, &mut self.reader())
-            .map_err(|e| e.to_string())?;
-        let (_, lists) = ranker::pipeline(&self.gm, &config, ranker::RunOptions::default())
-            .map_err(|e| e.to_string())?;
-        let sha256 = sha256(&ranker::encode(&lists.overall));
-        let great = |l: &&League| l.cp == 1500 && !l.megas;
-        Ok(self
-            .leagues
-            .iter()
-            .find(great)
-            .is_some_and(|l| l.sha256 == sha256))
+    /// Whether this engine gives PvPRank's own list, byte for byte, for the CP limit and the Mega
+    /// switch of each open league in `lists`. New battle rules of PvPoke can need a new engine;
+    /// then Studio must say that its ranks can be different.
+    pub fn gives_same_ranks(&self, lists: &[(i32, bool)]) -> Result<bool, String> {
+        for &(cp, megas) in lists {
+            let cup = if megas { "mega" } else { "all" };
+            let config = ranker::sources_config(&self.gm, cup, cp, &mut self.reader())
+                .map_err(|e| e.to_string())?;
+            let (_, ranked) = ranker::pipeline(&self.gm, &config, ranker::RunOptions::default())
+                .map_err(|e| e.to_string())?;
+            let sha256 = sha256(&ranker::encode(&ranked.overall));
+            let league = self.leagues.iter().find(|l| (l.cp, l.megas) == (cp, megas));
+            if league.is_none_or(|l| l.sha256 != sha256) {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 }
 

@@ -195,6 +195,10 @@ fn files(web: &impl Web, commit: &str) -> Result<(String, BTreeMap<String, Strin
 /// Great League in `LEAGUES`. Little Cup can stay on older data, so its commit does not count.
 const GREAT: usize = 1;
 
+/// The lists in `LEAGUES` that Studio calculates to check its engine: Great, Ultra, Master and one
+/// Mega list. The other two Mega lists would make the first start longer.
+const COMPARED: [usize; 4] = [GREAT, 2, 3, 4];
+
 fn same_lists(current: &Data, listed: &[Listed]) -> bool {
     LEAGUES
         .iter()
@@ -246,9 +250,15 @@ fn download(web: &impl Web, current: &Data, listed: &[Listed]) -> Result<Data, S
         bundle.leagues = leagues(web)?;
     }
     let mut data = checked_data(bundle)?;
+    // PvPRank can rank one league before another one. A list of older data cannot be equal.
+    let current = COMPARED
+        .into_iter()
+        .filter(|i| listed[*i].commit == *commit)
+        .map(|i| (LEAGUES[i].2, LEAGUES[i].3));
+    let compared: Vec<_> = current.collect();
     data.ranks = Some(RankCheck {
         engine: ENGINE.into(),
-        same: data.gives_same_ranks()?,
+        same: data.gives_same_ranks(&compared)?,
     });
     Ok(data)
 }
@@ -369,6 +379,47 @@ mod tests {
         let again = Fake::new(NEW);
         assert!(follow(&again, &data).unwrap().is_none());
         assert!(again.requests.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn the_rank_check_covers_each_league_and_ignores_a_list_of_older_data() {
+        /// PvPRank has the lists of `data`. The Ultra League list comes from the commit `ultra`.
+        struct Lists<'a>(&'a Data, &'static str);
+        impl Web for Lists<'_> {
+            fn listed(&self, url: &str) -> Result<Listed, String> {
+                let page = LEAGUES
+                    .iter()
+                    .find(|(_, page, cp, _)| url == list_url(page, *cp));
+                let (name, _, cp, megas) = page.unwrap();
+                let mut leagues = self.0.leagues.iter();
+                let league = leagues.find(|l| (l.cp, l.megas) == (*cp, *megas)).unwrap();
+                let ultra = *name == "Ultra League";
+                Ok(Listed {
+                    commit: if ultra { self.1 } else { NEW }.into(),
+                    sha256: league.sha256.clone(),
+                })
+            }
+            fn text(&self, url: &str) -> Result<Option<String>, String> {
+                Fake::new(NEW).text(url)
+            }
+        }
+        let changed = |name: &str| {
+            let mut bundle = built_in().bundle();
+            let league = bundle.leagues.iter_mut().find(|l| l.name == name);
+            league.unwrap().sha256 = sha256(name.as_bytes());
+            Data::new(bundle).unwrap()
+        };
+        let same = |name, ultra| {
+            let current = changed(name);
+            let data = follow(&Lists(&current, ultra), &current).unwrap().unwrap();
+            data.ranks.unwrap().same
+        };
+        for name in ["Ultra League", "Master League", "Mega Great League"] {
+            assert!(!same(name, NEW), "{name}");
+        }
+        assert!(same("Ultra League", NEXT));
+        // Public data cannot reproduce the Little Cup list.
+        assert!(same("Little Cup", NEW));
     }
 
     #[test]
@@ -572,7 +623,7 @@ mod tests {
             "{} {} {:?}",
             data.commit, data.timestamp, data.official_cups
         );
-        assert!(data.gives_same_ranks().unwrap());
+        assert!(data.gives_same_ranks(&[(1500, false)]).unwrap());
         let started = std::time::Instant::now();
         let live = follow(&web, &data).unwrap();
         let live = live.expect("the ranks were not checked");

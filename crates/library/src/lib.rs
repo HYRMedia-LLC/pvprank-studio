@@ -89,11 +89,37 @@ fn schema(db: &Connection) -> Result<i64, String> {
     Ok(schema)
 }
 
+/// Starts a change of the library. It waits for the change of another process before it reads.
+fn write(db: &Connection) -> Result<Transaction<'_>, String> {
+    Transaction::new_unchecked(db, TransactionBehavior::Immediate).map_err(error)
+}
+
+/// Copies the library to `studio.v3.sqlite3` before a migration from schema 3, because an older
+/// build refuses the new schema.
+fn back_up(db: &Connection, schema: i64) -> Result<(), String> {
+    // A library in memory has no path.
+    let Some(path) = db.path().filter(|path| !path.is_empty()).map(Path::new) else {
+        return Ok(());
+    };
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let copy = tempfile::NamedTempFile::new_in(folder).map_err(error)?;
+    // SQLite cannot copy a library in the transaction that locks it, so another connection reads it.
+    Connection::open(path)
+        .and_then(|db| db.execute("VACUUM INTO ?1", [copy.path().to_string_lossy()]))
+        .map_err(error)?;
+    copy.persist(path.with_extension(format!("v{schema}.sqlite3")))
+        .map_err(error)?;
+    Ok(())
+}
+
 /// Changes an older library to the current schema, or leaves it as it was.
 fn migrate(db: &Connection) -> Result<(), String> {
     // A second Studio can migrate the library at the same time. Read the schema under the lock.
-    let tx = Transaction::new_unchecked(db, TransactionBehavior::Immediate).map_err(error)?;
+    let tx = write(db)?;
     let schema = schema(&tx)?;
+    if (1..SCHEMA).contains(&schema) {
+        back_up(&tx, schema)?;
+    }
     if schema < 2 {
         tx.execute_batch(
             "CREATE TABLE IF NOT EXISTS revision (
@@ -168,7 +194,7 @@ impl Library {
 
     /// Saves rules on the game data in use. The parent can use other game data.
     pub fn save(&self, draft: &Draft, parent: Option<&str>) -> Result<String, String> {
-        let tx = self.0.unchecked_transaction().map_err(error)?;
+        let tx = write(&self.0)?;
         let id = Self::insert(&tx, draft, parent)?;
         tx.commit().map_err(error)?;
         Ok(id)
@@ -177,7 +203,7 @@ impl Library {
     /// Saves the edits of the revision `from`. SQLite can give the ID of a deleted revision to
     /// another one, so the stored rules must also agree.
     pub fn save_edits(&self, draft: &Draft, from: &Saved) -> Result<String, String> {
-        let tx = self.0.unchecked_transaction().map_err(error)?;
+        let tx = write(&self.0)?;
         self.require(from)?;
         let id = Self::insert(&tx, draft, Some(&from.id))?;
         tx.commit().map_err(error)?;
@@ -226,7 +252,7 @@ impl Library {
     /// Records the link of `saved`. Another process can replace the revision during the publication,
     /// so the stored rules must still agree.
     pub fn record_publication(&self, saved: &Saved, receipt: &Publication) -> Result<(), String> {
-        let tx = self.0.unchecked_transaction().map_err(error)?;
+        let tx = write(&self.0)?;
         self.require(saved)?;
         tx.execute(
             "INSERT INTO publication(revision, format_id, receipt) VALUES (?1, ?2, ?3)
@@ -404,6 +430,57 @@ mod tests {
         assert!(!archive.contains("fixture-name"));
         let imported = db.import_project(&archive).unwrap();
         assert!(db.last_publication(&imported.id).unwrap().is_none());
+    }
+
+    #[test]
+    fn two_processes_can_save_branches_at_the_same_time() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("studio.sqlite3");
+        let open = || Library::prepare(Connection::open(&path).unwrap()).unwrap();
+        let root = open().save(&Draft::default(), None).unwrap();
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    let db = open();
+                    for _ in 0..10 {
+                        db.save(&Draft::default(), Some(&root)).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(open().history().unwrap().len(), 41);
+    }
+
+    #[test]
+    fn a_migration_keeps_a_copy_that_the_older_build_can_open() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("studio.sqlite3");
+        let version = |db: &Connection| -> i64 {
+            db.pragma_query_value(None, "user_version", |r| r.get(0))
+                .unwrap()
+        };
+        let old = Connection::open(&path).unwrap();
+        old.execute_batch(
+            "CREATE TABLE snapshot (digest TEXT PRIMARY KEY, data TEXT NOT NULL);
+            INSERT INTO snapshot VALUES ('d','old data');
+            PRAGMA user_version = 3;",
+        )
+        .unwrap();
+        drop(old);
+        let new = Library::prepare(Connection::open(&path).unwrap()).unwrap();
+        assert_eq!(version(&new.0), SCHEMA);
+        let copy = Connection::open(folder.path().join("studio.v3.sqlite3")).unwrap();
+        assert_eq!(version(&copy), 3);
+        let data: String = copy
+            .query_row("SELECT data FROM snapshot", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(data, "old data");
+        drop((new, copy));
+
+        // A new library and a library with the current schema have nothing to copy.
+        Library::prepare(Connection::open(&path).unwrap()).unwrap();
+        Library::prepare(Connection::open(folder.path().join("new.sqlite3")).unwrap()).unwrap();
+        assert_eq!(fs::read_dir(folder.path()).unwrap().count(), 3);
     }
 
     #[test]
