@@ -71,7 +71,7 @@ fn every_list_has_the_bytes_that_pvprank_publishes() {
 fn a_report_keeps_the_official_order_and_shows_the_other_forms() {
     for (rules, cp, ranked) in [
         ("open", 10000, 410),
-        ("euic2027", 1500, 289),
+        ("euic2027", 1500, 290),
         ("little", 500, 529),
         ("spice-cup", 10000, 1179),
     ] {

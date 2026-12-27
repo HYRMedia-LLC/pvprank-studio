@@ -74,6 +74,10 @@ jobs:
         env:
           STUDIO_PROOF: ${{ runner.temp }}/studio-proof
         run: npm test -- --shard ${{ matrix.shard }}/3
+      # The package jobs run only for a release. This finds a changed CLI output or control in its own pull request.
+      - name: Run the package test on the release build
+        if: matrix.shard == 1
+        run: node scripts/test-package.mjs target/release/studio-desktop target/release/pvprank-studio
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: studio-proof-${{ matrix.shard }}

@@ -159,7 +159,7 @@ enum Operation {
     },
     /// List the official cups of the game data, or write the draft for one cup ID.
     Community {
-        /// A cup ID, such as mountain.
+        /// A cup ID, such as gymbreakers.
         id: Option<String>,
     },
     /// Write CSV, Markdown, a search preview or license notices.

@@ -46,13 +46,13 @@
     "cp": 1500,
     "rules": "mega",
     "files": {
-      "overall": "e0822bf3dd9d8b5acfbc5d4f12f2ae9dce2a8bff7708360454416f13daa2798e",
-      "leads": "2cac77b928cf624d46e4bb4680b4e172286228891145a7337476ae8631d45b83",
-      "closers": "1d54974280d6d8113318dd131a1bb0daaeacb30111129272ece53330b8be422c",
-      "switches": "314182cd0cc9187e8422d9943e68116c3e7b248feba238d58bdddaa4c3c6fbcf",
-      "chargers": "e6ff519940c28a5d4ca2b62a5fd1a5aa0b8d4d247674506683777dff4cfa7992",
-      "attackers": "e50a196e6393cd032042c0e9fd8a83c6d5ad122dc17f9bda520f237ab3e4e1c3",
-      "consistency": "f056bf68fafff6ad448303b22ba7a0f61e4131a8f91a3760633285a41443a79f"
+      "overall": "0253954d1699e13eb994e9c621a5f940d7a5813d7c5908ecdccc3e23d45cc560",
+      "leads": "229622f2096afba9d17b560c3d241e9c6b4a1eb91fb5c543f27557ad3b7a6326",
+      "closers": "6d233e118fe4a9f912248033da68b68e5e2603e2cb980c70889d8744e06f3802",
+      "switches": "e6c8b936aef04b554e979143d2e7665da610c64874dfcb58a52afabf08fbd712",
+      "chargers": "bfc61d98a92c18bf7a3b8a936bf0e28588c11a00dd08fd73be0eadf18bfce3c5",
+      "attackers": "c6849f4371c65a8eec3e2a7c11c06f2536c945083e25228d61bc854266dbe77d",
+      "consistency": "82f0e04d72a6ee2f0a6a60b4aa18c25197a604e49dd277aa76a03d2d161cb0b8"
     }
   },
   {
@@ -60,13 +60,13 @@
     "cp": 2500,
     "rules": "mega",
     "files": {
-      "overall": "4bd4ea89ca953f09bf4918bd22228c7f19b699341262f1046efdd21ac8341cbe",
-      "leads": "6ee687454325fd01c3a8cf12cb7cba5c0b32836b3832c4bfb65d1f9b40a908ed",
-      "closers": "a06037cd33f8f6e68b01c04678b2443d0f7d7c9c7bc9605788a1da896170c1a7",
-      "switches": "7e60423dc2471b892fb1b8fc5b2186561ba45ca0b3474ccf59500d1f2ef01c79",
-      "chargers": "a05165e8b40335672e3fbfde5b80f25a33faa6f26be7f77df8e22f04595f96d5",
-      "attackers": "bb10b092d00a6f83ca3af7f304e1ce64a4073dfb7f1e2f3cbde2ddc8a0679aa9",
-      "consistency": "0d97568a25e7a9bae5bd757b70c6093ea13472d88f8ffa2850c2c30be1e88b56"
+      "overall": "eedaf58d79954c6802bfa3212d2095eb260af676236f112e1c38285f510718f4",
+      "leads": "db0fc8a7e04572059907d2e0a79b6c2de29aacb99f79c67b4786490ce7eb3ef1",
+      "closers": "29fd32a7963e42a905ad72440b03bee5f4ae3b823dd96643c571ed8c527faa74",
+      "switches": "634adaccbdfbdf3c5403da653b91187ad2c1622a9801cdebf312939263c09353",
+      "chargers": "208769b0a2684623f2705981883f8f899d75d07687e84701ba70b842de75bb61",
+      "attackers": "78e8894ce233070e52869351ed75ed04ffe6849be6fce4ce8e3fb4a224eb0c36",
+      "consistency": "c7a06aa60ac2b5382d29f8c5cd1c6687479c16225682a0829231d06c3b5a90d4"
     }
   },
   {
@@ -74,27 +74,13 @@
     "cp": 10000,
     "rules": "mega",
     "files": {
-      "overall": "67788a11fefbb5d7aec57a1c5ca259582df9ddbbbf45b8e985839e03d19bc748",
-      "leads": "61549ec3a8bab9ada71203d3d8abbc300f27532e99493f8c230a68dcad79c605",
-      "closers": "7c024c45a46206f648cbed4023d5830c1d14b0785dfaa0f2e69365c98bb3ab4c",
-      "switches": "ab65b01a9bc5a242842d05fd2392c5e54bb290932caadbbfe76861bdabb45a1f",
-      "chargers": "dc0e8350a036779a2d1897087fb2bb4e35461b3eb637ddde82a1b33af5fedac3",
-      "attackers": "c0f6ca356a50dc6c5e621386df14b42a6acc51737bea660a2ae3d8c279dbb585",
-      "consistency": "194206fb059cfd43001e34fa0ff0719d40e46865cfc9913ace211b94142b2ac1"
-    }
-  },
-  {
-    "page": "https://pvprank.win/rankings/mountain-1500",
-    "cp": 1500,
-    "rules": "mountain",
-    "files": {
-      "overall": "9604dc6dc34ed6222f6f9319f19fabdba708767c9058b254732a550dc71eef5b",
-      "leads": "bc4b2214f1a11d10986cf1b67ef6464b5e3c25cf86d13a8871dc0acf7eff2e7e",
-      "closers": "fb61e54b20afda98a42f62ff35506baa9b90b2a039ecf7705cb3d8f92a08db84",
-      "switches": "65cd9f1b59c1e645246fed206df0f7d118a0909c50e8e4fa14e7fe31f4c55315",
-      "chargers": "ca401586e63432b7944c27dadb9cd7be9537ca1c9afb3ef408b4d285d7c2b8ce",
-      "attackers": "8d6ce6f5d4411a78b50cedddee622d7cb37650d4740f90f8bbdc071728d45623",
-      "consistency": "e743340a0b4a28c917f3cf9347b3ce4f9b43ccc70dc3d2da9a83887572201dd5"
+      "overall": "423e8f0821dce7c719153fbb376dd98deaa761e4295ad5c3444c757da79a0b13",
+      "leads": "2609ac038d590d8dcc5fb03202ccfa69e4c1bbb61e282eb1778d8cdea6af83fb",
+      "closers": "726e9d8714e3302d2dd7eb7fe6efe493a851f7fc1e965412900ae16212c1a9ad",
+      "switches": "9759dee4e95464b10c37677c8e2d85b85e0cb71366200484e3e174a500784280",
+      "chargers": "8b2f5835089594318a1c6f9cc8d3eea3a5dec9eda264cca47a6d0100a47e22fb",
+      "attackers": "14eace48e18880fef0f264025d93e24d164c832bae6c39fbcbb12a4218edf3c6",
+      "consistency": "268c2bbe65fa46dcf653da5fd964c2b9d6955a6add20bb5c5ee8be8ad8bb1699"
     }
   },
   {
@@ -116,13 +102,13 @@
     "cp": 1500,
     "rules": "euic2027",
     "files": {
-      "overall": "7a7b5fa6e3d2a5d76dd598224b0bbda39793451685eac4dd61b4f93809f7160a",
-      "leads": "30bd4b3be4041f752ce8db4a2b69f04ba2d370e11c9468095606d2172c90390e",
-      "closers": "86ca2fea85067e7a5d1ee59147c4714d70ccd048dadd88bb0934de9f87564913",
-      "switches": "c08ae655640d7e538f7f83e52ac02476bd4126d5965d662b238a1094734ac5d8",
-      "chargers": "c77946fadb0931bd13521db1d937f974688076ed8507467a7f5c3c7dc40e51f3",
-      "attackers": "993466f25c72747692d7e7eed3f9261e61b2b924e214f2d886ec8687f111e518",
-      "consistency": "8067d1cc16a6215db222424e5be20568f3c47d90da31bddc024f4dad564782ce"
+      "overall": "9242c36423ee6ed2124922e16e4f42dd674bdf4eba5b95164b6b8305aed95583",
+      "leads": "8aa670b6f1bd11e34dec73f83af0f6c39395239c5e1b888da0a06bc9349c1550",
+      "closers": "e135fb73176dd8fc1784f42337b06e2c5143aaa8f487b289008a3b7252a1fcfd",
+      "switches": "1aee3f011a5a5a8a2e9005e04acfa5c6c9e6545fff98f1fbe118acd58540d320",
+      "chargers": "7b33e97f8a5fae9246de819fce687380e84058953628a43700de405e246bc5aa",
+      "attackers": "fe116aae62962a4532d6ca6e758d5d2171ed7ead4fa09b382686a507be796c52",
+      "consistency": "881a9e28f826fa9e655e95d862a67cb13443a062bcbcb7a015d8d6920741f68b"
     }
   },
   {

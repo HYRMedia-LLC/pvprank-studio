@@ -48,7 +48,8 @@ export function render(name, events, at, { size = "1360x880", scale = 1, theme =
     if (scroll) launch.push({ t: 0.2, type: "wheel", key: "formats-list", dy: -180 })
     launch.push(click(scroll ? 0.5 : 0.1, "start-willpower"), awaitField(scroll ? 0.8 : 0.5, 334))
   }
-  writeFileSync(path + ".events", JSON.stringify([...launch, ...events]))
+  // The app keeps the unsaved work 0.3 s after an edit, but the replay can end sooner. A quit keeps it at once.
+  writeFileSync(path + ".events", JSON.stringify([...launch, ...events, { t: at, quit_request: true }]))
   run(bin("studio-desktop"), ["--size", size, "--theme", theme,
     "--scale", String(scale), ...(process.platform === "darwin" ? ["--chrome"] : []), "--realtime", "--script", path + ".events", "--at", String(at),
     "--tree", path + ".json", "--snap", path + ".png"])

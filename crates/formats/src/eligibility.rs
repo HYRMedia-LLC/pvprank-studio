@@ -317,7 +317,7 @@ mod tests {
             r#"{"or":[{"stage":1},{"type":"water"},{"not":{"moveType":"ice"}}]}"#,
         )
         .unwrap();
-        let cups = ["gymbreakers", "mountain", "little", "euic2027"];
+        let cups = ["gymbreakers", "little", "euic2027"];
         let cups = cups.map(|cup| crate::official_draft(gm, cup).unwrap());
         check(12, |random| {
             let mut draft = cups[random.below(cups.len())].clone();

@@ -4,8 +4,10 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
+// Usage: node scripts/test-package.mjs <package> <CLI executable>
+// The pull request checks give the release build of the desktop app instead of a package. Then the script installs nothing.
 const [packagePath, cliPath] = process.argv.slice(2).map(p => resolve(p))
-assert(packagePath && cliPath, "Pass the desktop package and the CLI executable.")
+assert(packagePath && cliPath, "Pass the desktop package or executable, and the CLI executable.")
 const home = mkdtempSync(join(tmpdir(), "studio-installed-"))
 const env = {
   ...process.env, PVPRANK_STUDIO_HOME: home, RUNE_DIRS_ROOT: home,
@@ -43,7 +45,7 @@ if (process.platform === "win32") {
   assert(!existsSync(app), "A local copy already exists.")
   run("msiexec", ["/i", packagePath, "/qn", "/norestart", "/l*v", join(home, "install.log")])
   installed = true
-} else if (process.platform === "darwin") {
+} else if (packagePath.endsWith(".app")) {
   app = join(packagePath, "Contents", "MacOS", "pvprank-studio")
   run("codesign", ["--verify", "--strict", "--deep", packagePath])
 }

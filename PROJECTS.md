@@ -19,7 +19,7 @@ A team limit can change the Mega count. Use **Rule tools** → **Advanced** to i
 ## Make a copy
 
 1. Select **Formats & history**. Select **Community**.
-2. Select **Mountain Cup**. Studio opens an unsaved copy from the current game data.
+2. Select **Gymbreakers Invitational Season 7**. Studio opens an unsaved copy from the current game data.
 3. Select **Save revision**. Open **Formats & history** again to see the local ID and time.
 4. Change the rules. Select **Run rankings** and **Save revision**.
 5. To make another branch, open the first revision. Change a rule and save again.
@@ -95,6 +95,6 @@ For the CLI, use `quick-add FILE` with `--names`, `--group`, `--species`, `--fam
 | GO search | **Copy search** copies the search. It filters CP and Pokédex numbers, and hides Shadow Pokémon if the cup has none. Check each form and roster in Studio. |
 | Save licenses | Studio and PvPoke notices and the game data source |
 
-For the CLI, use `community mountain` to get a draft. Use `save FILE` to get a revision ID.
+For the CLI, use `community gymbreakers` to get a draft. Use `save FILE` to get a revision ID.
 Use `save FILE --parent ID` to save a branch. Use `export-project ID` to write a project to standard output.
 Use `import-project FILE` to copy a project into the current library.

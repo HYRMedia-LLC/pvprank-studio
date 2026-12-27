@@ -12,12 +12,12 @@ fn the_directory_preserves_the_snapshot_filters_and_cp() {
     let gm = snapshot().unwrap();
     let directory = community().unwrap();
     let ids: Vec<_> = directory.iter().map(|cup| cup.id.as_str()).collect();
-    assert_eq!(ids, ["mountain", "gymbreakers", "euic2027"]);
+    assert_eq!(ids, ["gymbreakers", "euic2027"]);
     for cup in directory {
         assert!(cup.source.contains("pvpoke/pvpoke"));
         assert!(
             cup.source
-                .contains("e19c05632673bfa9b5f4ea6e4516fb76e1c5297e")
+                .contains("2b9adddd7822643eb81a606d2669f2cdca561c84")
         );
         assert_eq!(cup.snapshot, studio_formats::data().sha256);
         let format = gm.formats.iter().find(|f| f.cup == cup.id).unwrap();
@@ -28,8 +28,8 @@ fn the_directory_preserves_the_snapshot_filters_and_cp() {
         let config = ranker::custom_config(source, format.cp, Some(vec![]), None, vec![]);
         let expected = ranker::pokemon_list(gm, &config).unwrap();
         assert!(!expected.is_empty());
-        if cup.id == "mountain" {
-            assert_eq!(expected.len(), 326);
+        if cup.id == "gymbreakers" {
+            assert_eq!(expected.len(), 371);
         }
         assert_eq!(eligible(&cup.draft).unwrap(), expected);
     }

@@ -10,8 +10,8 @@ use studio_formats::{
 
 #[test]
 fn each_search_uses_the_new_data_after_an_install() {
-    let name = || match_names("Froslass Mega").remove(0).result;
-    let form = NameResult::Form("froslass_mega".into());
+    let name = || match_names("Stunfisk Mega").remove(0).result;
+    let form = NameResult::Form("stunfisk_mega".into());
     assert_ne!(name(), form);
     assert!(conditions::find("frozen wail").is_empty());
 
@@ -28,10 +28,10 @@ fn each_search_uses_the_new_data_after_an_install() {
     wail["name"] = json!("Frozen Wail");
     moves.push(wail);
     let pokemon = gm["pokemon"].as_array_mut().unwrap();
-    let base = pokemon.iter().find(|p| p["speciesId"] == "froslass");
+    let base = pokemon.iter().find(|p| p["speciesId"] == "stunfisk");
     let mut mega = base.unwrap().clone();
-    mega["speciesId"] = json!("froslass_mega");
-    mega["speciesName"] = json!("Froslass (Mega)");
+    mega["speciesId"] = json!("stunfisk_mega");
+    mega["speciesName"] = json!("Stunfisk (Mega)");
     mega["tags"] = json!(["mega"]);
     mega["chargedMoves"]
         .as_array_mut()
@@ -46,7 +46,7 @@ fn each_search_uses_the_new_data_after_an_install() {
     install(new);
 
     assert_eq!(data().timestamp, "2026-12-24 17:14:30");
-    assert!(snapshot().unwrap().pokemon_by_id("froslass_mega").is_some());
+    assert!(snapshot().unwrap().pokemon_by_id("stunfisk_mega").is_some());
     assert_eq!(name(), form);
     assert_eq!(conditions::find("frozen wail").len(), 1);
     assert_eq!(leagues()[0].top.len(), 99);

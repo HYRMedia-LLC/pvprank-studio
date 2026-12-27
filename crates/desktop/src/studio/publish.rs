@@ -362,8 +362,8 @@ mod tests {
     #[test]
     fn a_review_compares_ranks_only_with_a_custom_format() {
         let gm = studio_formats::snapshot().unwrap();
-        let mountain = studio_formats::official_draft(gm, "mountain").unwrap();
-        for (draft, comparable) in [(Draft::default(), true), (mountain, false)] {
+        let official = studio_formats::official_draft(gm, "gymbreakers").unwrap();
+        for (draft, comparable) in [(Draft::default(), true), (official, false)] {
             let report = studio_analysis::analyze(&draft).unwrap();
             // PvPRank swaps the first two forms, and adds a form that cannot enter the cup.
             let mut ids: Vec<_> = report.rankings.leads.iter().map(|r| r.id.clone()).collect();
