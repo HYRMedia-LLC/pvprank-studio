@@ -17,7 +17,7 @@ Open **Import Nightfall Cup** on the home page or in **Tutorials**. Select **Nig
 Preconditions: Use the bundled sample. Do not contact PvPRank.
 
 - Run `node site/check.mjs`. The download must match `examples/pvprank.json`.
-- Run `npm test`. Choose **Import PvPRank JSON**. Check the eight-point budget in `format-preview.png`.
+- Run `pnpm test`. Choose **Import PvPRank JSON**. Check the eight-point budget in `format-preview.png`.
 - From **Import rules**, select **Choose a file…** and open the same file. Select **Open local copy**. Wait for **Complete**. Check `local-copy.json` for 160 forms and 12,720 matchups.
 - Check `scores.png`. A file with only rankings must not offer **Open local copy**.
 - Check `import-kept-name.png`. The replay changes the name of the limit to `mega`. Studio must show `Import failed. PvPRank keeps the limit name "mega" for its own rules. Give the limit another name.` and must not offer **Open local copy**.
@@ -26,4 +26,4 @@ Preconditions: Use the bundled sample. Do not contact PvPRank.
 ## Gotchas
 
 A public ranking file lacks the rules. Do not replace the sample with a live format.
-To run only the desktop part, use `npm test -- imports`.
+To run only the desktop part, use `pnpm test imports`.

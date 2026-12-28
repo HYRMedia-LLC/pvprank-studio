@@ -17,7 +17,7 @@ Select a cup under **Community** and wait for **Complete**. Open **Balance**, th
 
 Preconditions: The doctor check passes.
 
-- Run `npm test -- creation search-options rankings`. `community.png` must show **Complete** and **Local draft**. `shields.png` must show the measures of the CLI command `shields`.
+- Run `pnpm test creation search-options rankings`. `community.png` must show **Complete** and **Local draft**. `shields.png` must show the measures of the CLI command `shields`.
 - Run `.agents/skills/verify/scripts/cli-proof.mjs`. It counts the wins of each Gymbreakers form again from `cli/cup-matrix.out`. A form wins if its rating is higher than the rating of its opponent.
 - After a change that must keep the results, use `--against` with a CLI of the base commit. The matrix, the counts and the measures must have equal bytes.
 

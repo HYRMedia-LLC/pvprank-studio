@@ -12,11 +12,11 @@ The primary surface is the desktop app. The CLI uses the same Rust operations, a
 Use Node.js 24 or later. For the desktop replay, use macOS and the [native build tools](../../../README.md#build-the-desktop-application). The site needs no account or database.
 
 ```sh
-npm ci
-npx playwright install chromium --only-shell
+pnpm install --frozen-lockfile
+pnpm exec playwright install chromium --only-shell
 mkdir -p .proof
 export STUDIO_PROOF="$(mktemp -d "$PWD/.proof/run-XXXXXX")"
-npm run site:build
+pnpm run site:build
 cargo build --locked --release -p studio-desktop -p studio-cli
 ```
 
@@ -24,7 +24,7 @@ There is no server to keep alive. Each drive starts the app or the CLI with its 
 
 ## Doctor
 
-Run this read-only check after the build, and again after a failed drive. It checks that the site and the CLI have the version, the engine and the game data of this checkout, and that the desktop app exists. `npm test` builds both clients again before it drives them.
+Run this read-only check after the build, and again after a failed drive. It checks that the site and the CLI have the version, the engine and the game data of this checkout, and that the desktop app exists. `pnpm test` builds both clients again before it drives them.
 
 ```sh
 .agents/skills/verify/scripts/doctor.mjs
@@ -38,7 +38,7 @@ The site driver starts Wrangler on a new loopback port. It checks the HTTP respo
 
 ```sh
 node site/check.mjs --release
-npm test
+pnpm test
 node site/fixtures.mjs
 .agents/skills/verify/scripts/cli-proof.mjs
 .agents/skills/verify/scripts/data-update.mjs
@@ -46,15 +46,15 @@ node site/fixtures.mjs
 
 For one feature, use the commands in its feature file. The first command drives Chromium. It checks release assets with a public GitHub request. Omit `--release` for offline checks. Record the missing check. To check an approved deployment, run `node site/check.mjs --live --release`. Neither command deploys the site.
 
-The native test creates an empty profile for each scene group. During work on one feature, run only its group, for example `npm test -- league-ban`. `npm test -- --list` shows the groups. `node site/fixtures.mjs` needs the files of a full run. It sets `PVPRANK_STUDIO_OFFLINE=1`, so Studio uses the built-in game data and makes no data request. Set it also for a manual check against the fixtures, together with `PVPRANK_STUDIO_HOME="$(mktemp -d)"` for an empty profile. Check `launch.png` for the league list and `setup.png` for 501 eligible forms. Check `created.png` for the same count. The test then opens Willpower Cup and waits for 334 forms. It uses the real CLI, SQLite library, and desktop controls. Use only local publication fixtures. Never sign in, stage a draft, or publish a cup during verification.
+The native test creates an empty profile for each scene group. During work on one feature, run only its group, for example `pnpm test league-ban`. `pnpm test --list` shows the groups. `node site/fixtures.mjs` needs the files of a full run. It sets `PVPRANK_STUDIO_OFFLINE=1`, so Studio uses the built-in game data and makes no data request. Set it also for a manual check against the fixtures, together with `PVPRANK_STUDIO_HOME="$(mktemp -d)"` for an empty profile. Check `launch.png` for the league list and `setup.png` for 501 eligible forms. Check `created.png` for the same count. The test then opens Willpower Cup and waits for 334 forms. It uses the real CLI, SQLite library, and desktop controls. Use only local publication fixtures. Never sign in, stage a draft, or publish a cup during verification.
 
 Compare each changed step with the actual app. The label check also searches the app source for controls outside the replay. A source match cannot prove that a control is visible. Check the order, conditions, and result in the relevant feature file. Fix stale instructions in `site/content/guides.ts`. Extend the [replay](../../../scripts/replay) when the user path changes. A scene uses the element keys of the app, such as `click(1.6, "rule-tools")`, and waits for a key that shows the result.
 
-After a successful replay, review both CLI reports, the data and engine identities, and the screenshots. If a change is intentional, run `node site/fixtures.mjs --update` to refresh the public images and example. Review the diff. Run `node site/fixtures.mjs` and `npm run site:check -- --release` again.
+After a successful replay, review both CLI reports, the data and engine identities, and the screenshots. If a change is intentional, run `node site/fixtures.mjs --update` to refresh the public images and example. Review the diff. Run `node site/fixtures.mjs` and `pnpm run site:check --release` again.
 
 ## Evidence
 
-Keep the run directory `$STUDIO_PROOF`. Git ignores `.proof`. The run directory contains the Rune event files, element trees, PNG files, revision history, and raw analysis reports. The `web` or `live` directory contains the browser trace, screenshots, accessibility snapshots, and link report. The `cli` directory has the output of each CLI command, and `cli/summary.json` has the commands, the input, the messages and the exit codes. `data-update.log` has the runs of the data script. Inspect the trace with `npx playwright show-trace "$STUDIO_PROOF/web/trace.zip"`. Close the trace viewer after review.
+Keep the run directory `$STUDIO_PROOF`. Git ignores `.proof`. The run directory contains the Rune event files, element trees, PNG files, revision history, and raw analysis reports. The `web` or `live` directory contains the browser trace, screenshots, accessibility snapshots, and link report. The `cli` directory has the output of each CLI command, and `cli/summary.json` has the commands, the input, the messages and the exit codes. `data-update.log` has the runs of the data script. Inspect the trace with `pnpm exec playwright show-trace "$STUDIO_PROOF/web/trace.zip"`. Close the trace viewer after review.
 
 Use the real controls and commands, not an internal function. Keep the action and the result: the event file shows the input, and the tree and the image show the state after it. Check also the side effects, such as `history` after a save.
 

@@ -17,7 +17,7 @@ Open a cup. Select **Rule tools**, type a name under **Pokémon**, and select **
 
 Preconditions: Use Willpower Cup.
 
-- Run `npm test -- tools`. The replay asks for Shadow Gardevoir, Tinkaton, Mewtwo and Annihilape. Each image must show the state and the reasons of the CLI.
+- Run `pnpm test tools`. The replay asks for Shadow Gardevoir, Tinkaton, Mewtwo and Annihilape. Each image must show the state and the reasons of the CLI.
 - `explanation.png` must show **Excluded** and `The ban on Gardevoir covers this form.`
 - `explanation-type.png` must show `This form has none of the allowed types (dark, psychic, fighting).`
 - `explanation-cp.png` must show `This form is unavailable at 1500 CP.`

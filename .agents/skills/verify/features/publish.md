@@ -18,7 +18,7 @@ Open a cup and wait for **Complete**. Select **Publish**. In a terminal, run `pv
 
 Preconditions: The doctor check passes. Do not sign in. These steps make no publication request.
 
-- Run `npm test -- publish`. The replay selects **Team rules**, then **Add a limit**, and adds Steel. It types `restricted` in **Name (optional)** and opens **Publish**. `publish-kept-name.png` must show **PvPRank cannot hold this cup** and `PvPRank keeps the limit name "restricted" for its own rules. Give the limit another name.` There must be no **Sign in with Discord** button.
+- Run `pnpm test publish`. The replay selects **Team rules**, then **Add a limit**, and adds Steel. It types `restricted` in **Name (optional)** and opens **Publish**. `publish-kept-name.png` must show **PvPRank cannot hold this cup** and `PvPRank keeps the limit name "restricted" for its own rules. Give the limit another name.` There must be no **Sign in with Discord** button.
 - The replay does the same with `restricted picks`. `publish-free-name.png` must show **Apply team rules** and **Sign in with Discord**.
 - Check `prepare.png` after **Apply team rules** and **Save revision locally**. The CLI command `history` must have the draft of `prepare-pvprank`.
 - Run `.agents/skills/verify/scripts/cli-proof.mjs`. `prepare-mega` and `prepare-restricted` must have exit code 1 and an empty output in `cli/summary.json`. `prepare-valid` must keep the name of the limit.

@@ -62,6 +62,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -73,7 +74,7 @@ jobs:
       - name: Test the native application and CLI
         env:
           STUDIO_PROOF: ${{ runner.temp }}/studio-proof
-        run: npm test -- --shard ${{ matrix.shard }}/3
+        run: pnpm test --shard ${{ matrix.shard }}/3
       # The package jobs run only for a release. This finds a changed CLI output or control in its own pull request.
       - name: Run the package test on the release build
         if: matrix.shard == 1
@@ -116,16 +117,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
-      - run: npm ci
-      - run: npm run check
-      - run: npx playwright install chromium --only-shell
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
+      - run: pnpm exec playwright install chromium --only-shell
       - env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: npm run site:check -- ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && '--release' || '' }}
+        run: pnpm run site:check ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && '--release' || '' }}
   # The main ruleset requires this job. It fails unless every other job passes.
   passed:
     name: Studio checks passed

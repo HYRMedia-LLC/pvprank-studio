@@ -73,12 +73,10 @@ export function createRelease(io) {
   async function checkVersion(commit) {
     const file = async path =>
       await orNull(text(["api", "-H", "Accept: application/vnd.github.raw", `${api}/contents/${path}?ref=${commit}`]), unknownCommit) ?? refuse(notPushed(commit))
-    const [pkg = "", lock = "", cargo = "", cargoLock = "", readme = "", projects = ""] = await Promise.all(
-      ["package.json", "package-lock.json", "Cargo.toml", "Cargo.lock", "README.md", "PROJECTS.md"].map(file))
-    const npmLock = JSON.parse(lock)
+    const [pkg = "", cargo = "", cargoLock = "", readme = "", projects = ""] = await Promise.all(
+      ["package.json", "Cargo.toml", "Cargo.lock", "README.md", "PROJECTS.md"].map(file))
     const found = {
       "package.json": JSON.parse(pkg).version,
-      "package-lock.json": npmLock.version === npmLock.packages[""].version ? npmLock.version : "two versions",
       "Cargo.toml": cargo.match(/\[workspace\.package\][^[]*?\nversion = "([^"]+)"/)?.[1],
       "Cargo.lock": cargoLock.match(/name = "studio-desktop"\nversion = "([^"]+)"/)?.[1],
       "README.md": readme.match(/^Version (\S+) is /m)?.[1],
@@ -280,7 +278,7 @@ export function createRelease(io) {
         const { count, current } = await probeSite()
         return { done: current > 0, detail: `${current} of ${count} requests gave the site of ${tag}.` }
       },
-      actions: () => [command("npm", ["run", "site:deploy"], { github: true })]
+      actions: () => [command("pnpm", ["run", "site:deploy"], { github: true })]
     },
     {
       name: "live", title: "Check the live site", repeat: true,

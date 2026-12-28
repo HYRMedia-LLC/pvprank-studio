@@ -21,7 +21,7 @@ Open a cup. In **Cup rules**, select **Conditions**, **Team rules** or **Level c
 
 ## Driving it with Rune
 
-Run `npm test`. The replay opens Willpower Cup with 334 eligible forms.
+Run `pnpm test`. The replay opens Willpower Cup with 334 eligible forms.
 
 - `conditions` must show the number of forms that the CLI command `analyze` gives for the same draft.
 - `conditions-run` must show the same number after a ranking run.
