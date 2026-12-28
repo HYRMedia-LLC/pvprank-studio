@@ -15,7 +15,7 @@ Open **Fix an illegal roster** on the home page or in **Tutorials**. In Studio, 
 
 Preconditions: Keep the initial Willpower rankings for **Use top six from last run**.
 
-- Run `npm test`. Select **Load example**, **Apply rules**, **Roster**, **Use top six from last run**, and **Check roster**. Expect **Illegal roster** and eight points in `roster.png`. The budget is six and the limit is one Shadow form.
+- Run `pnpm test`. Select **Load example**, **Apply rules**, **Roster**, **Use top six from last run**, and **Check roster**. Expect **Illegal roster** and eight points in `roster.png`. The budget is six and the limit is one Shadow form.
 - Check the message below the total. It must identify the missing Psychic type and name Muk (Alolan), Annihilape, and Annihilape (Shadow). Compare the full message with the tutorial.
 - Replace `sableye_shadow` with `metang` and `murkrow_shadow` with `medicham` in **Registered roster of six**. Change **Selected three (optional)** to `muk_alolan,annihilape,metang`. Check again. Expect **Legal roster** and four points in `legal.png`.
 

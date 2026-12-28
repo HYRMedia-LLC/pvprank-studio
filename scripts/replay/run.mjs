@@ -5,6 +5,6 @@ import { captures, home } from "./harness.mjs"
 
 const [name = ""] = process.argv.slice(2)
 // Studio uses the profile of the user when its home is empty.
-assert(home, `Set STUDIO_REPLAY_HOME to an empty folder, or use "npm test -- ${name}", which makes one.`)
+assert(home, `Set STUDIO_REPLAY_HOME to an empty folder, or use "pnpm test ${name}", which makes one.`)
 groups[name]()
 process.send?.(captures)

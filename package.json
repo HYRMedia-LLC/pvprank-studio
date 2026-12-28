@@ -11,9 +11,9 @@
     "test": "node scripts/smoke.mjs",
     "package": "bash scripts/package.sh",
     "site:build": "tsc -p site && node site/build.ts",
-    "site:dev": "npm run site:build && wrangler dev --local",
-    "site:check": "npm run site:build && node site/check.mjs",
-    "site:deploy": "npm run site:check -- --release && wrangler deploy"
+    "site:dev": "pnpm run site:build && wrangler dev --local",
+    "site:check": "pnpm run site:build && node site/check.mjs",
+    "site:deploy": "pnpm run site:check --release && wrangler deploy"
   },
   "dependencies": {
     "effect": "4.2.1"
@@ -23,5 +23,6 @@
     "playwright": "1.66.1",
     "typescript": "7.1.2",
     "wrangler": "4.176.0"
-  }
+  },
+  "packageManager": "pnpm@12.31.0"
 }

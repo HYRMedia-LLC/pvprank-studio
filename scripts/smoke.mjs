@@ -1,5 +1,5 @@
 // Drives the real desktop app and CLI. Each scene group makes the state that it needs in its own home folder.
-// Usage: npm test [-- [--list] [--shard <number>/<total>] [group ...]]
+// Usage: pnpm test [--list] [--shard <number>/<total>] [group ...]
 // --shard runs one part of the groups. The parts together run each group one time.
 // STUDIO_PROOF keeps the event files, element trees and images. STUDIO_JOBS sets the number of groups that run together.
 import assert from "node:assert/strict"

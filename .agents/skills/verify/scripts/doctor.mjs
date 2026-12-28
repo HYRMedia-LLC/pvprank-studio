@@ -9,7 +9,7 @@ import { join, resolve } from "node:path"
 
 const { version } = JSON.parse(readFileSync("package.json", "utf8"))
 const html = readFileSync("dist/site/index.html", "utf8")
-assert(html.includes("PvPRank Studio") && html.includes(`v${version} · Development build`), "Run npm run site:build.")
+assert(html.includes("PvPRank Studio") && html.includes(`v${version} · Development build`), "Run pnpm run site:build.")
 
 const bin = name => join(resolve(process.env.CARGO_TARGET_DIR || "target"), "release", name)
 accessSync(bin("studio-desktop"), constants.X_OK)

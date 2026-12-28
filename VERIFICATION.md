@@ -9,15 +9,15 @@ Attach the fixture and observed output. Record a failure or missing result as an
 Use the project root. Use an empty test profile. The desktop test creates its own temporary profile.
 
 ```sh
-npm ci
-npm run check
+pnpm install --frozen-lockfile
+pnpm run check
 cargo fmt --all --check
 cargo clippy --locked --workspace --all-targets -- -D warnings
 cargo test --locked --workspace
-npm test
+pnpm test
 ```
 
-`npm run check` finds type errors in the site and in all scripts. It also runs the [release tests](scripts/release/steps.test.mjs) and the
+`pnpm run check` finds type errors in the site and in all scripts. It also runs the [release tests](scripts/release/steps.test.mjs) and the
 [replay test](scripts/replay/run.test.mjs) with local files.
 
 The native test and the package test set `PVPRANK_STUDIO_OFFLINE=1`. Studio then makes no data request and uses the built-in copy,
@@ -26,9 +26,9 @@ Before a release, [update the built-in copy](SIMULATION.md#game-data).
 
 The [native test](scripts/smoke.mjs) builds both clients. It drives the Rune application with scripted input.
 Its [scene groups](scripts/replay/groups.mjs) are independent. Each group makes its own test profile, and some groups run together.
-Use `npm test -- --list` to see the groups and `npm test -- league-ban ban` to run only the groups that you name.
+Use `pnpm test --list` to see the groups and `pnpm test league-ban ban` to run only the groups that you name.
 Set `STUDIO_JOBS` to change the number of groups that run together. Run all groups before you open a pull request.
-GitHub divides the groups between three macOS jobs with `--shard`, for example `npm test -- --shard 1/3`. The three parts together run each group one time.
+GitHub divides the groups between three macOS jobs with `--shard`, for example `pnpm test --shard 1/3`. The three parts together run each group one time.
 On a new profile, it checks that Studio shows the league list before it starts a ranking.
 It creates a cup with 501 eligible forms. It opens examples, local revisions, copies, and imports directly.
 It checks keyboard selection for bans, removal, exceptions, and the saved appearance.
@@ -55,7 +55,7 @@ The native test checks the edit limit and the stop reason for Willpower Cup.
 It also checks the publication preview and saves the required team rules locally.
 The test does not send a format to PvPRank.
 
-Use `npm run package` to build a local desktop package for the current operating system.
+Use `pnpm run package` to build a local desktop package for the current operating system.
 It builds the release binary of `studio-desktop`, runs [scripts/package.sh](scripts/package.sh) on it, and writes the package to `dist`.
 Use `--runner <path>` to package a binary that you built before. You can run the script again. It replaces the old package.
 macOS needs Xcode, because `actool` compiles the app icon. Windows needs WiX 6. Linux needs `appimagetool`.
@@ -90,7 +90,7 @@ The pull request checks run the native replay on macOS, and then `node site/fixt
 the displayed rankings, and the engine and data identities. It checks names in bold against the replay
 and the app source. Review any instruction that depends on a remote account separately.
 
-Run `npm run site:check -- --release` to check the pages, links, and package names.
+Run `pnpm run site:check --release` to check the pages, links, and package names.
 Set `GITHUB_TOKEN` to send the GitHub release request with a token. Without the token, the request uses the hourly limit for unauthenticated requests.
 This check uses Chromium and public GitHub release metadata. It does not install the packages.
 Use the package checks below for each platform.
@@ -100,7 +100,7 @@ before its packages are public. A published release, a manual workflow run, and 
 also check the downloads against GitHub. Publish the release before you deploy its guides.
 
 The [release script](#make-a-release) deploys the site of a new version. For an approved change of the guides between releases,
-run `npm run site:deploy` with access to the Cloudflare zone. Then run `node site/check.mjs --live --release`.
+run `pnpm run site:deploy` with access to the Cloudflare zone. Then run `node site/check.mjs --live --release`.
 
 ## A. Reproduce a format change
 
@@ -205,14 +205,14 @@ Check the edge ratings. Do not infer a format-wide problem from these examples.
 [scripts/release.mjs](scripts/release.mjs) makes the release, from the CI packages to the check of the live site. Its first lines give the options.
 Each step first checks its result, so run the script again after a stop. `--status` shows each step and changes nothing.
 
-Use a Mac with Apple Silicon, Xcode 26 or later, the GitHub CLI, and the App Store Connect CLI. Run `npm ci`.
+Use a Mac with Apple Silicon, Xcode 26 or later, the GitHub CLI, and the App Store Connect CLI. Run `pnpm install --frozen-lockfile`.
 Set `APPLE_SIGN_IDENTITY` and `ASC_PROFILE`. The script also needs the Ed25519 private key that matches [the public key](crates/desktop/update-key.hex),
 in `~/.config/pvprank-studio/updates-ed25519.pem` or in the file that `STUDIO_UPDATE_KEY` names. Keep it outside the checkout, and store a secure backup.
 
 The script cannot do these steps:
 
-1. On a branch `release/v<version>`, change the version in `Cargo.toml`, `package.json`, `package-lock.json`, `README.md` and `PROJECTS.md`.
-   Edit the JSON files by hand, because `npm version` changes their format. Then run `cargo update --workspace`.
+1. On a branch `release/v<version>`, change the version in `Cargo.toml`, `package.json`, `README.md` and `PROJECTS.md`.
+   Edit the version in `package.json` by hand. Then run `cargo update --workspace`.
 2. If the CLI output or a control changed, update [the package test](scripts/test-package.mjs). The pull request checks run it on the macOS release build, without an installer.
 3. Push the branch, open the pull request, and wait for [Native binaries](.github/workflows/binaries.yml). Then run the script.
 4. Write the release notes from the text of the previous release. Include the known limits, for example the unsigned Windows packages.

@@ -38,7 +38,7 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          cache: npm
+      - run: corepack enable pnpm
       - name: Install Linux dependencies
         if: runner.os == 'Linux'
         run: |
@@ -68,8 +68,8 @@ jobs:
         with:
           shared-key: studio-${{ matrix.platform }}-release
           save-if: ${{ github.ref == 'refs/heads/main' }}
-      - run: npm ci
-      - run: npm run check
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run check
       - run: cargo build --release --locked -p studio-desktop -p studio-cli
       - name: Package and test the installation
         run: |

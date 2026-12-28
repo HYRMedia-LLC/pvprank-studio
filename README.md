@@ -73,7 +73,7 @@ cd pvprank-studio
 cargo run --release -p studio-desktop
 ```
 
-To run the tests or build the website, also install Node.js 24 or later and npm. Then run `npm ci`.
+To run the tests or build the website, also install Node.js 24 or later and pnpm. Then run `pnpm install --frozen-lockfile`.
 
 Select a league, enter a cup name, and choose the eligible types. Select **Create format**.
 To start with existing rules, select a cup in the sidebar or choose **Import rules** to paste text or open a file.
@@ -209,7 +209,7 @@ The [reference experiment](VERIFICATION.md#a-reproduce-a-format-change) gives th
 
 ## Contribute
 
-For a website change, run `npm ci` and `npm run site:dev`. Open the local URL that Wrangler prints.
+For a website change, run `pnpm install --frozen-lockfile` and `pnpm run site:dev`. Open the local URL that Wrangler prints.
 Restart the command after an edit. See [Check the public guides](VERIFICATION.md#check-the-public-guides) before deployment.
 
 Run the [development checks](VERIFICATION.md#development-checks) before you submit a change.

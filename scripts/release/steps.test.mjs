@@ -43,7 +43,6 @@ function world(t, change = {}) {
   }
   const contents = {
     "package.json": () => JSON.stringify({ version }),
-    "package-lock.json": () => JSON.stringify({ version, packages: { "": { version } } }),
     "Cargo.toml": () => `[workspace]\n\n[workspace.package]\nedition = "2024"\nversion = "${w.versions.cargo}"\n`,
     "Cargo.lock": () => `[[package]]\nname = "studio-desktop"\nversion = "${version}"\n`,
     "README.md": () => `# Studio\n\nVersion ${version} is a development build.\n`,
@@ -98,7 +97,7 @@ function world(t, change = {}) {
         w.release = { isDraft: true, isPrerelease: args.includes("--prerelease=true"), targetCommitish: args[args.indexOf("--target") + 1] }
       }
       if (line.endsWith("--draft=false")) { w.release.isDraft = false; w.tagCommit = w.release.targetCommitish }
-      if (line === "npm run site:deploy") { assert.equal(env.GITHUB_TOKEN, "secret-token"); w.site = tag }
+      if (line === "pnpm run site:deploy") { assert.equal(env.GITHUB_TOKEN, "secret-token"); w.site = tag }
       return { code: 0, output: file === "cargo" ? "test result: ok. 1 passed; 0 failed" : "" }
     }
   }

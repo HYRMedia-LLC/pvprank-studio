@@ -17,7 +17,7 @@ Open a cup and wait for **Complete**. Select **Matchups**.
 
 ## Driving it with Rune
 
-Run `npm test`. The replay compares the grid with `analyze --matrix`, and the open opponents with `core --top 12`.
+Run `pnpm test`. The replay compares the grid with `analyze --matrix`, and the open opponents with `core --top 12`.
 
 - `board-core` must show **Best of 2** and the note that a number is not a team win rate.
 - `board-rules` must offer no second Dark Pokémon with **Dark: at most 1**. `core` gives the same partners.
