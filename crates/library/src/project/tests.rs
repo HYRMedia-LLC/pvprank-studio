@@ -339,6 +339,45 @@ fn count(db: &Library, table: &str) -> i64 {
 }
 
 #[test]
+fn a_save_reuses_the_snapshot_and_its_original_source() {
+    let db = library();
+    let draft = Draft::default();
+    let root = db.save(&draft, None).unwrap();
+    db.0.execute_batch(
+        "UPDATE snapshot SET source = 'original';
+         CREATE TEMP TRIGGER reject_duplicate BEFORE INSERT ON snapshot
+         BEGIN SELECT RAISE(ABORT, 'duplicate snapshot insert'); END;",
+    )
+    .unwrap();
+
+    db.save(&draft, Some(&root)).unwrap();
+    let kept = db.snapshot(&data().sha256).unwrap();
+    assert_eq!(kept.game_master, data().game_master);
+    assert_eq!(kept.source, "original");
+}
+
+#[test]
+fn a_missing_snapshot_is_saved_only_with_a_complete_revision() {
+    let db = library();
+    let draft = Draft::default();
+    let root = db.save(&draft, None).unwrap();
+    db.delete_project(&root).unwrap();
+    assert_eq!(count(&db, "snapshot"), 0);
+
+    assert_eq!(
+        db.save(&draft, Some(&root)).unwrap_err(),
+        "Select an existing parent revision."
+    );
+    assert_eq!(count(&db, "snapshot"), 0);
+    assert!(db.history().unwrap().is_empty());
+
+    db.save(&draft, None).unwrap();
+    let kept = db.snapshot(&data().sha256).unwrap();
+    assert_eq!(kept.game_master, data().game_master);
+    assert_eq!(kept.source, data().source);
+}
+
+#[test]
 fn a_version_one_project_from_older_data_keeps_its_data_and_its_rules() {
     let mut archive = mixed_project();
     archive.version = 1;
