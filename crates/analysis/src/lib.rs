@@ -264,17 +264,20 @@ pub fn analyze(draft: &Draft) -> Result<Report, String> {
     })
 }
 
+/// The balance that `analyze` gives when each side has `shields`.
+pub fn balance_at(draft: &Draft, shields: i32) -> Result<Balance, String> {
+    let gm = snapshot()?;
+    let draft = Draft {
+        shields,
+        ..draft.clone()
+    };
+    let battles = battle(gm, &setup(gm, &draft)?)?;
+    Ok(metrics::metrics(&battles.ids, &battles.matrix).balance())
+}
+
 /// The balance that `analyze` gives at 0, 1 and 2 shields per side.
 pub fn shield_balances(draft: &Draft) -> Result<[Balance; 3], String> {
-    let gm = snapshot()?;
-    let at = |shields| {
-        let draft = Draft {
-            shields,
-            ..draft.clone()
-        };
-        let battles = battle(gm, &setup(gm, &draft)?)?;
-        Ok::<_, String>(metrics::metrics(&battles.ids, &battles.matrix).balance())
-    };
+    let at = |shields| balance_at(draft, shields);
     Ok([at(0)?, at(1)?, at(2)?])
 }
 
