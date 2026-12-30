@@ -1,6 +1,10 @@
 name: Native binaries
 on:
   workflow_call:
+    inputs:
+      cache_only:
+        type: boolean
+        default: false
   workflow_dispatch:
   push:
     branches: ['release/v*']
@@ -99,7 +103,8 @@ jobs:
           cd dist/binaries
           sha256sum "$base"* > "$base.sha256"
           sha256sum -c "$base.sha256"
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      - if: ${{ !inputs.cache_only }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: pvprank-studio-${{ matrix.platform }}
           path: dist/binaries/
