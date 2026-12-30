@@ -177,7 +177,7 @@ impl Draft {
         self.exceptions.iter().any(|e| e == id || *e == base)
     }
 
-    fn validate(&self, gm: &GameMaster) -> Result<(), String> {
+    pub fn validate(&self, gm: &GameMaster) -> Result<(), String> {
         if self.name.trim().is_empty() {
             return Err("Enter a cup name.".into());
         }

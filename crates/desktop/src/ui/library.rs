@@ -52,7 +52,7 @@ fn exports_panel(v: &V) -> El {
         ]),
         note(
             k,
-            "Studio uses the draft rules for CSV and Markdown files. Rankings, matrices and reports run a new analysis.",
+            "CSV and Markdown files use the current draft. Studio reuses the last analysis if it matches the draft.",
         ),
         center().children([
             offer(ExportKind::Pvpoke),

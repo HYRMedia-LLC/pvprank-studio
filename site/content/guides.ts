@@ -297,7 +297,7 @@ export const guides: Guide[] = [
       },
       {
         title: "Share only the rules or results",
-        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for a page with each rule in words, ready for the players, or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. The rankings file also marks Elite TM and legacy moves. In the matrix, read the attacker row against the opponent column.",
+        text: "In **Formats & history**, select **Export**. Choose **Rulesheet** for a page with each rule in words, ready for the players, or **Balance report** for the rules and one-on-one results. **Rankings CSV** and **Matrix CSV** use rank order. For both files and the balance report, Studio runs an analysis only if the last result is missing or does not match the current draft. The rankings file also marks Elite TM and legacy moves. In the matrix, read the attacker row against the opponent column.",
         note: "For **GO search**, select **Copy search** and paste the text in Pokémon GO. Read the warnings below it. Verify each form and roster in Studio."
       },
       {

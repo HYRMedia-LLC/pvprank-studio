@@ -20,6 +20,16 @@ use studio_formats::{
 };
 
 pub fn export(draft: &Draft, kind: &str, revision: Option<&str>) -> Result<String, String> {
+    export_with_run(draft, kind, revision, None)
+}
+
+/// The caller must keep the game data of the completed run in use until the export ends.
+pub fn export_with_run(
+    draft: &Draft,
+    kind: &str,
+    revision: Option<&str>,
+    run: Option<(&Draft, &Report)>,
+) -> Result<String, String> {
     let revision = revision.unwrap_or("unsaved");
     if !revision.starts_with(|c: char| c.is_ascii_alphanumeric())
         || revision.len() > 128
@@ -29,34 +39,50 @@ pub fn export(draft: &Draft, kind: &str, revision: Option<&str>) -> Result<Strin
     {
         return Err("Invalid revision ID.".into());
     }
-    match kind {
-        "rankings" => csv::render(draft, revision, &analyze(draft)?, csv::Kind::Rankings),
-        "matrix" => csv::render(draft, revision, &analyze(draft)?, csv::Kind::Matrix),
-        "search" => search(draft).map(|s| format!("{}\n\n{}", s.query, s.warning)),
-        "licenses" => Ok(format!(
-            "PvPRank Studio\n\n{}\nPvPoke game data\n\n{PVPOKE_LICENSE}\nSource\n{}",
-            include_str!("../../../LICENSE"),
-            data().source
-        )),
-        "rulesheet" => rulesheet(
-            draft,
-            revision,
-            "Tournament rules",
-            eligible(draft)?.len(),
-            "",
-        ),
-        "report" => {
-            let report = analyze(draft)?;
-            let details = summary(draft, &report);
-            rulesheet(
+    let csv = match kind {
+        "rankings" => Some(csv::Kind::Rankings),
+        "matrix" => Some(csv::Kind::Matrix),
+        "report" => None,
+        "search" => return search(draft).map(|s| format!("{}\n\n{}", s.query, s.warning)),
+        "licenses" => {
+            return Ok(format!(
+                "PvPRank Studio\n\n{}\nPvPoke game data\n\n{PVPOKE_LICENSE}\nSource\n{}",
+                include_str!("../../../LICENSE"),
+                data().source
+            ));
+        }
+        "rulesheet" => {
+            return rulesheet(
                 draft,
                 revision,
-                "Balance report",
-                report.rows.len(),
-                &details,
-            )
+                "Tournament rules",
+                eligible(draft)?.len(),
+                "",
+            );
         }
-        _ => Err("Choose rankings, matrix, rulesheet, report, search or licenses.".into()),
+        _ => return Err("Choose rankings, matrix, rulesheet, report, search or licenses.".into()),
+    };
+    let fresh;
+    let report = match run {
+        Some((rules, report)) if rules == draft => {
+            // The designer can edit the name or team rules while the analysis runs.
+            draft.validate(snapshot()?)?;
+            report
+        }
+        _ => {
+            fresh = analyze(draft)?;
+            &fresh
+        }
+    };
+    match csv {
+        Some(kind) => csv::render(draft, revision, report, kind),
+        None => rulesheet(
+            draft,
+            revision,
+            "Balance report",
+            report.rows.len(),
+            &summary(draft, report),
+        ),
     }
 }
 

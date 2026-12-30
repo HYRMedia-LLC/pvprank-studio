@@ -68,6 +68,7 @@ fn export_text(
     draft: &Draft,
     kind: ExportKind,
     revision: Option<String>,
+    run: Option<&Run>,
 ) -> Result<Converted<String>, String> {
     let failed = |e: String| format!("Export failed. {e}");
     let text = match kind {
@@ -87,7 +88,12 @@ fn export_text(
             {
                 return Err("Save the current rules before exporting this revision.".into());
             }
-            studio_exchange::export(draft, kind.label(), revision.as_deref())
+            studio_exchange::export_with_run(
+                draft,
+                kind.label(),
+                revision.as_deref(),
+                run.map(|r| (&r.draft, r.report.as_ref())),
+            )
         })
         .map_err(failed),
     };
@@ -316,8 +322,9 @@ impl Studio {
         self.exchange = "Preparing export…".into();
         self.go_search = None;
         let (draft, revision) = (self.draft(), self.current_revision());
+        let run = self.run.clone();
         self.spawn(
-            move || export_text(&draft, kind, revision),
+            move || export_text(&draft, kind, revision, run.as_ref()),
             move |s, text, tx| match text {
                 Ok(text) => s.write(kind, text, tx),
                 Err(e) => s.exchanged(e),
@@ -370,6 +377,83 @@ impl Studio {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const RESULTS: [ExportKind; 3] = [ExportKind::Rankings, ExportKind::Matrix, ExportKind::Report];
+
+    fn completed(draft: &Draft) -> Run {
+        Run {
+            draft: draft.clone(),
+            report: Arc::new(studio_analysis::analyze(draft).unwrap()),
+            time: String::new(),
+        }
+    }
+
+    #[test]
+    fn a_matching_run_gives_the_same_files_as_a_new_analysis() {
+        let draft = Draft::default();
+        let mut run = completed(&draft);
+        for kind in RESULTS {
+            let fresh = export_text(&draft, kind, None, None).unwrap();
+            let ready = export_text(&draft, kind, None, Some(&run)).unwrap();
+            assert_eq!(ready.value, fresh.value);
+        }
+        // Mark one move so that a second analysis cannot pass as reuse.
+        Arc::get_mut(&mut run.report).unwrap().rows[0].moves[0] = "TEST_MOVE".into();
+        for kind in RESULTS {
+            let text = export_text(&draft, kind, None, Some(&run)).unwrap();
+            assert!(text.value.contains("TEST_MOVE"), "{kind:?}");
+        }
+        // A name change keeps the same scores but the draft no longer matches.
+        run.draft.name.push_str(" (old)");
+        let text = export_text(&draft, ExportKind::Report, None, Some(&run)).unwrap();
+        assert!(!text.value.contains("TEST_MOVE"));
+    }
+
+    #[test]
+    fn an_edit_after_a_run_uses_a_new_analysis() {
+        let draft = Draft::default();
+        let run = completed(&draft);
+        let changed = Draft {
+            shields: 0,
+            ..draft
+        };
+        for kind in RESULTS {
+            let text = export_text(&changed, kind, None, Some(&run)).unwrap();
+            assert_eq!(
+                text.value,
+                studio_exchange::export(&changed, kind.label(), None).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn an_invalid_edit_during_a_run_stops_the_export() {
+        let draft = Draft::default();
+        let report = completed(&draft).report;
+        let mut unnamed = draft.clone();
+        unnamed.name.clear();
+        let mut team = draft.clone();
+        team.advanced
+            .get_or_insert_default()
+            .roster
+            .get_or_insert_default()
+            .factions
+            .push(vec![]);
+        for invalid in [unnamed, team] {
+            let mut s = super::super::tests::studio();
+            s.editor = edit(&draft);
+            let version = s.version;
+            s.change(edit(&invalid), false);
+            s.ranked(version, report.clone(), None);
+            let run = s.run.as_ref().unwrap();
+            assert_eq!(run.draft, invalid);
+            let error = studio_analysis::analyze(&invalid).unwrap_err();
+            for kind in RESULTS {
+                let result = export_text(&invalid, kind, None, Some(run));
+                assert_eq!(result.unwrap_err(), format!("Export failed. {error}"));
+            }
+        }
+    }
 
     #[test]
     fn a_failed_export_keeps_the_old_file() {
