@@ -57,7 +57,7 @@ pub struct Board {
     /// The ratings at each shield count that the report does not have.
     others: [Option<Matrix>; 3],
     report: Option<Arc<Report>>,
-    loading: bool,
+    pub(super) loading: bool,
     /// The team rules for the forms of the run.
     pub rules: Part,
     /// Why no team of the forms of the run can be legal.
