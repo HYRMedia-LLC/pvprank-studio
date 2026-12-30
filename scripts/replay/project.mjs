@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
-import { writeFileSync } from "node:fs"
+import { readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
+import { DatabaseSync } from "node:sqlite"
 import {
   awaitField, bin, cli, click, env, home, read, render, run, type
 } from "./harness.mjs"
@@ -92,4 +93,21 @@ export function project() {
     .has("Willpower Cup", "Recent  4")
   const [separate, replacement] = cli(["history"])
   assert.deepEqual([separate.parent, separate.draft.name, replacement.id], [null, "Willpower Cup", gone])
+
+  // A damaged draft in another project must not prevent a rulesheet export.
+  const db = new DatabaseSync(join(home, "studio.sqlite3"))
+  assert.equal(db.prepare("UPDATE revision SET draft = '{' WHERE id = ?").run(first.id).changes, 1)
+  db.close()
+  const rules = join(home, "rulesheet.md")
+  const saved = render("saved-rulesheet", [
+    click(1.6, "save"), { t: 1.8, type: "move", key: "delete-format", wait_s: 30 },
+    click(2.1, "history"), click(2.5, "library-tabs/segment3"), click(2.9, "export-rulesheet"),
+    { t: 3.7, type: "file-dialog", path: rules }
+  ], 4.9)
+  const text = readFileSync(rules, "utf8")
+  const revision = text.match(/^Revision (\d+) /m)?.[1]
+  assert(revision)
+  saved.has("Saved revision #" + revision, "Saved Rulesheet.")
+  const expected = run(bin("pvprank-studio"), ["export", "rulesheet", original])
+  assert.equal(text, expected.replace("Revision unsaved", "Revision " + revision))
 }
