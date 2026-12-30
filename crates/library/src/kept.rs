@@ -2,7 +2,7 @@
 
 use super::{folder, replace_file};
 use std::{env, fs, path::Path};
-use studio_formats::{Bundle, Data, built_in, install};
+use studio_formats::{Bundle, Data, built_in_timestamp, install};
 
 const FILE: &str = "game-data.json";
 /// When it is set and not empty, Studio uses only the built-in game data.
@@ -36,12 +36,13 @@ fn keep(folder: &Path, bundle: &Bundle) -> Result<(), String> {
 fn kept(folder: &Path) -> Option<Data> {
     let bytes = fs::read(folder.join(FILE)).ok()?;
     let data = Data::new(serde_json::from_slice(&bytes).ok()?).ok()?;
-    (data.timestamp >= built_in().timestamp).then_some(data)
+    (data.timestamp.as_str() >= built_in_timestamp()).then_some(data)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use studio_formats::built_in;
 
     fn made(timestamp: &str) -> Bundle {
         let mut bundle = built_in().bundle();
