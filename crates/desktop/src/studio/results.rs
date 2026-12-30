@@ -104,15 +104,25 @@ impl Studio {
         self.progress = None;
         self.stopping = false;
         self.round = report.forecast.rounds.len().saturating_sub(1);
-        self.shield_balances = None;
-        self.comparing_shields = false;
+        // A shield comparison can still be running for this report.
+        let time = if let Some(run) = self
+            .run
+            .as_ref()
+            .filter(|r| Arc::ptr_eq(&r.report, &report))
+        {
+            run.time.clone()
+        } else {
+            self.shield_balances = None;
+            self.comparing_shields = false;
+            clock()
+        };
         self.page = 0;
         self.match_page = 0;
         self.job = None;
         self.run = Some(Run {
             draft,
             report,
-            time: clock(),
+            time,
         });
         self.previous = previous;
         // A moves sheet for a form that left the cup has nothing to show.
@@ -172,6 +182,7 @@ impl Studio {
             .store(version.unwrap_or(0), Ordering::Relaxed);
         let Some(version) = version else { return };
         let (draft, options) = (self.draft(), self.search_options.clone());
+        let run = self.run.clone();
         let (handle, versions) = (self.handle.clone(), self.versions.clone());
         self.live.worker_started();
         std::thread::spawn(move || {
@@ -180,7 +191,7 @@ impl Studio {
                 if !live() {
                     return Ok(None);
                 }
-                studio_optimizer::optimize_until(&draft, &options, |progress| {
+                search(&draft, &options, run, |progress| {
                     if !live() || versions.stop_search.load(Ordering::Relaxed) == version {
                         return false;
                     }
@@ -191,10 +202,7 @@ impl Studio {
                     });
                     true
                 })
-                .and_then(|(report, search)| {
-                    check_ratings(&report.matrix)?;
-                    Ok(Some((report, search)))
-                })
+                .map(Some)
             });
             let live = live();
             handle.update(move |s: &mut Studio, tx| {
@@ -203,9 +211,7 @@ impl Studio {
                     return;
                 }
                 match result {
-                    Ok(Some((report, search))) => {
-                        s.searched(version, &draft, Arc::new(report), search)
-                    }
+                    Ok(Some((report, search))) => s.searched(version, &draft, report, search),
                     Ok(None) => {}
                     Err(e) => s.failed(version, e),
                 }
@@ -440,14 +446,28 @@ impl Studio {
     }
 }
 
+fn search(
+    draft: &Draft,
+    options: &Options,
+    run: Option<Run>,
+    keep_going: impl FnMut(Progress) -> bool,
+) -> Result<(Arc<Report>, Search), String> {
+    let report = match run.filter(|r| r.draft == *draft) {
+        Some(run) => run.report,
+        None => Arc::new(studio_analysis::analyze(draft)?),
+    };
+    let search = studio_optimizer::optimize_from_report(draft, options, &report, keep_going)?;
+    check_ratings(&report.matrix)?;
+    Ok((report, search))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::studio::tests::studio;
 
-    #[test]
-    fn a_search_without_a_recommendation_keeps_the_current_rules_on_the_screen() {
-        let draft = studio_formats::Draft {
+    fn small_cup() -> Draft {
+        Draft {
             types: vec![],
             advanced: serde_json::from_value(serde_json::json!({"eligibility": {"or": [
                 {"form": "poliwag"}, {"form": "pikachu_5th_anniversary"}, {"form": "vulpix"},
@@ -456,7 +476,96 @@ mod tests {
             ]}}))
             .unwrap(),
             ..Default::default()
+        }
+    }
+
+    #[test]
+    fn a_search_reuses_only_the_report_of_the_same_draft() {
+        let draft = small_cup();
+        let options = Options::default();
+        let mut s = studio();
+        s.change(edit(&draft), false);
+        let run_search = |run, proceed| {
+            let mut events = vec![];
+            let (report, found) = search(&draft, &options, run, |progress| {
+                events.push(progress);
+                proceed
+            })
+            .unwrap();
+            let evidence = serde_json::to_value((&found, events)).unwrap();
+            (report, found, evidence)
         };
+        for (proceed, stop) in [(true, Stop::TargetsMet), (false, Stop::Stopped)] {
+            let (report, fresh, expected) = run_search(None, proceed);
+            assert_eq!(fresh.stop, stop);
+            s.ranked(s.version, report.clone(), None);
+            assert!(!s.comparing_shields);
+            assert_ne!(s.run.as_ref().unwrap().time, "original");
+            s.run.as_mut().unwrap().time = "original".into();
+            s.comparing_shields = true;
+            let (same, reused, actual) = run_search(s.run.clone(), proceed);
+            assert!(Arc::ptr_eq(&same, &report));
+            assert_eq!(actual, expected);
+            s.searched(s.version, &draft, same, reused);
+            assert!(s.comparing_shields);
+            assert_eq!(s.run.as_ref().unwrap().time, "original");
+        }
+
+        let mut renamed = draft.clone();
+        renamed.name.push_str(" copy");
+        for edited in [
+            renamed,
+            Draft {
+                shields: 0,
+                ..draft
+            },
+        ] {
+            let (new, _) = search(&edited, &options, s.run.clone(), |_| true).unwrap();
+            assert!(!Arc::ptr_eq(&new, &s.run.as_ref().unwrap().report));
+            assert_eq!(
+                new.matrix,
+                studio_analysis::analyze(&edited).unwrap().matrix
+            );
+        }
+    }
+
+    #[test]
+    fn an_exact_match_still_checks_the_draft_before_an_early_result() {
+        let options = Options::default();
+        let (_, first) = search(&small_cup(), &options, None, |_| true).unwrap();
+        let mut draft = first.trials[0].draft.clone();
+        let mut s = studio();
+        let impossible = serde_json::from_str(r#"{"budget":5,"floor":1}"#).unwrap();
+        for (roster, stop) in [(None, Stop::TargetsMet), (Some(impossible), Stop::NoRoster)] {
+            draft.advanced.as_mut().unwrap().roster = roster;
+            let (report, fresh) = search(&draft, &options, None, |_| unreachable!()).unwrap();
+            assert_eq!(fresh.stop, stop);
+            s.change(edit(&draft), false);
+            s.ranked(s.version, report, None);
+            let (_, reused) = search(&draft, &options, s.run.clone(), |_| unreachable!()).unwrap();
+            assert_eq!(
+                serde_json::to_value(fresh).unwrap(),
+                serde_json::to_value(reused).unwrap()
+            );
+        }
+
+        // A ranking can finish after the designer clears the name.
+        let report = s.run.as_ref().unwrap().report.clone();
+        draft.name.clear();
+        s.change(edit(&draft), false);
+        s.ranked(s.version, report, None);
+        assert_eq!(s.run.as_ref().unwrap().draft, draft);
+        for run in [None, s.run] {
+            assert_eq!(
+                search(&draft, &options, run, |_| unreachable!()).unwrap_err(),
+                "Enter a cup name."
+            );
+        }
+    }
+
+    #[test]
+    fn a_search_without_a_recommendation_keeps_the_current_rules_on_the_screen() {
+        let draft = small_cup();
         let (report, search) =
             studio_optimizer::optimize_with_report(&draft, &Options::default()).unwrap();
         let report = Arc::new(report);
