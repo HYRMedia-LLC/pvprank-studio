@@ -169,9 +169,17 @@ fn migrate(db: &Connection) -> Result<(), String> {
     tx.commit().map_err(error)
 }
 
-fn keep_snapshot(db: &Connection, data: &Data) -> Result<(), String> {
-    db.execute(
-        "INSERT OR IGNORE INTO snapshot(digest,data,source) VALUES (?1,?2,?3)",
+fn keep_snapshot(tx: &Transaction<'_>, data: &Data) -> Result<(), String> {
+    // Even an ignored insert copies the full game master when SQLite binds the parameters.
+    if tx
+        .prepare("SELECT 1 FROM snapshot WHERE digest = ?1")
+        .and_then(|mut stmt| stmt.exists([&data.sha256]))
+        .map_err(error)?
+    {
+        return Ok(());
+    }
+    tx.execute(
+        "INSERT INTO snapshot(digest,data,source) VALUES (?1,?2,?3)",
         params![data.sha256, data.game_master, data.source],
     )
     .map_err(error)?;
