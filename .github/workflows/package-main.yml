@@ -9,3 +9,5 @@ permissions:
 jobs:
   package:
     uses: ./.github/workflows/binaries.yml
+    with:
+      cache_only: true
