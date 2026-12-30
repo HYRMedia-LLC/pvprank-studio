@@ -80,10 +80,10 @@ fn export_text(
         },
         _ => compute(|| {
             if let Some(id) = &revision
-                && !Revisions::open()?
-                    .history()?
-                    .iter()
-                    .any(|r| &r.id == id && r.draft == *draft)
+                && !Revisions::open()?.has(&Saved {
+                    id: id.clone(),
+                    draft: draft.clone(),
+                })?
             {
                 return Err("Save the current rules before exporting this revision.".into());
             }
