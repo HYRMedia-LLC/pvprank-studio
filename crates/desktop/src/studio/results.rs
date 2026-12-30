@@ -8,6 +8,18 @@ use studio_optimizer::Stop;
 use super::cup::compute;
 use super::*;
 
+impl Versions {
+    fn rank(&self, draft: &Draft, version: u64) -> Result<Option<Report>, String> {
+        let report = studio_analysis::analyze_until(draft, || {
+            self.rules.load(Ordering::Relaxed) != version
+        })?;
+        if let Some(report) = &report {
+            check_ratings(&report.matrix)?;
+        }
+        Ok(report)
+    }
+}
+
 /// The local wall-clock time as `HH:MM:SS`.
 fn clock() -> String {
     let since = rune::time::system_now().duration_since(rune::time::UNIX_EPOCH);
@@ -49,16 +61,7 @@ impl Studio {
         let version = self.version;
         let versions = self.versions.clone();
         self.spawn(
-            move || {
-                compute(|| {
-                    if versions.rules.load(Ordering::Relaxed) != version {
-                        return Ok(None);
-                    }
-                    let report = studio_analysis::analyze(&draft)?;
-                    check_ratings(&report.matrix)?;
-                    Ok(Some(report))
-                })
-            },
+            move || compute(|| versions.rank(&draft, version)),
             move |s, report, _| match report {
                 Ok(Some(report)) => s.ranked(version, Arc::new(report), None),
                 Ok(None) => {}
@@ -632,6 +635,31 @@ mod tests {
         // A protected name of one cup does not limit the search of the next cup.
         s.open_format(Draft::default(), None);
         assert_eq!(s.search_options, Options::default());
+    }
+
+    #[test]
+    fn a_rule_edit_discards_the_old_job_and_only_the_replacement_can_finish() {
+        let mut s = studio();
+        let mut draft = Draft::default();
+        s.change(edit(&draft), false);
+        let old = s.version;
+        s.job = Some(Job::Analyze);
+        let late = s.versions.rank(&draft, old).unwrap().unwrap();
+
+        draft.shields = 0;
+        s.change(edit(&draft), false);
+        assert!(s.job.is_none());
+        assert!(s.versions.rank(&draft, old).unwrap().is_none());
+        s.job = Some(Job::Analyze);
+        s.ranked(old, Arc::new(late), None);
+        s.failed(old, "late error".into());
+        assert_eq!(s.job, Some(Job::Analyze));
+        assert!(s.error.is_empty() && s.run.is_none());
+
+        let report = s.versions.rank(&draft, s.version).unwrap().unwrap();
+        s.ranked(s.version, Arc::new(report), None);
+        assert!(s.job.is_none());
+        assert_eq!(s.run.unwrap().draft, draft);
     }
 
     #[test]

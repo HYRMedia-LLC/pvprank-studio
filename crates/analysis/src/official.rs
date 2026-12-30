@@ -2,7 +2,7 @@
 
 use pvpoke_rust::{
     gamemaster::{GameMaster, RANKING_CATEGORIES},
-    ranker::{self, Config, RankEntry, RunOptions},
+    ranker::{self, Config, RankEntry, RunObserver, RunOptions},
 };
 use serde::Serialize;
 use studio_formats::{Draft, custom_ranking_setup, official_cup, ranking_setup};
@@ -133,17 +133,26 @@ fn totals(entries: &[ranker::OverallEntry]) -> Vec<Scored> {
     entries.iter().map(scored).collect()
 }
 
-pub(super) fn rankings(gm: &GameMaster, draft: &Draft) -> Result<Rankings, String> {
+pub(super) fn rankings(
+    gm: &GameMaster,
+    draft: &Draft,
+    observer: Option<&dyn RunObserver>,
+) -> Result<Rankings, String> {
     let cup = official_cup(draft);
-    let mut rankings = rank(gm, &ranking_setup(gm, draft)?, cup)?;
+    let mut rankings = rank(gm, &ranking_setup(gm, draft)?, cup, observer)?;
     if cup.is_some() {
-        let custom = rank(gm, &custom_ranking_setup(gm, draft)?, None)?;
+        let custom = rank(gm, &custom_ranking_setup(gm, draft)?, None, observer)?;
         rankings.custom = Some(Box::new(custom));
     }
     Ok(rankings)
 }
 
-fn rank(gm: &GameMaster, config: &Config, cup: Option<&'static str>) -> Result<Rankings, String> {
+fn rank(
+    gm: &GameMaster,
+    config: &Config,
+    cup: Option<&'static str>,
+    observer: Option<&dyn RunObserver>,
+) -> Result<Rankings, String> {
     // The engine finds the level cap of a custom cup in the game data.
     let capped = (config.cup.level_cap.unwrap_or(50.0) != 50.0).then(|| {
         let mut gm = gm.clone();
@@ -151,7 +160,12 @@ fn rank(gm: &GameMaster, config: &Config, cup: Option<&'static str>) -> Result<R
         gm
     });
     let gm = capped.as_ref().unwrap_or(gm);
-    let (run, overall) = match ranker::pipeline(gm, config, RunOptions::default()) {
+    let pipeline =
+        ranker::run_observed(gm, config, RunOptions::default(), observer).and_then(|run| {
+            let overall = ranker::build_overall_from(gm, config, &run)?;
+            Ok((run, overall))
+        });
+    let (run, overall) = match pipeline {
         Ok(result) => result,
         // Every form is below the score that the official method needs.
         Err(ranker::Error::EmptyRanking) => {
@@ -201,7 +215,7 @@ mod tests {
         let gm = snapshot().unwrap();
         let config = ranking_setup(gm, &official_draft(gm, "gymbreakers").unwrap()).unwrap();
         let (run, _) = ranker::pipeline(gm, &config, RunOptions::default()).unwrap();
-        let rankings = rank(gm, &config, None).unwrap();
+        let rankings = rank(gm, &config, None, None).unwrap();
         for scenario in &run.scenarios {
             let role = |r: &Role| r.label().to_lowercase() == scenario.slug;
             let list = rankings.list(Role::ALL.into_iter().find(role).unwrap());

@@ -19,10 +19,11 @@ pub use metrics::{CONTENDERS, Cycle, Threat};
 use pvpoke_rust::{
     damage::Type,
     gamemaster::GameMaster,
-    ranker::{self, Config, Matrix, RunOptions},
+    ranker::{self, Config, Matrix, RunObserver, RunOptions},
 };
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 use studio_formats::{Draft, engine_error, form_name, setup, snapshot};
 
 pub const METHOD: &str = "quick-v3";
@@ -163,13 +164,22 @@ struct Battle {
 }
 
 fn battle(gm: &GameMaster, config: &Config) -> Result<Battle, String> {
-    let result = ranker::run(
+    battle_observed(gm, config, None)
+}
+
+fn battle_observed(
+    gm: &GameMaster,
+    config: &Config,
+    observer: Option<&dyn RunObserver>,
+) -> Result<Battle, String> {
+    let result = ranker::run_observed(
         gm,
         config,
         RunOptions {
             matrix: true,
             ..RunOptions::default()
         },
+        observer,
     )
     .map_err(|e| engine_error(&e))?;
     let scenario = result
@@ -189,10 +199,50 @@ fn battle(gm: &GameMaster, config: &Config) -> Result<Battle, String> {
 
 /// The official rankings of a cup, and the matchups and balance of all its eligible forms.
 pub fn analyze(draft: &Draft) -> Result<Report, String> {
+    analyze_observed(draft, None)
+}
+
+struct Cancellation<F> {
+    requested: F,
+    stopped: AtomicBool,
+}
+
+impl<F: Fn() -> bool + Sync> RunObserver for Cancellation<F> {
+    fn canceled(&self) -> bool {
+        // A worker can abandon a row. The collector must then stop, even for a one-time request.
+        if (self.requested)() {
+            self.stopped.store(true, Ordering::Relaxed);
+        }
+        self.stopped.load(Ordering::Relaxed)
+    }
+
+    fn progress(&self, _: &str, _: usize, _: usize) {}
+}
+
+/// Return no report if the rules change before or during the analysis.
+pub fn analyze_until(
+    draft: &Draft,
+    canceled: impl Fn() -> bool + Sync,
+) -> Result<Option<Report>, String> {
+    let observer = Cancellation {
+        requested: canceled,
+        stopped: AtomicBool::new(false),
+    };
+    if observer.canceled() {
+        return Ok(None);
+    }
+    let result = analyze_observed(draft, Some(&observer));
+    if observer.canceled() {
+        return Ok(None);
+    }
+    result.map(Some)
+}
+
+fn analyze_observed(draft: &Draft, observer: Option<&dyn RunObserver>) -> Result<Report, String> {
     let gm = snapshot()?;
     let (rankings, battles) = std::thread::scope(|scope| {
-        let rankings = scope.spawn(|| official::rankings(gm, draft));
-        let battles = battle(gm, &setup(gm, draft)?);
+        let rankings = scope.spawn(|| official::rankings(gm, draft, observer));
+        let battles = battle_observed(gm, &setup(gm, draft)?, observer);
         let rankings = rankings
             .join()
             .unwrap_or_else(|panic| std::panic::resume_unwind(panic));
@@ -315,6 +365,66 @@ pub fn compare<'a>(before: &'a Report, after: &'a Report) -> Vec<Change<'a>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    #[test]
+    fn a_row_can_stop_the_matrix_the_official_ranking_or_the_comparison() {
+        struct StopAfterRow {
+            scenario: &'static str,
+            runs: AtomicUsize,
+        }
+        impl RunObserver for StopAfterRow {
+            fn canceled(&self) -> bool {
+                self.runs.load(Ordering::Relaxed) == 0
+            }
+
+            fn progress(&self, scenario: &str, done: usize, _: usize) {
+                if scenario == self.scenario && done == 1 {
+                    self.runs.fetch_sub(1, Ordering::Relaxed);
+                }
+            }
+        }
+
+        let draft = studio_formats::official_draft(snapshot().unwrap(), "gymbreakers").unwrap();
+        for (scenario, runs) in [("custom", 1), ("leads", 1), ("leads", 2)] {
+            let observer = StopAfterRow {
+                scenario,
+                runs: AtomicUsize::new(runs),
+            };
+            assert_eq!(
+                analyze_observed(&draft, Some(&observer)).unwrap_err(),
+                ranker::Error::Canceled.to_string()
+            );
+        }
+    }
+
+    #[test]
+    fn one_stop_request_is_final_and_a_new_run_has_the_complete_report() {
+        let draft = studio_formats::official_draft(snapshot().unwrap(), "gymbreakers").unwrap();
+        let checks = AtomicUsize::new(0);
+        let stopped = analyze_until(&draft, || checks.fetch_add(1, Ordering::Relaxed) == 32);
+        assert!(stopped.unwrap().is_none());
+
+        let expected = analyze(&draft).unwrap();
+        let actual = analyze_until(&draft, || false).unwrap().unwrap();
+        assert_eq!(
+            serde_json::to_vec(&actual).unwrap(),
+            serde_json::to_vec(&expected).unwrap()
+        );
+        let custom = Rankings::default();
+        for role in Role::ALL {
+            assert_eq!(
+                actual.rankings.compared_with(&custom).list(role),
+                expected.rankings.compared_with(&custom).list(role)
+            );
+        }
+        let invalid = Draft { cp: -1, ..draft };
+        assert_eq!(
+            analyze_until(&invalid, || false).unwrap_err(),
+            analyze(&invalid).unwrap_err()
+        );
+    }
+
     #[test]
     fn both_axes_follow_rank_order_and_malformed_matrices_fail() {
         let ids = ["a".into(), "b".into()];
