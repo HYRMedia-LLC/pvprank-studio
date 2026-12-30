@@ -23,6 +23,19 @@ fn check_ratings(matrix: &[Vec<i32>]) -> Result<(), String> {
     }
 }
 
+impl Run {
+    fn shield_balances(&self) -> Result<[Balance; 3], String> {
+        let at = |shields| {
+            if shields == self.draft.shields {
+                Ok(self.report.balance)
+            } else {
+                studio_analysis::balance_at(&self.draft, shields)
+            }
+        };
+        Ok([at(0)?, at(1)?, at(2)?])
+    }
+}
+
 impl Studio {
     /// Starts a new version of the rules and runs. Results of older versions go.
     pub(super) fn next_version(&mut self) {
@@ -260,9 +273,9 @@ impl Studio {
             return;
         };
         self.comparing_shields = true;
-        let Run { draft, report, .. } = run;
+        let report = run.report.clone();
         self.spawn(
-            move || compute(|| studio_analysis::shield_balances(&draft)),
+            move || compute(|| run.shield_balances()),
             move |s, balances, _| {
                 let current = |run: &Run| Arc::ptr_eq(&run.report, &report);
                 if !s.run.as_ref().is_some_and(current) {
@@ -563,5 +576,25 @@ mod tests {
             check_ratings(&[vec![-1]]),
             Err("Unexpected battle rating -1.".into())
         );
+    }
+
+    #[test]
+    fn each_run_gives_the_same_three_balances_as_a_full_shield_comparison() {
+        let mut draft: Draft =
+            serde_json::from_str(include_str!("../../../../examples/charm.json")).unwrap();
+        let expected = studio_analysis::shield_balances(&draft).unwrap();
+        for shields in 0..=2 {
+            draft.shields = shields;
+            let run = Run {
+                report: Arc::new(studio_analysis::analyze(&draft).unwrap()),
+                draft: draft.clone(),
+                time: String::new(),
+            };
+            assert_eq!(
+                serde_json::to_value(run.shield_balances().unwrap()).unwrap(),
+                serde_json::to_value(expected).unwrap(),
+                "{shields} shields"
+            );
+        }
     }
 }
