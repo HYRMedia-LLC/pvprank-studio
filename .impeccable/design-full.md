@@ -131,7 +131,7 @@ Use the field radius for search and type choices. Use the row radius for cup and
 - **Condition.** Show a category, generation, stage or attack as one row with **Only** and **No**. Each cell shows the change in the forms that can enter. An active cell has a check mark and a pressed background.
 - **Team rule.** Show a limit, a cost or a faction as a sentence. Open one sentence at a time to edit it. Show a problem in words next to the rule.
 - **Matchup grid.** Give each result a shape: a filled triangle for a hard win or loss, an open triangle for a win or loss, an equal sign for a tie. Color is a second cue. Keep the names and the headings in view during a scroll. **Tab** goes to the grid one time. Arrow keys move in two directions.
-- **Scenarios of a matchup.** Give the answer in one sentence first, then the baits, then the movesets of each side. Use the shapes and the colors of the matchup grid. Mark the selected baits and moves. A selection stays in the panel and does not change the cup.
+- **Scenarios of a matchup.** Give the answer in one sentence first, then the ways to play of each side, then the baits, then the movesets of each side. Use the shapes and the colors of the matchup grid. Mark the selected ways, baits and moves. A selection stays in the panel and does not change the cup.
 - **Core.** Show the open opponents below the grid. Never call a core strong and never make a score from it.
 - **Rule group.** Keep the league, types, Shadow, and Mega controls together. Use a separate group for **Bans** and **Exceptions**. Give each remove button an accessible name that includes the form.
 

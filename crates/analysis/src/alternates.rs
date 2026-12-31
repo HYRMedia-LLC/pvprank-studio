@@ -1,14 +1,14 @@
-//! The alternate scenarios of one matchup: the results with other moves and other baits.
+//! The alternate scenarios of one matchup: the results with other moves, other baits and other ways to play.
 
 use super::{matchups, metrics::HARD_WIN};
 use pvpoke_rust::{
     alternates::{self, Alternates, Side},
     battle::Battle,
-    pokemon::{Arena, Pokemon, select_moveset},
+    pokemon::{Arena, Play, Pokemon, select_moveset},
     ranker,
     teamranker::rating,
 };
-use studio_formats::{Draft, engine_error, form_name, setup, snapshot, thousands};
+use studio_formats::{Draft, capital, engine_error, form_name, setup, snapshot, thousands};
 
 pub use pvpoke_rust::alternates::{Moveset, Outcome, Row};
 
@@ -18,7 +18,20 @@ const LIMIT: usize = 100_000;
 /// The names of the bait modes. The last mode also makes the opponent shield.
 pub const BAITS: [&str; alternates::BAIT_MODES] = ["Off", "Selective", "Always works"];
 
-/// A matchup of a cup, with the moves and the baits that the designer selected.
+/// The IDs of the charged moves to use while the other side has shields and after that. `None` is the choice of the
+/// simulator.
+pub type Way = Option<[&'static str; 2]>;
+
+/// The name of a way to play.
+pub fn way_name(way: Way) -> String {
+    match way {
+        None => "Simulator's choice".into(),
+        Some([a, b]) if a == b => format!("{} first", capital(a)),
+        Some([a, b]) => format!("{}, then {}", capital(a), capital(b)),
+    }
+}
+
+/// A matchup of a cup, with the moves, the baits and the ways to play that the designer selected.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Matchup {
     /// The ID of your form, then the ID of the opponent.
@@ -29,6 +42,8 @@ pub struct Matchup {
     pub moves: [Option<Moveset<'static>>; 2],
     /// `None` keeps the baits of the matchup analysis.
     pub baits: Option<[usize; 2]>,
+    /// The ways to play. Each one uses moves of the selected moveset.
+    pub plays: [Way; 2],
 }
 
 /// The results of a `Matchup`. Each rating is the one of your form.
@@ -49,7 +64,7 @@ fn keep_permitted_moves(p: &mut Pokemon) {
     p.charged_move_pool = pool;
 }
 
-/// Plays `matchup` with each permitted moveset and each bait of both forms.
+/// Plays `matchup` with each permitted moveset, each bait and each way to play of both forms.
 pub fn run(draft: &Draft, matchup: &Matchup) -> Result<Scenarios, String> {
     let gm = snapshot()?;
     let forms = ranker::pokemon(gm, &setup(gm, draft)?).map_err(|e| engine_error(&e))?;
@@ -68,6 +83,19 @@ pub fn run(draft: &Draft, matchup: &Matchup) -> Result<Scenarios, String> {
             if extra.is_some() {
                 p.charged_moves.set(2, extra);
             }
+        }
+        if let Some(way) = matchup.plays[k] {
+            let slot = |id: &str| {
+                let mut slots = p.charged_moves.iter();
+                slots
+                    .position(|m| m.is_some_and(|m| p.mv(m).id() == id))
+                    .ok_or_else(|| format!("{} does not have {}.", p.species_name, capital(id)))
+            };
+            let [shielded, open] = way.map(slot);
+            p.play = Some(Play {
+                shielded: shielded?,
+                open: open?,
+            });
         }
         // The selection adds a move that is not in the pool.
         keep_permitted_moves(&mut p);
@@ -114,6 +142,33 @@ impl Scenarios {
         all.any(|outcome| outcome.rating != selected)
     }
 
+    /// Whether the panel lists the ways to play of `side`: one of them changes the result, or the designer selected
+    /// one and can go back to the choice of the simulator.
+    pub fn lists_ways(&self, side: usize) -> bool {
+        let plays = &self.results.sides[side].plays;
+        self.matchup.plays[side].is_some()
+            || plays.windows(2).any(|two| two[0].outcome != two[1].outcome)
+    }
+
+    /// The end of the answer when a way to play changes the winner. The plays of a side have its best way first.
+    fn changing_way(&self) -> Option<String> {
+        let find = |side: usize, winner: usize| {
+            let plays = self.results.sides[side].plays.iter();
+            let mut ways = plays.filter(|p| p.moves.is_some() && p.outcome.winner == Some(winner));
+            let way = if side == winner {
+                ways.next()
+            } else {
+                ways.next_back()
+            };
+            way.map(|p| way_name(p.moves))
+        };
+        if self.selected().winner != Some(0) {
+            return find(0, 0).map(|way| format!(", but you win with {way}."));
+        }
+        let theirs = find(1, 1).map(|way| format!(", but you lose if they use {way}."));
+        theirs.or_else(|| find(0, 1).map(|way| format!(", but you lose with {way}.")))
+    }
+
     /// One sentence that tells what changes the winner.
     pub fn answer(&self) -> String {
         let shields = self.matchup.shields;
@@ -125,6 +180,9 @@ impl Scenarios {
             None => "tie",
         };
         let result = format!("You {verb} {shields}-{shields}");
+        if let Some(what) = self.changing_way() {
+            return result + &what;
+        }
         // After a win, the movesets of the opponent tell what makes it a loss.
         let side = usize::from(won);
         let whose = ["your", "their"][side];

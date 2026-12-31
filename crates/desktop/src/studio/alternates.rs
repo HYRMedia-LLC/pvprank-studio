@@ -1,10 +1,10 @@
-//! The alternate scenarios of the open matchup: the moves and the baits that the designer selects there. They
-//! do not change the draft.
+//! The alternate scenarios of the open matchup: the moves, the baits and the ways to play that the designer selects
+//! there. They do not change the draft.
 
 use rune::Tx;
 use std::sync::Arc;
 use studio_analysis::Report;
-use studio_analysis::alternates::{Matchup, Moveset, Scenarios, run};
+use studio_analysis::alternates::{Matchup, Moveset, Scenarios, Way, run};
 
 use super::{Run, Studio};
 
@@ -26,6 +26,20 @@ pub struct Alternates {
 }
 
 impl Alternates {
+    /// Whether `moves` are the selected moves of one side.
+    fn has_moves(&self, side: usize, moves: &Moveset) -> bool {
+        match &self.asked.moves[side] {
+            Some(asked) => asked == moves,
+            None => self.shown_moves(side) == Some(moves),
+        }
+    }
+
+    /// The selected moves of one side in the results that show.
+    fn shown_moves(&self, side: usize) -> Option<&Moveset<'static>> {
+        let mut rows = self.found.as_ref()?.results.sides[side].rows.iter();
+        rows.find(|row| row.selected).map(|row| &row.moveset)
+    }
+
     pub fn shields(&self) -> i32 {
         self.asked.shields
     }
@@ -65,6 +79,7 @@ impl Studio {
                 shields,
                 moves: [None, None],
                 baits: None,
+                plays: [None, None],
             },
             found: None,
             error: String::new(),
@@ -86,9 +101,29 @@ impl Studio {
         }
     }
 
-    /// Selects the moves of one side in the panel only.
+    /// Selects the moves of one side in the panel only. Other moves go back to the choice of the simulator.
     pub fn select_moves(&mut self, side: usize, moves: Moveset<'static>) {
-        self.select_scenario(|asked| asked.moves[side] = Some(moves));
+        let open = self.alternates.as_ref();
+        let same = open.is_some_and(|open| open.has_moves(side, &moves));
+        self.select_scenario(|asked| {
+            asked.moves[side] = Some(moves);
+            if !same {
+                asked.plays[side] = None;
+            }
+        });
+    }
+
+    /// Selects how one side plays in the panel only. While a run with other moves plays, the panel still shows
+    /// the ways of the old moves, and the new moves do not have them.
+    pub fn select_way(&mut self, side: usize, way: Way) {
+        let open = self.alternates.as_ref();
+        let current = |open: &Alternates| {
+            let shown = open.shown_moves(side);
+            shown.is_some_and(|moves| open.has_moves(side, moves))
+        };
+        if open.is_some_and(current) {
+            self.select_scenario(|asked| asked.plays[side] = way);
+        }
     }
 
     /// Selects the baits of both sides in the panel only.
@@ -216,5 +251,45 @@ mod tests {
         assert_eq!(after, before);
         s.hide_alternates(&mut Tx::default());
         assert!(s.open_alternates().is_none() && !s.opponent.is_empty());
+    }
+
+    #[test]
+    fn a_way_to_play_stays_until_its_side_has_other_moves() {
+        let mut s = opened();
+        let first = asked(&s);
+        play(&mut s, &first);
+        let sides = &s.open_alternates().unwrap().found.as_ref().unwrap();
+        let sides = sides.results.sides.clone();
+        let way = |side: usize| sides[side].plays.last().unwrap().moves;
+        let moves = |side: usize, selected: bool| {
+            let mut rows = sides[side].rows.iter();
+            let row = rows.find(|row| row.selected == selected).unwrap();
+            row.moveset.clone()
+        };
+        let ways = [way(0), way(1)];
+        assert!(ways.iter().all(Option::is_some));
+        s.select_way(0, ways[0]);
+        s.select_way(1, ways[1]);
+        assert!(s.open_alternates().unwrap().waits());
+        let next = asked(&s);
+        assert_eq!(next.plays, ways);
+        play(&mut s, &next);
+        let found = s.open_alternates().unwrap().found.as_ref().unwrap();
+        for (side, way) in found.results.sides.iter().zip(ways) {
+            let selected = side.plays.iter().find(|p| p.selected).unwrap();
+            assert_eq!((selected.moves, selected.outcome), (way, found.selected()));
+        }
+
+        // The selected row and the baits keep the ways.
+        s.select_moves(0, moves(0, true));
+        s.select_baits([0, 2]);
+        assert_eq!(asked(&s).plays, ways);
+        s.select_moves(0, moves(0, false));
+        assert_eq!(asked(&s).plays, [None, ways[1]]);
+        // The panel still shows the ways of the old moves.
+        s.select_way(0, ways[0]);
+        assert_eq!(asked(&s).plays, [None, ways[1]]);
+        s.select_way(1, None);
+        assert_eq!(asked(&s).plays, [None, None]);
     }
 }

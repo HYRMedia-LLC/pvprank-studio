@@ -1,5 +1,5 @@
 use serde_json::json;
-use studio_analysis::alternates::{Matchup, Outcome, Row, Scenarios, run};
+use studio_analysis::alternates::{Matchup, Moveset, Outcome, Row, Scenarios, Way, run, way_name};
 use studio_analysis::matchups::ratings;
 use studio_formats::{Draft, MoveOverride, snapshot};
 
@@ -9,6 +9,7 @@ fn matchup(forms: [&str; 2], shields: i32) -> Matchup {
         shields,
         moves: [None, None],
         baits: None,
+        plays: [None, None],
     }
 }
 
@@ -165,6 +166,7 @@ fn scenarios(
             row.outcome = outcome(*winner);
         }
         side.movesets = side.rows.len();
+        side.plays.clear();
     }
     found
 }
@@ -268,6 +270,168 @@ fn the_answer_tells_what_changes_the_winner() {
         one.answer(),
         "You win 1-1. Their other moveset does not beat you."
     );
+}
+
+/// Florges against Galarian Corsola with fixed moves.
+fn florges(shields: i32, plays: [Way; 2]) -> Matchup {
+    let moves = |fast, charged: [&'static str; 2]| {
+        let charged = charged.to_vec();
+        Some(Moveset { fast, charged })
+    };
+    Matchup {
+        moves: [
+            moves("FAIRY_WIND", ["CHILLING_WATER", "MOONBLAST"]),
+            moves("ASTONISH", ["NIGHT_SHADE", "POWER_GEM"]),
+        ],
+        plays,
+        ..matchup(["florges", "corsola_galarian"], shields)
+    }
+}
+
+const WATER: &str = "CHILLING_WATER";
+const BLAST: &str = "MOONBLAST";
+
+#[test]
+fn the_ways_to_play_have_the_result_of_each_order() {
+    let ways = |shields| {
+        let found = run(&open(), &florges(shields, [None, None])).unwrap();
+        let plays = found.results.sides[0].plays.iter();
+        let plays: Vec<_> = plays.map(|p| (p.moves, p.outcome.rating)).collect();
+        (plays, found)
+    };
+    let (none, found) = ways(0);
+    let want = [
+        (None, 348),
+        (Some([BLAST; 2]), 568),
+        (Some([WATER; 2]), 348),
+    ];
+    assert_eq!(none, want);
+    assert!(found.lists_ways(0));
+    assert_eq!(
+        found.answer(),
+        "You lose 0-0, but you win with Moonblast first."
+    );
+    let (one, _) = ways(1);
+    let want = [
+        (None, 550),
+        (Some([WATER; 2]), 550),
+        (Some([WATER, BLAST]), 536),
+        (Some([BLAST, WATER]), 395),
+        (Some([BLAST; 2]), 341),
+    ];
+    assert_eq!(one, want);
+
+    // The selected way gives the answer and the rows.
+    let mut found = run(&open(), &florges(0, [Some([BLAST; 2]), None])).unwrap();
+    assert_eq!(found.selected().rating, 568);
+    let side = &found.results.sides[0];
+    let row = side.rows.iter().find(|row| row.selected).unwrap();
+    assert_eq!(row.outcome, found.selected());
+    assert!(row.lowest <= 348 && row.highest >= 568);
+    let selected: Vec<_> = side.plays.iter().filter(|p| p.selected).collect();
+    assert_eq!(selected.len(), 1);
+    assert_eq!(selected[0].moves, Some([BLAST; 2]));
+
+    // The selected way stays in the list when each way has the same result.
+    let outcome = found.selected();
+    for side in &mut found.results.sides {
+        side.plays.iter_mut().for_each(|p| p.outcome = outcome);
+    }
+    assert!(found.lists_ways(0) && !found.lists_ways(1));
+
+    let absent = florges(0, [Some(["SURF"; 2]), None]);
+    let error = run(&open(), &absent).unwrap_err();
+    assert_eq!(error, "Florges does not have Surf.");
+}
+
+#[test]
+fn a_way_to_play_has_a_name() {
+    assert_eq!(way_name(None), "Simulator's choice");
+    assert_eq!(way_name(Some([BLAST; 2])), "Moonblast first");
+    assert_eq!(
+        way_name(Some([WATER, BLAST])),
+        "Chilling Water, then Moonblast"
+    );
+}
+
+#[test]
+fn a_way_to_play_comes_first_in_the_answer() {
+    let mut found = run(&open(), &florges(1, [None, None])).unwrap();
+    // Each case has the selected winner, and the ways of each side with the best one for the side first.
+    let (you, them, tie) = (Some(0), Some(1), None);
+    let [gem, shade] = ["POWER_GEM", "NIGHT_SHADE"];
+    type Ways<'a> = &'a [(Way, i32, Option<usize>)];
+    let cases: [(_, [Ways; 2], _); 7] = [
+        (
+            them,
+            [
+                &[
+                    (Some([WATER, BLAST]), 600, you),
+                    (Some([BLAST; 2]), 550, you),
+                ],
+                &[(Some([gem; 2]), 300, them)],
+            ],
+            "You lose 1-1, but you win with Chilling Water, then Moonblast.",
+        ),
+        (
+            tie,
+            [&[(Some([BLAST; 2]), 550, you)], &[]],
+            "You tie 1-1, but you win with Moonblast first.",
+        ),
+        (
+            you,
+            [
+                &[(Some([BLAST; 2]), 300, them)],
+                &[
+                    (Some([gem, shade]), 300, them),
+                    (Some([gem; 2]), 400, them),
+                    (Some([shade; 2]), 600, you),
+                ],
+            ],
+            "You win 1-1, but you lose if they use Power Gem, then Night Shade.",
+        ),
+        (
+            you,
+            [&[], &[(Some([gem; 2]), 400, them)]],
+            "You win 1-1, but you lose if they use Power Gem first.",
+        ),
+        (
+            you,
+            [
+                &[
+                    (Some([WATER; 2]), 550, you),
+                    (Some([BLAST, WATER]), 395, them),
+                    (Some([BLAST; 2]), 341, them),
+                ],
+                &[(Some([gem; 2]), 550, you)],
+            ],
+            "You win 1-1, but you lose with Moonblast first.",
+        ),
+        // Only a way of the player changes the answer, not the choice of the simulator.
+        (them, [&[(None, 600, you)], &[]], "You lose 1-1."),
+        (
+            you,
+            [&[(None, 300, them)], &[(None, 300, them)]],
+            "You win 1-1.",
+        ),
+    ];
+    let row = found.results.sides[0].plays[0].clone();
+    for side in &mut found.results.sides {
+        side.rows.retain(|row| row.selected);
+    }
+    for (winner, ways, answer) in cases {
+        let rating = 500;
+        found.results.baits = [[Outcome { rating, winner }; 3]; 3];
+        for (side, ways) in found.results.sides.iter_mut().zip(ways) {
+            let plays = ways.iter().map(|&(moves, rating, winner)| {
+                let mut row = row.clone();
+                (row.moves, row.outcome) = (moves, Outcome { rating, winner });
+                row
+            });
+            side.plays = plays.collect();
+        }
+        assert_eq!(found.answer(), answer);
+    }
 }
 
 #[test]

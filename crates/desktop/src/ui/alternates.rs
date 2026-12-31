@@ -3,7 +3,7 @@
 use rune::{El, ScrollSpec, col, row, spacer};
 use rune_kit::{ButtonVariant, ControlSize, Kit};
 use studio_analysis::Entry;
-use studio_analysis::alternates::{BAITS, Outcome, Row, Scenarios, grade};
+use studio_analysis::alternates::{BAITS, Outcome, Row, Scenarios, Way, grade, way_name};
 
 use super::inspector::special_label;
 use super::matchups::{CELL, result_box, word};
@@ -80,6 +80,73 @@ fn bait_grid(k: &Kit, found: &Scenarios) -> El {
     col().key("baits").w_full().gap(2.0).children(rows)
 }
 
+fn way_key(side: usize, way: Way) -> String {
+    let moves = way.map_or("choice".into(), |moves| moves.join("-"));
+    format!("play-{side}-{moves}")
+}
+
+/// The ways to use the selected charged moves of one side, the best one for this side first.
+fn ways(k: &Kit, found: &Scenarios, side: usize) -> Option<El> {
+    let plays = &found.results.sides[side].plays;
+    // One charged move has one way.
+    if plays.len() < 2 {
+        return None;
+    }
+    let head = ["How you play", "How they play"][side];
+    let body = if found.lists_ways(side) {
+        let items = plays.iter().map(|p| {
+            let (way, outcome) = (p.moves, p.outcome);
+            let name = way_name(way);
+            let when = way.filter(|[a, b]| a != b);
+            let when = when.map(|[_, b]| format!("{} when the shields are gone", title(b)));
+            let result = format!("{} {}", word(grade(outcome)), outcome.rating);
+            let said = [Some(name.clone()), when.clone(), Some(result)];
+            let said: Vec<_> = said.into_iter().flatten().collect();
+            let lines = std::iter::once(ts(k, name, 13.0, None)).chain(when.map(|w| note(k, w)));
+            let key = way_key(side, way);
+            let mut result = rating_box(k, outcome);
+            if p.selected {
+                // The replay waits for the key of the selected way.
+                result = result.key(format!("selected-{key}"));
+            }
+            let select = move |s: &mut Studio, _: &mut Tx| s.select_way(side, way);
+            list_row(
+                k,
+                p.selected,
+                select,
+                vec![
+                    col().grow(1.0).shrink().min_w(0.0).gap(2.0).children(lines),
+                    row().w(CELL).justify_end().child(result),
+                ],
+            )
+            .key(key)
+            .px(8.0)
+            .py(5.0)
+            .gap(8.0)
+            .label(said.join(", "))
+        });
+        col()
+            .w_full()
+            .gap(2.0)
+            .role("listbox")
+            .label(head)
+            .focus_group()
+            .children(items)
+    } else {
+        let whose = ["your", "their"][side];
+        note(
+            k,
+            format!("The order of {whose} charged moves does not change this result"),
+        )
+    };
+    let section = col().w_full().gap(6.0);
+    Some(
+        section
+            .key(format!("plays-{side}"))
+            .children([heading_at(k, head, 15.0), body]),
+    )
+}
+
 /// The fast move above the charged moves, each with its label.
 fn moves(k: &Kit, entry: &Entry, r: &Row) -> [El; 2] {
     let one = |id: &str, plus: &str, weight| {
@@ -124,7 +191,7 @@ fn side(v: &V, found: &Scenarios, side: usize, entry: &Entry, shown: usize) -> V
         .map(|(_, r)| {
             let mut facts = vec![];
             if r.lowest != r.highest {
-                facts.push(format!("Baits {}–{}", r.lowest, r.highest));
+                facts.push(format!("{}–{} with other play", r.lowest, r.highest));
             }
             if let Some(beats) = r.beats {
                 facts.push(format!("Beats {} of {}", count(beats), count(opponents)));
@@ -229,6 +296,11 @@ pub fn panel(v: &V, run: &Run, entry: &Entry, open: &Alternates, close: El) -> V
                 .key("alternates-answer")
                 .role("status"),
         );
+        for side in 0..2 {
+            if let Some(ways) = ways(k, found, side) {
+                body.push(ways);
+            }
+        }
         for notice in found.notices() {
             body.push(note(k, notice));
         }
