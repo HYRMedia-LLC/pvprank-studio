@@ -653,8 +653,30 @@ impl Studio {
         self.rank(self.draft());
     }
 
+    pub fn duplicate(&mut self) {
+        let mut copy = self.draft();
+        copy.name.push_str(" copy");
+        let run = self.run.clone().and_then(|mut run| {
+            run.draft.name.clone_from(&copy.name);
+            // Shield and board callbacks identify the open report by its address.
+            (self.job.is_none()
+                && self.error.is_empty()
+                && !self.comparing_shields
+                && !self.board.loading
+                && run.draft == copy
+                // A team edit can reach the run at completion without validation.
+                && copy.validate(&studio_formats::data().gm).is_ok())
+            .then_some(run)
+        });
+        self.open(copy, None, run);
+    }
+
     /// Opens `draft` in the workspace and ranks it: a saved revision `id`, or a new local draft.
     pub fn open_format(&mut self, draft: Draft, id: Option<String>) {
+        self.open(draft, id, None);
+    }
+
+    fn open(&mut self, draft: Draft, id: Option<String>, duplicate: Option<Run>) {
         if self.cannot_open_format() {
             return;
         }
@@ -686,8 +708,12 @@ impl Studio {
         if let Some(name) = left {
             self.left_unsaved(name);
         }
-        self.review_changed();
-        self.rank(draft);
+        if let Some(run) = duplicate {
+            self.show_report(run.report, run.time, None);
+        } else {
+            self.review_changed();
+            self.rank(draft);
+        }
         if id.is_some() {
             self.list_revisions();
         }
@@ -935,6 +961,73 @@ mod tests {
             set_text(&mut s.name, &name);
             s.renamed();
         }
+    }
+
+    #[test]
+    fn duplicate_keeps_the_report_and_time_but_starts_a_separate_draft() {
+        let mut s = studio();
+        let draft = Draft::default();
+        let report = Arc::new(studio_analysis::analyze(&draft).unwrap());
+        s.open_format(draft.clone(), Some("1".into()));
+        s.ranked(s.version, report.clone(), None);
+        s.run.as_mut().unwrap().time = "09:10:11".into();
+        s.previous = s.run.clone();
+        s.pinned = s.run.clone();
+        s.inspect(report.rows[1].id.clone());
+        s.toggle_core(&report.rows[1].id);
+        type_name(&mut s, "!");
+
+        s.duplicate();
+        assert_eq!(s.job, None);
+        let run = s.run.as_ref().unwrap();
+        assert!(Arc::ptr_eq(&report, &run.report));
+        assert_eq!(run.time, "09:10:11");
+        assert_eq!(run.draft, s.draft());
+        assert_eq!(run.draft.name, "Willpower Cup! copy");
+        assert!(s.previous.is_none() && s.pinned.is_none() && s.saved.is_none());
+        assert!(s.board.core.is_empty() && !s.details);
+        assert_eq!(s.selected, report.rows[0].id);
+        assert!(s.notice_undo && s.unsaved_changes());
+        assert_eq!(s.work().len(), 2);
+
+        s.undo();
+        assert_eq!(s.draft().name, "Willpower Cup!");
+        assert_eq!(
+            s.saved,
+            Some(Saved {
+                id: "1".into(),
+                draft
+            })
+        );
+        assert!(s.run.is_none() && s.job == Some(Job::Analyze));
+    }
+
+    #[test]
+    fn duplicate_ranks_again_if_the_report_cannot_follow_the_copy() {
+        let report = Arc::new(studio_analysis::analyze(&Draft::default()).unwrap());
+        let check = |change: fn(&mut Studio)| {
+            let mut s = studio();
+            s.editor = edit(&Draft::default());
+            s.has_cup = true;
+            s.ranked(s.version, report.clone(), None);
+            change(&mut s);
+            s.duplicate();
+            assert_eq!(s.draft().name, "Willpower Cup copy");
+            assert!(s.run.is_none() && s.job == Some(Job::Analyze));
+        };
+        check(|s| s.run = None);
+        check(|s| s.job = Some(Job::Analyze));
+        check(|s| s.error = "Analysis failed.".into());
+        check(|s| s.comparing_shields = true);
+        check(|s| s.board.loading = true);
+        check(|s| s.editor.draft.shields = 0);
+        check(|s| s.edit_team(|team| team.unique_dex = true));
+        check(|s| {
+            // An invalid team edit can arrive while the battles run.
+            s.edit_team(|team| team.factions.push(vec![]));
+            let report = s.run.as_ref().unwrap().report.clone();
+            s.ranked(s.version, report, None);
+        });
     }
 
     #[test]

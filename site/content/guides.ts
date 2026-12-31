@@ -93,7 +93,7 @@ export const guides: Guide[] = [
         title: "Start with an existing format",
         text: "Each project has one entry in **Recent**. Select it to open the latest saved revision and run the rankings. For an older revision, select **Formats & history**, then **Local**. You can also select an example or community cup in the sidebar. For a file or copied text, select **Import rules**.",
         steps: [
-          "Select **Duplicate** to make a separate draft. To keep the revision history, edit the open revision and save a new revision.",
+          "Select **Duplicate** to make a separate draft. If Studio uses the last run, the copy shows its results and time. Select **Run rankings** for a new run. To keep the revision history, edit the open revision and save a new revision.",
           "In **Cup rules**, select **Rename** to change the name. Use **League** to change the CP limit.",
           "Use **Level cap** to change the default cap of 50. For another level from 1 to 51, open **Rule tools** and select **Advanced**. Enter the level. Select **Apply rules**, then **Close**."
         ]

@@ -89,6 +89,15 @@ impl Studio {
         if self.version != version {
             return;
         }
+        self.show_report(report, clock(), suggestions);
+    }
+
+    pub(super) fn show_report(
+        &mut self,
+        report: Arc<Report>,
+        time: String,
+        suggestions: Option<Arc<Search>>,
+    ) {
         let draft = self.draft();
         let previous = self.previous_run(&draft);
         // Open details stay on their form, also when the form left the cup.
@@ -117,7 +126,7 @@ impl Studio {
         } else {
             self.shield_balances = None;
             self.comparing_shields = false;
-            clock()
+            time
         };
         self.page = 0;
         self.match_page = 0;

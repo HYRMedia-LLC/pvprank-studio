@@ -117,15 +117,11 @@ fn workspace(v: &V) -> El {
                 }),
         );
     }
-    let copy = studio_formats::Draft {
-        name: format!("{} copy", draft.name),
-        ..draft.clone()
-    };
     header.push(
         button(k, "duplicate", "Duplicate")
             .ghost()
             .disabled(job.is_some() || app.cannot_open_format())
-            .on(move |s, _| s.open_format(copy.clone(), None)),
+            .on(|s, _| s.duplicate()),
     );
     if app.details || !app.inspector.open {
         let details = app.details;
