@@ -221,8 +221,13 @@ fn remove_old_stages(parent: &Path, now: SystemTime) {
                     .is_ok_and(|time| now.duration_since(time).is_ok_and(|age| age > STAGE_AGE))
         });
         // Studio puts only the package and the new macOS app in its folder.
-        let known =
-            |name: &str| name.starts_with("PvPRank-Studio-v") || name == "PvPRank Studio.app";
+        let known = |name: &str| {
+            let version = name
+                .strip_prefix("PvPRank-Studio-v")
+                .and_then(|v| v.split('-').next());
+            name == "PvPRank Studio.app"
+                || version.is_some_and(|v| desktop_package(v).is_ok_and(|package| package == name))
+        };
         let ours = entry.file_name().to_string_lossy().starts_with(STAGE)
             && entry.path().read_dir().is_ok_and(|mut files| {
                 files.all(|file| file.is_ok_and(|f| known(&f.file_name().to_string_lossy())))
@@ -421,9 +426,11 @@ mod tests {
         let stage = root.path().join(".studio-update-abc123");
         let other = root.path().join(".studio-update-backup");
         let app = root.path().join("PvPRank Studio.app");
+        let package = desktop_package("9.0.0").unwrap();
+        let backup = package.clone() + ".bak";
         for (dir, file) in [
-            (&stage, "PvPRank-Studio-v9.0.0-macos-arm64.zip"),
-            (&other, "PvPRank Cup Notes.txt"),
+            (&stage, package.as_str()),
+            (&other, backup.as_str()),
             (&app, "PvPRank"),
         ] {
             fs::create_dir(dir).unwrap();
@@ -435,7 +442,7 @@ mod tests {
         assert!(stage.exists());
         remove_old_stages(root.path(), now + STAGE_AGE * 2);
         assert!(!stage.exists());
-        assert!(app.join("PvPRank").exists() && other.join("PvPRank Cup Notes.txt").exists());
+        assert!(app.join("PvPRank").exists() && other.join(backup).exists());
     }
 
     #[test]
