@@ -220,12 +220,13 @@ fn remove_old_stages(parent: &Path, now: SystemTime) {
                 && m.modified()
                     .is_ok_and(|time| now.duration_since(time).is_ok_and(|age| age > STAGE_AGE))
         });
-        let name = entry.file_name();
-        // `tempfile` adds six letters or digits to the prefix.
-        let ours = name
-            .to_str()
-            .and_then(|name| name.strip_prefix(STAGE))
-            .is_some_and(|id| id.len() == 6 && id.bytes().all(|b| b.is_ascii_alphanumeric()));
+        // Studio puts only the package and the new app in its folder.
+        let ours = entry.file_name().to_string_lossy().starts_with(STAGE)
+            && entry.path().read_dir().is_ok_and(|mut files| {
+                files.all(|file| {
+                    file.is_ok_and(|f| f.file_name().to_string_lossy().starts_with("PvPRank"))
+                })
+            });
         if old && ours {
             let _ = std::fs::remove_dir_all(entry.path());
         }
@@ -418,11 +419,15 @@ mod tests {
     fn a_new_update_removes_the_folders_of_interrupted_updates() {
         let root = tempfile::tempdir().unwrap();
         let stage = root.path().join(".studio-update-abc123");
+        let other = root.path().join(".studio-update-backup");
         let app = root.path().join("PvPRank Studio.app");
-        let renamed = root.path().join(".studio-update-backup.app");
-        for dir in [&stage, &app, &renamed] {
+        for (dir, file) in [
+            (&stage, "PvPRank-Studio-v9.0.0-macos-arm64.zip"),
+            (&other, "notes.txt"),
+            (&app, "PvPRank"),
+        ] {
             fs::create_dir(dir).unwrap();
-            fs::write(dir.join("package"), b"part").unwrap();
+            fs::write(dir.join(file), b"part").unwrap();
         }
         // Another Studio process can use a new folder.
         let now = SystemTime::now();
@@ -430,7 +435,7 @@ mod tests {
         assert!(stage.exists());
         remove_old_stages(root.path(), now + STAGE_AGE * 2);
         assert!(!stage.exists());
-        assert!(app.join("package").exists() && renamed.join("package").exists());
+        assert!(app.join("PvPRank").exists() && other.join("notes.txt").exists());
     }
 
     #[test]
