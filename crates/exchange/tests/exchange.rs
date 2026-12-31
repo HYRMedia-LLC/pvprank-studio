@@ -17,7 +17,7 @@ fn the_directory_preserves_the_snapshot_filters_and_cp() {
         assert!(cup.source.contains("pvpoke/pvpoke"));
         assert!(
             cup.source
-                .contains("2b9adddd7822643eb81a606d2669f2cdca561c84")
+                .contains("bc7de871655a087823b94f382e2967fbf2bf5c33")
         );
         assert_eq!(cup.snapshot, studio_formats::data().sha256);
         let format = gm.formats.iter().find(|f| f.cup == cup.id).unwrap();

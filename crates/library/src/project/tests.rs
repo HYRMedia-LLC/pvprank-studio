@@ -296,12 +296,13 @@ fn deleting_a_format_removes_its_whole_tree_and_keeps_other_formats() {
 
 /// Game data with another timestamp, in which Pikachu has the ID `oldchu`.
 fn other_data(timestamp: &str) -> Snapshot {
-    let data = studio_formats::built_in();
-    let game_master = data
-        .game_master
-        .replacen(&data.timestamp, timestamp, 1)
-        .replacen(r#""speciesId":"pikachu""#, r#""speciesId":"oldchu""#, 1);
-    assert!(game_master.contains("oldchu"));
+    let text = &studio_formats::built_in().game_master;
+    let mut game_master: serde_json::Value = serde_json::from_str(text).unwrap();
+    game_master["timestamp"] = timestamp.into();
+    let forms = game_master["pokemon"].as_array_mut().unwrap();
+    let pikachu = forms.iter_mut().find(|form| form["speciesId"] == "pikachu");
+    pikachu.unwrap()["speciesId"] = "oldchu".into();
+    let game_master = game_master.to_string();
     Snapshot {
         source: format!(
             r#"{{"repository":"pvpoke/pvpoke","commit":"{}"}}"#,
