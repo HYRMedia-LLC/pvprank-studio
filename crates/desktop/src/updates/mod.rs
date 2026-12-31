@@ -21,8 +21,8 @@ const MAX_BYTES: u64 = 256 * 1024 * 1024;
 const SIGNATURE_ERROR: &str =
     "Studio could not verify the release signature. No update was installed.";
 const STAGE: &str = ".studio-update-";
-/// An older folder is not in use, because a download stops after 10 minutes.
-const STAGE_AGE: Duration = Duration::from_secs(3600);
+/// A download stops after 10 minutes, but a Windows installer can stay open. An older folder is not in use.
+const STAGE_AGE: Duration = Duration::from_secs(24 * 3600);
 const DOWNLOAD_ERROR: &str = "The download was interrupted. Check your connection and try again.";
 
 #[derive(Deserialize)]
@@ -220,7 +220,13 @@ fn remove_old_stages(parent: &Path, now: SystemTime) {
                 && m.modified()
                     .is_ok_and(|time| now.duration_since(time).is_ok_and(|age| age > STAGE_AGE))
         });
-        if old && entry.file_name().to_string_lossy().starts_with(STAGE) {
+        let name = entry.file_name();
+        // `tempfile` adds six letters or digits to the prefix.
+        let ours = name
+            .to_str()
+            .and_then(|name| name.strip_prefix(STAGE))
+            .is_some_and(|id| id.len() == 6 && id.bytes().all(|b| b.is_ascii_alphanumeric()));
+        if old && ours {
             let _ = std::fs::remove_dir_all(entry.path());
         }
     }
@@ -413,7 +419,8 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let stage = root.path().join(".studio-update-abc123");
         let app = root.path().join("PvPRank Studio.app");
-        for dir in [&stage, &app] {
+        let renamed = root.path().join(".studio-update-backup.app");
+        for dir in [&stage, &app, &renamed] {
             fs::create_dir(dir).unwrap();
             fs::write(dir.join("package"), b"part").unwrap();
         }
@@ -423,7 +430,7 @@ mod tests {
         assert!(stage.exists());
         remove_old_stages(root.path(), now + STAGE_AGE * 2);
         assert!(!stage.exists());
-        assert!(app.join("package").exists());
+        assert!(app.join("package").exists() && renamed.join("package").exists());
     }
 
     #[test]
