@@ -222,11 +222,12 @@ fn remove_old_stages(parent: &Path, now: SystemTime) {
         });
         // Studio puts only the package and the new macOS app in its folder.
         let known = |name: &str| {
-            let version = name
-                .strip_prefix("PvPRank-Studio-v")
-                .and_then(|v| v.split('-').next());
-            name == "PvPRank Studio.app"
-                || version.is_some_and(|v| desktop_package(v).is_ok_and(|package| package == name))
+            // A package name without its version gives the start and the end of each package name.
+            let version = desktop_package("").ok().and_then(|blank| {
+                let (start, end) = blank.split_at("PvPRank-Studio-v".len());
+                Version::parse(name.strip_prefix(start)?.strip_suffix(end)?).ok()
+            });
+            name == "PvPRank Studio.app" || version.is_some()
         };
         let ours = entry.file_name().to_string_lossy().starts_with(STAGE)
             && entry.path().read_dir().is_ok_and(|mut files| {
@@ -424,12 +425,15 @@ mod tests {
     fn a_new_update_removes_the_folders_of_interrupted_updates() {
         let root = tempfile::tempdir().unwrap();
         let stage = root.path().join(".studio-update-abc123");
+        let preview = root.path().join(".studio-update-def456");
         let other = root.path().join(".studio-update-backup");
         let app = root.path().join("PvPRank Studio.app");
         let package = desktop_package("9.0.0").unwrap();
+        let candidate = desktop_package("9.11.0-rc.1").unwrap();
         let backup = package.clone() + ".bak";
         for (dir, file) in [
             (&stage, package.as_str()),
+            (&preview, candidate.as_str()),
             (&other, backup.as_str()),
             (&app, "PvPRank"),
         ] {
@@ -439,9 +443,9 @@ mod tests {
         // Another Studio process can use a new folder.
         let now = SystemTime::now();
         remove_old_stages(root.path(), now);
-        assert!(stage.exists());
+        assert!(stage.exists() && preview.exists());
         remove_old_stages(root.path(), now + STAGE_AGE * 2);
-        assert!(!stage.exists());
+        assert!(!stage.exists() && !preview.exists());
         assert!(app.join("PvPRank").exists() && other.join(backup).exists());
     }
 
