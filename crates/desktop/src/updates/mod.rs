@@ -11,7 +11,7 @@ use std::{
     fs::File,
     io::{Read, Write},
     path::Path,
-    time::Duration,
+    time::{Duration, SystemTime},
 };
 
 const CURRENT: &str = env!("CARGO_PKG_VERSION");
@@ -20,6 +20,9 @@ const DOWNLOAD: &str = "https://github.com/HYRMedia-LLC/pvprank-studio/releases/
 const MAX_BYTES: u64 = 256 * 1024 * 1024;
 const SIGNATURE_ERROR: &str =
     "Studio could not verify the release signature. No update was installed.";
+const STAGE: &str = ".studio-update-";
+/// A download stops after 10 minutes, but a Windows installer can stay open. An older folder is not in use.
+const STAGE_AGE: Duration = Duration::from_secs(24 * 3600);
 const DOWNLOAD_ERROR: &str = "The download was interrupted. Check your connection and try again.";
 
 #[derive(Deserialize)]
@@ -208,6 +211,34 @@ fn download(
     file.sync_all().map_err(|_| write_error.into())
 }
 
+/// A quit during an update leaves its folder beside the app. A folder that cannot be removed does not stop the new update.
+fn remove_old_stages(parent: &Path, now: SystemTime) {
+    for entry in parent.read_dir().into_iter().flatten().flatten() {
+        let old = entry.metadata().is_ok_and(|m| {
+            // The metadata of an entry does not follow a link.
+            m.is_dir()
+                && m.modified()
+                    .is_ok_and(|time| now.duration_since(time).is_ok_and(|age| age > STAGE_AGE))
+        });
+        // Studio puts only the package and the new macOS app in its folder.
+        let known = |name: &str| {
+            // A package name without its version gives the start and the end of each package name.
+            let version = desktop_package("").ok().and_then(|blank| {
+                let (start, end) = blank.split_at("PvPRank-Studio-v".len());
+                Version::parse(name.strip_prefix(start)?.strip_suffix(end)?).ok()
+            });
+            name == "PvPRank Studio.app" || version.is_some()
+        };
+        let ours = entry.file_name().to_string_lossy().starts_with(STAGE)
+            && entry.path().read_dir().is_ok_and(|mut files| {
+                files.all(|file| file.is_ok_and(|f| known(&f.file_name().to_string_lossy())))
+            });
+        if old && ours {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
+    }
+}
+
 pub fn install(offer: Offer, progress: impl FnMut(u64) -> bool) -> Result<String, String> {
     if newer(&offer.version).is_none() || !(1..=MAX_BYTES).contains(&offer.size) || !offer.supported
     {
@@ -225,13 +256,14 @@ pub fn install(offer: Offer, progress: impl FnMut(u64) -> bool) -> Result<String
         &name,
     )?;
     let parent = target.parent().ok_or("Invalid application folder.")?;
+    remove_old_stages(parent, SystemTime::now());
     let mut staging = tempfile::Builder::new();
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         staging.permissions(std::fs::Permissions::from_mode(0o700));
     }
-    let stage = staging.prefix(".studio-update-")
+    let stage = staging.prefix(STAGE)
         .tempdir_in(parent)
         .map_err(|_| "Studio cannot write to this location. Move the app to a writable folder and try again.")?;
     let path = stage.path().join(&name);
@@ -387,6 +419,34 @@ mod tests {
         let trusted = hex::decode(include_str!("../../update-key.hex").trim()).unwrap();
         assert_eq!(trusted.len(), 32);
         assert!(checksum(&trusted, line.as_bytes(), sig.as_ref(), &name).is_err());
+    }
+
+    #[test]
+    fn a_new_update_removes_the_folders_of_interrupted_updates() {
+        let root = tempfile::tempdir().unwrap();
+        let stage = root.path().join(".studio-update-abc123");
+        let preview = root.path().join(".studio-update-def456");
+        let other = root.path().join(".studio-update-backup");
+        let app = root.path().join("PvPRank Studio.app");
+        let package = desktop_package("9.0.0").unwrap();
+        let candidate = desktop_package("9.11.0-rc.1").unwrap();
+        let backup = package.clone() + ".bak";
+        for (dir, file) in [
+            (&stage, package.as_str()),
+            (&preview, candidate.as_str()),
+            (&other, backup.as_str()),
+            (&app, "PvPRank"),
+        ] {
+            fs::create_dir(dir).unwrap();
+            fs::write(dir.join(file), b"part").unwrap();
+        }
+        // Another Studio process can use a new folder.
+        let now = SystemTime::now();
+        remove_old_stages(root.path(), now);
+        assert!(stage.exists() && preview.exists());
+        remove_old_stages(root.path(), now + STAGE_AGE * 2);
+        assert!(!stage.exists() && !preview.exists());
+        assert!(app.join("PvPRank").exists() && other.join(backup).exists());
     }
 
     #[test]
