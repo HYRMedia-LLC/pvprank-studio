@@ -220,12 +220,12 @@ fn remove_old_stages(parent: &Path, now: SystemTime) {
                 && m.modified()
                     .is_ok_and(|time| now.duration_since(time).is_ok_and(|age| age > STAGE_AGE))
         });
-        // Studio puts only the package and the new app in its folder.
+        // Studio puts only the package and the new macOS app in its folder.
+        let known =
+            |name: &str| name.starts_with("PvPRank-Studio-v") || name == "PvPRank Studio.app";
         let ours = entry.file_name().to_string_lossy().starts_with(STAGE)
             && entry.path().read_dir().is_ok_and(|mut files| {
-                files.all(|file| {
-                    file.is_ok_and(|f| f.file_name().to_string_lossy().starts_with("PvPRank"))
-                })
+                files.all(|file| file.is_ok_and(|f| known(&f.file_name().to_string_lossy())))
             });
         if old && ours {
             let _ = std::fs::remove_dir_all(entry.path());
@@ -423,7 +423,7 @@ mod tests {
         let app = root.path().join("PvPRank Studio.app");
         for (dir, file) in [
             (&stage, "PvPRank-Studio-v9.0.0-macos-arm64.zip"),
-            (&other, "notes.txt"),
+            (&other, "PvPRank Cup Notes.txt"),
             (&app, "PvPRank"),
         ] {
             fs::create_dir(dir).unwrap();
@@ -435,7 +435,7 @@ mod tests {
         assert!(stage.exists());
         remove_old_stages(root.path(), now + STAGE_AGE * 2);
         assert!(!stage.exists());
-        assert!(app.join("PvPRank").exists() && other.join("notes.txt").exists());
+        assert!(app.join("PvPRank").exists() && other.join("PvPRank Cup Notes.txt").exists());
     }
 
     #[test]
