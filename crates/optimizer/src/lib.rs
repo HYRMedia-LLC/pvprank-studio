@@ -516,9 +516,21 @@ pub fn optimize_with_report(draft: &Draft, options: &Options) -> Result<(Report,
 pub fn optimize_until(
     draft: &Draft,
     options: &Options,
-    mut keep_going: impl FnMut(Progress) -> bool,
+    keep_going: impl FnMut(Progress) -> bool,
 ) -> Result<(Report, Search), String> {
     let base = analyze(draft)?;
+    let search = optimize_from_report(draft, options, &base, keep_going)?;
+    Ok((base, search))
+}
+
+/// Search from a completed analysis of this draft with the same game data.
+/// Return false from `keep_going` to stop and keep the completed tests.
+pub fn optimize_from_report(
+    draft: &Draft,
+    options: &Options,
+    base: &Report,
+    mut keep_going: impl FnMut(Progress) -> bool,
+) -> Result<Search, String> {
     let original: HashSet<_> = dex(base.rows.iter().map(|row| &row.id))?
         .into_iter()
         .collect();
@@ -536,7 +548,7 @@ pub fn optimize_until(
     };
     if search.problem.is_some() {
         search.stop = Stop::NoRoster;
-        return Ok((base, search));
+        return Ok(search);
     }
     let start = |edits, balance, tested| Progress {
         tested,
@@ -545,11 +557,11 @@ pub fn optimize_until(
     };
     if base.balance.met == 3 {
         search.stop = Stop::TargetsMet;
-        return Ok((base, search));
+        return Ok(search);
     }
     if !keep_going(start(0, base.balance, 0)) {
         search.stop = Stop::Stopped;
-        return Ok((base, search));
+        return Ok(search);
     }
     let pool = Pool::new(draft, options, &inside, original, base.balance)?;
     let field = pool.battles.field(&inside)?;
@@ -644,7 +656,7 @@ pub fn optimize_until(
         }
     }
     (search.improved, search.trials) = recommend(&base.balance, best);
-    Ok((base, search))
+    Ok(search)
 }
 
 #[cfg(test)]
