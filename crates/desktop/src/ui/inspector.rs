@@ -38,6 +38,13 @@ fn special(entry: &Entry, id: &String) -> Option<(&'static str, &'static str)> {
     }
 }
 
+/// The label of a move that a normal TM does not teach.
+pub(super) fn special_label(k: &Kit, entry: &Entry, id: &String) -> Option<El> {
+    let (label, help) = special(entry, id)?;
+    let label = note(k, label).px(6.0).radius(4.0).fill(k.c.pressed);
+    Some(label.help(help))
+}
+
 fn move_row(k: &Kit, key: String, i: usize, entry: &Entry, weight: f32) -> El {
     let id = &entry.moves[i];
     let mut cells = vec![
@@ -52,15 +59,7 @@ fn move_row(k: &Kit, key: String, i: usize, entry: &Entry, weight: f32) -> El {
         .w(76.0),
         ts(k, title(id), 13.0, Some(weight)).truncate().shrink(),
     ];
-    if let Some((label, help)) = special(entry, id) {
-        cells.push(
-            note(k, label)
-                .px(6.0)
-                .radius(4.0)
-                .fill(k.c.pressed)
-                .help(help),
-        );
-    }
+    cells.extend(special_label(k, entry, id));
     center().key(key).children(cells)
 }
 
@@ -135,12 +134,8 @@ pub fn inspector(v: &V) -> El {
             .label("Close Pokémon details")
     };
     // A form that left the cup shows its baseline run, which has no baseline of its own.
-    let (run, base) = if app.before {
-        (app.baseline(), None)
-    } else {
-        (app.run.as_ref(), app.baseline())
-    };
-    let found = run.and_then(|r| {
+    let base = app.baseline().filter(|_| !app.before);
+    let found = app.shown_run().and_then(|r| {
         r.report
             .rows
             .iter()
@@ -151,6 +146,9 @@ pub fn inspector(v: &V) -> El {
         return pane.children(missing(v, close()));
     };
     let entry = &run.report.rows[index];
+    if let Some(open) = app.open_alternates() {
+        return pane.children(super::alternates::panel(v, run, entry, open, close()));
+    }
     // The Rankings tab can show the list of a role. The other tabs use the Overall list.
     let role = if app.tab == Tab::Rankings {
         app.role
@@ -274,7 +272,7 @@ pub fn inspector(v: &V) -> El {
 }
 
 /// The result of a battle at 0, 1 and 2 shields. The baseline has only the count of its run. A
-/// count without completed battles shows "…".
+/// count without completed battles shows "…". A press opens the scenarios of that count.
 fn at_each_shield_count(v: &V, run: &Run, subject: &str, opponent: &Matchup) -> El {
     let (app, k) = (v.app, v.k);
     let index = |id: &str| run.report.rows.iter().position(|row| row.id == id);
@@ -291,16 +289,29 @@ fn at_each_shield_count(v: &V, run: &Run, subject: &str, opponent: &Matchup) -> 
             let (result, text) = ratings(shields).map_or(("…", String::new()), |(a, b)| {
                 (outcome(a, b), format!("{a}  /  {b}"))
             });
-            center().key(format!("shields-{shields}")).children([
-                note(k, shield_words(shields)).w(76.0),
+            let said = format!("{}, {result}, {text}", shield_words(shields));
+            let open = move |s: &mut Studio, tx: &mut Tx| s.show_alternates(shields, tx);
+            let cells = vec![
+                note(k, shield_words(shields)).w(68.0),
                 label(k, result),
                 spacer(),
                 rune::text(text)
                     .font(sized(k.ty.mono, 13.0, None))
                     .color(k.c.text_base),
-            ])
+                note_at(k, "›", 15.0),
+            ];
+            table_row(k, false, true, open, None, cells)
+                .key(format!("shields-{shields}"))
+                .items_center()
+                .w_full()
+                .h(MATCH_HEIGHT)
+                .px(8.0)
+                .gap(8.0)
+                .radius(7.0)
+                .label(format!("{said}. Show other moves and baits"))
         });
-    col().w_full().gap(8.0).children(lines)
+    // The text of the rows starts and ends at the edges of the pane.
+    col().mx(-8.0).children(lines)
 }
 
 struct Matchup<'a> {

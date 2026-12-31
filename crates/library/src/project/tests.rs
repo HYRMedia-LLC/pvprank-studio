@@ -512,14 +512,18 @@ fn a_checksum_cannot_authorize_bad_game_data_and_nothing_is_written() {
 #[test]
 fn a_hostile_game_master_cannot_stop_studio() {
     let stats = r#""baseStats":{"atk":"#;
-    for (from, to) in [
-        (stats, r#""baseStats":{"atk":-1,"x":"#),
-        (stats, r#""baseStats":{"atk":0,"x":"#),
-        (stats, r#""baseStats":{"atk":2147483647,"x":"#),
-        (r#""fastMoves":["#, r#""fastMoves":[],"x":["#),
-        (r#""chargedMoves":["#, r#""chargedMoves":[],"x":["#),
-        (r#""energyGain":"#, r#""energyGain":-2147483648,"x":"#),
-        (r#""cooldown":"#, r#""cooldown":0,"x":"#),
+    for (from, to, refusal) in [
+        (stats, r#""baseStats":{"atk":-1,"x":"#, None),
+        (stats, r#""baseStats":{"atk":0,"x":"#, None),
+        (stats, r#""baseStats":{"atk":2147483647,"x":"#, None),
+        (r#""fastMoves":["#, r#""fastMoves":[],"x":["#, None),
+        (r#""chargedMoves":["#, r#""chargedMoves":[],"x":["#, None),
+        (r#""energyGain":"#, r#""energyGain":-2147483648,"x":"#, None),
+        (
+            r#""cooldown":"#,
+            r#""cooldown":0,"x":"#,
+            Some("a fast move needs a positive cooldown"),
+        ),
     ] {
         let mut archive = mixed_project();
         let project = &mut archive.project;
@@ -530,6 +534,13 @@ fn a_hostile_game_master_cannot_stop_studio() {
         project.revisions[0].data_sha256 = project.snapshot.data_sha256.clone();
         project.revisions[0].draft.advanced =
             serde_json::from_str(r#"{"eligibility":{"or":[{"xl":true},{"type":"ice"}]}}"#).unwrap();
-        assert!(library().import_project(&sealed(archive)).is_ok(), "{to}");
+        let error = library().import_project(&sealed(archive)).err();
+        assert_eq!(error.is_some(), refusal.is_some(), "{to}: {error:?}");
+        assert!(
+            error
+                .unwrap_or_default()
+                .contains(refusal.unwrap_or_default()),
+            "{to}"
+        );
     }
 }

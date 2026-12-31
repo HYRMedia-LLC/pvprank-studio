@@ -73,6 +73,8 @@ export function render(name, events, at, { size = "1360x880", scale = 1, theme =
     shows: value => strings.has(value),
     row: id => tree.elements.filter(e => e.path.includes("/row-" + id + "/")).map(e => e.text).filter(Boolean),
     cell: (row, id) => tree.elements.filter(e => e.path.includes(`/cell-${row}-${id}/`)).map(e => e.text).filter(Boolean),
+    keys: tree.elements.map(e => e.key).filter(Boolean),
+    inside: key => tree.elements.filter(e => e.path.includes("/" + key + "/")).map(e => e.text).filter(Boolean),
     boxFill: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.key === "control").fill,
     field: key => tree.elements.find(e => e.path.includes("/" + key + "/") && e.text)?.text
   }
