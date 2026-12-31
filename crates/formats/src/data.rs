@@ -269,6 +269,14 @@ fn built_in_files() -> BTreeMap<String, String> {
     .into()
 }
 
+/// The timestamp of the built-in game master, without loading the leagues and rankings.
+pub fn built_in_timestamp() -> &'static str {
+    static STAMP: LazyLock<Stamp> = LazyLock::new(|| {
+        serde_json::from_str(GAME_MASTER).expect("the built-in game master has a timestamp")
+    });
+    &STAMP.timestamp
+}
+
 /// The copy that this build contains.
 pub fn built_in() -> &'static Data {
     static BUILT_IN: LazyLock<Data> = LazyLock::new(|| {
@@ -315,6 +323,11 @@ mod tests {
     use super::*;
     use crate::support::check;
     use pvpoke_rust::gamemaster::LEAGUES;
+
+    #[test]
+    fn the_built_in_timestamp_matches_the_loaded_game_data() {
+        assert_eq!(built_in_timestamp(), built_in().timestamp);
+    }
 
     #[test]
     fn the_engine_names_the_files_that_studio_downloads() {

@@ -9,7 +9,7 @@ mod data;
 mod eligibility;
 pub use data::{
     Bundle, Data, LEAGUE_LISTS, League, OFFICIAL_CUPS, PVPOKE_LICENSE, RankCheck, Source, built_in,
-    data, install, leagues, paths, sha256, snapshot,
+    built_in_timestamp, data, install, leagues, paths, sha256, snapshot,
 };
 mod official;
 pub use official::{
