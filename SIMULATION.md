@@ -86,11 +86,11 @@ Set `PVPRANK_STUDIO_OFFLINE=1` to prevent the data check and use the built-in co
 The engine's `Auto` mode selects moves and returns neutral cells. Those cells cannot support balance claims.
 Preserve the engine's order within an overall run. A battle can change the form or moves in the shared list.
 Start each independent experiment with fresh state. Give each independent run its own list.
-See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/72a8a01f3c8cea17d56ce05aa1d466b5d39be2c3/docs/usage.md).
+See the engine's [usage guide](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/69cf72600c1e9d140761689ee56e8132c5bb73f9/docs/usage.md).
 
 ### Willpower Cup reference case
 
-Use engine commit `72a8a01f3c8cea17d56ce05aa1d466b5d39be2c3` and its bundled game master.
+Use engine commit `69cf72600c1e9d140761689ee56e8132c5bb73f9` and its bundled game master.
 Copy Willpower Cup into a custom cup at 1,500 CP and level cap 50. Remove only the Gardevoir ID ban.
 Keep the bans on Megas, Zorua, and Zoroark. Use the engine's default IVs and the [custom format](#official-rankings) method.
 Give both Gardevoir forms Synchronoise and Triple Axel. The cup has 336 eligible forms and 247 ranks.
@@ -106,7 +106,7 @@ They do not establish usage, full team outcomes, or grounds for a ban.
 
 ## Complete battles and series
 
-The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/72a8a01f3c8cea17d56ce05aa1d466b5d39be2c3/src/battle/simulated.rs#L81-L93) stops at the first faint or time limit.
+The pinned engine's [single battle loop](https://github.com/HYRMedia-LLC/pvpoke-rust/blob/69cf72600c1e9d140761689ee56e8132c5bb73f9/src/battle/simulated.rs#L81-L93) stops at the first faint or time limit.
 The 1.0 team mode requires a public engine extension. A sequence of independent duels cannot substitute for a team battle.
 
 For show six, pick three, validate both registered rosters of six. Apply point budgets, group limits, faction rules, and other roster restrictions.
