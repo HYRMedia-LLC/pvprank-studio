@@ -2,6 +2,7 @@
 //! panes, and a handle that worker threads use to send their results back. Handlers call its
 //! methods directly; each feature module adds the methods for its part of the window.
 
+mod alternates;
 mod board;
 mod conditions;
 mod cup;
@@ -14,6 +15,7 @@ mod results;
 mod software;
 mod team;
 
+pub use alternates::Alternates;
 pub use board::{Board, CORE, Matrix, Pick, Side, Sort};
 pub use conditions::Counts;
 pub use cup::advanced_json;
@@ -454,6 +456,8 @@ pub struct Studio {
     pub before: bool,
     pub opponent: String,
     pub opponent_search: TextEdit,
+    pub alternates: Option<Alternates>,
+    playing_alternates: bool,
     pub match_filter: MatchFilter,
     pub match_sort: MatchSort,
     pub match_page: usize,
@@ -611,6 +615,8 @@ impl Studio {
             before: false,
             opponent: String::new(),
             opponent_search: TextEdit::default(),
+            alternates: None,
+            playing_alternates: false,
             match_filter: MatchFilter::All,
             match_sort: MatchSort::Rank,
             match_page: 0,
@@ -801,6 +807,7 @@ impl Studio {
         self.follow_conditions();
         self.follow_team();
         self.follow_board();
+        self.follow_alternates();
         let ready = self.images.values().filter(|i| i.is_ready()).count();
         if ready != self.images_ready {
             self.images_ready = ready;
@@ -834,7 +841,7 @@ impl Studio {
             || self.deletion.is_some()
     }
 
-    /// Escape closes the open rule section, then the opponent, then the Pokémon details. A
+    /// Escape closes the open rule section, then the scenarios, then the opponent, then the Pokémon details. A
     /// sheet in front of the workspace takes Escape itself.
     fn escape(&mut self, tx: &mut Tx) -> bool {
         if self.sheet_open() || self.screen != Screen::Workspace || !self.inspector.open {
@@ -847,7 +854,9 @@ impl Studio {
         if !self.details {
             return false;
         }
-        if self.opponent.is_empty() {
+        if self.alternates.is_some() {
+            self.hide_alternates(tx);
+        } else if self.opponent.is_empty() {
             self.details = false;
         } else {
             self.opponent.clear();

@@ -181,6 +181,17 @@ export const guides: Guide[] = [
         note: "The ratings can add up to 999. Read both values. For example, Shadow Murkrow loses to Alolan Raichu by 162 to 837 in the original Willpower Cup."
       },
       {
+        title: "Find what changes a result",
+        text: "In the details of a matchup, select **0 shields**, **1 shield** or **2 shields**. Studio plays the matchup again with all permitted moves and baits. The first sentence tells you if other moves or baits change the winner.",
+        steps: [
+          "Read the grid of baits. **Selective** is the setting of the matchups. With **Always works**, the opponent also shields each bait. Select a cell to use these baits.",
+          "Read **Your moves** and **Their moves**. The first rows change the winner. **Baits** gives the lowest and the highest rating with other baits. **Beats** counts the movesets of the other side.",
+          "Select a row to use its moves. This does not change the cup. To keep the moves, [set them for the form](/docs/rankings).",
+          "Select **Back to matchup** to return to the ratings."
+        ],
+        note: "Each number is the rating of the form that you selected. Above 500 is a win. For a form with a very large number of movesets, such as Mew, Studio changes the moves of one side at a time."
+      },
+      {
         title: "Compare a group",
         text: "Open **Matchups**. Each row is a Pokémon, and each column is an opponent. A cell gives the rating of the row. A filled triangle is a hard win or a hard loss. **W–T–L** counts the wins, ties and losses.",
         steps: [

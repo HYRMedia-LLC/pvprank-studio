@@ -7,7 +7,7 @@ use studio_analysis::matchups::{Outcome, Totals, best, open, outcome, pairs, par
 use super::*;
 use crate::studio::{CORE, Matrix, Pick, Pokemon, Run, Side, Sort, Studio};
 
-const CELL: f32 = 44.0;
+pub(super) const CELL: f32 = 44.0;
 const ROW: f32 = 28.0;
 const TICK: f32 = 22.0;
 const RANK: f32 = 28.0;
@@ -43,7 +43,7 @@ fn shape(outcome: Outcome) -> &'static str {
     }
 }
 
-fn word(outcome: Outcome) -> &'static str {
+pub(super) fn word(outcome: Outcome) -> &'static str {
     match outcome {
         Outcome::HardWin => "hard win",
         Outcome::Win => "win",
@@ -54,7 +54,7 @@ fn word(outcome: Outcome) -> &'static str {
 }
 
 /// The box of a result. The shape gives the result without the color.
-fn result_box(k: &Kit, outcome: Option<Outcome>, rating: String) -> El {
+pub(super) fn result_box(k: &Kit, outcome: Option<Outcome>, rating: String) -> El {
     let (fill, color) = match outcome {
         Some(Outcome::HardWin) => (k.c.success.fg.alpha(0.34), k.c.text_base),
         Some(Outcome::Win) => (k.c.success.fg.alpha(0.12), k.c.text_base),
