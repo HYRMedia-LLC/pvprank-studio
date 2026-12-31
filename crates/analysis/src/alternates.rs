@@ -142,10 +142,12 @@ impl Scenarios {
         all.any(|outcome| outcome.rating != selected)
     }
 
-    /// Whether another way to play of `side` changes the result.
-    pub fn ways_matter(&self, side: usize) -> bool {
+    /// Whether the panel lists the ways to play of `side`: one of them changes the result, or the designer selected
+    /// one and can go back to the choice of the simulator.
+    pub fn lists_ways(&self, side: usize) -> bool {
         let plays = &self.results.sides[side].plays;
-        plays.windows(2).any(|two| two[0].outcome != two[1].outcome)
+        self.matchup.plays[side].is_some()
+            || plays.windows(2).any(|two| two[0].outcome != two[1].outcome)
     }
 
     /// The end of the answer when a way to play changes the winner. The plays of a side have its best way first.

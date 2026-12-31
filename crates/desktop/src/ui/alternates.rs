@@ -93,7 +93,7 @@ fn ways(k: &Kit, found: &Scenarios, side: usize) -> Option<El> {
         return None;
     }
     let head = ["How you play", "How they play"][side];
-    let body = if found.ways_matter(side) {
+    let body = if found.lists_ways(side) {
         let items = plays.iter().map(|p| {
             let (way, outcome) = (p.moves, p.outcome);
             let name = way_name(way);

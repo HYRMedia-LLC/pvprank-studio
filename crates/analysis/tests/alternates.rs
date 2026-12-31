@@ -306,7 +306,7 @@ fn the_ways_to_play_have_the_result_of_each_order() {
         (Some([WATER; 2]), 348),
     ];
     assert_eq!(none, want);
-    assert!(found.ways_matter(0));
+    assert!(found.lists_ways(0));
     assert_eq!(
         found.answer(),
         "You lose 0-0, but you win with Moonblast first."
@@ -322,7 +322,7 @@ fn the_ways_to_play_have_the_result_of_each_order() {
     assert_eq!(one, want);
 
     // The selected way gives the answer and the rows.
-    let found = run(&open(), &florges(0, [Some([BLAST; 2]), None])).unwrap();
+    let mut found = run(&open(), &florges(0, [Some([BLAST; 2]), None])).unwrap();
     assert_eq!(found.selected().rating, 568);
     let side = &found.results.sides[0];
     let row = side.rows.iter().find(|row| row.selected).unwrap();
@@ -331,6 +331,13 @@ fn the_ways_to_play_have_the_result_of_each_order() {
     let selected: Vec<_> = side.plays.iter().filter(|p| p.selected).collect();
     assert_eq!(selected.len(), 1);
     assert_eq!(selected[0].moves, Some([BLAST; 2]));
+
+    // The selected way stays in the list when each way has the same result.
+    let outcome = found.selected();
+    for side in &mut found.results.sides {
+        side.plays.iter_mut().for_each(|p| p.outcome = outcome);
+    }
+    assert!(found.lists_ways(0) && !found.lists_ways(1));
 
     let absent = florges(0, [Some(["SURF"; 2]), None]);
     let error = run(&open(), &absent).unwrap_err();
