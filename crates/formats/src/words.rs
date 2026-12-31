@@ -2,7 +2,8 @@
 
 use super::{Conditions, Draft, Filter, GameMaster, Limit, PointValue, TeamRules, snapshot};
 
-pub(super) fn capital(name: &str) -> String {
+/// The words of an ID, for example "Night Shade".
+pub fn capital(name: &str) -> String {
     let word = |word: &str| {
         let mut chars = word.chars();
         chars.next().map_or_else(String::new, |first| {

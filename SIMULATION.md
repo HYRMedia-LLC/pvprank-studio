@@ -81,7 +81,7 @@ Set `PVPRANK_STUDIO_OFFLINE=1` to prevent the data check and use the built-in co
 3. Select legal moves for each form. Keep the same moveset against every opponent in a run. Record all overrides.
 4. Run the engine in `Force` mode with `RunOptions::matrix` enabled. Use the moves of the official ranking for the custom format.
 5. Match matrix rows and columns by ID. Verify that all requested opponents have results. Exclude mirrors from the balance report.
-6. Repeat with alternate assumptions. Report each matchup reversal and each change in rank or warning.
+6. Repeat with alternate assumptions, such as other moves, other baits and another order of the charged moves. Report each matchup reversal and each change in rank or warning.
 
 The engine's `Auto` mode selects moves and returns neutral cells. Those cells cannot support balance claims.
 Preserve the engine's order within an overall run. A battle can change the form or moves in the shared list.

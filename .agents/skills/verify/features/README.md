@@ -10,7 +10,7 @@ and `.agents/skills/verify/scripts/cli-proof.mjs` once for the CLI paths. Then r
 - [Check a roster](roster.md) covers the registered six and selected three.
 - [Add many bans at once](quick-add.md) covers a pasted list, the groups, and the top of an official league list.
 - [Set conditions and team rules](rules.md) covers the counts, the sentences, and the level cap.
-- [Find what changes a matchup](alternates.md) covers other moves, other baits, and the way back.
+- [Find what changes a matchup](alternates.md) covers other moves, other baits, other ways to play, and the way back.
 - [Compare a group and its core](matchups.md) covers the grid, the details, and the open opponents.
 - [Review a rule change](optimize.md) covers search, balance, and local preparation for publication.
 - [Rank a league](leagues.md) covers the lists of the seven leagues.

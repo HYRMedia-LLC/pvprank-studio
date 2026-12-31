@@ -38,7 +38,7 @@ pub use conditions::Conditions;
 pub use eligibility::{Explanation, Filter, covers, explain};
 pub use pvpoke::{Converted, export_pvpoke, import_pvpoke};
 pub use roster::{Limit, Member, PointRule, PointValue, RosterCheck, TeamRules, check_roster};
-pub use words::{form_name, points, range, tag_name, thousands};
+pub use words::{capital, form_name, points, range, tag_name, thousands};
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
