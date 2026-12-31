@@ -1,3 +1,6 @@
 allowBuilds:
   esbuild: true
   workerd: true
+overrides:
+  # The newest miniflare pins ws 8.23.1, which has two security alerts. Remove this line when miniflare has 8.23.4 or later.
+  miniflare>ws: 8.23.4
