@@ -79,7 +79,7 @@ fn a_fresh_profile_can_reopen_a_project_and_retain_its_provenance() {
 
 #[test]
 fn a_revision_from_the_previous_engine_pin_can_branch_and_travel() {
-    let previous = "f61b7a786a82c71b96d68f84e7e2e6ab20864159";
+    let previous = "72a8a01f3c8cea17d56ce05aa1d466b5d39be2c3";
     let db = library();
     let root = db.save(&Draft::default(), None).unwrap();
     db.0.execute("UPDATE revision SET engine = ?1", [previous])

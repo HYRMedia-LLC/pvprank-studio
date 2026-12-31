@@ -38,6 +38,7 @@ pub const ENGINE: &str = "69cf72600c1e9d140761689ee56e8132c5bb73f9";
 /// other matchup is the same. Compare results before adding a pin.
 pub const ENGINES: &[&str] = &[
     ENGINE,
+    "72a8a01f3c8cea17d56ce05aa1d466b5d39be2c3",
     "99f476e8049d67db436f603823831f5c975e3332",
     "eb44cf5e7bf0badfcb459b90072674bc3a13a8b6",
     "58af071b50dcb52f8e4b6a6c1220877e789420a6",
