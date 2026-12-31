@@ -186,7 +186,7 @@ export const guides: Guide[] = [
         steps: [
           "Read **How you play** and **How they play**. **Simulator's choice** is the order that the matchups use. Each other row sets the charged move to use while the other side has shields, and the move to use after that. The row shows one move if they are the same. The best order for that side comes first. Select a row to use its order.",
           "Read the grid of baits. **Selective** is the setting of the matchups. With **Always works**, the opponent also shields each bait. Select a cell to use these baits.",
-          "Read **Your moves** and **Their moves**. The first rows change the winner. **With other play** gives the lowest and the highest rating over all baits and all orders of the charged moves. **Beats** counts the movesets of the other side.",
+          "Read **Your moves** and **Their moves**. The first rows change the winner. The range **with other play** gives the lowest and the highest rating over all baits and all orders of the charged moves. **Beats** counts the movesets of the other side.",
           "Select a row to use its moves. The order of that side then goes back to **Simulator's choice**. This does not change the cup. To keep the moves, [set them for the form](/docs/rankings).",
           "Select **Back to matchup** to return to the ratings."
         ],
