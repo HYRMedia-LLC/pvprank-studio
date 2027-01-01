@@ -16,13 +16,13 @@
     "site:deploy": "pnpm run site:check --release && wrangler deploy"
   },
   "dependencies": {
-    "effect": "4.2.1"
+    "effect": "4.2.2"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
     "playwright": "1.66.1",
     "typescript": "7.1.2",
-    "wrangler": "4.176.0"
+    "wrangler": "4.177.0"
   },
   "packageManager": "pnpm@12.31.0"
 }
